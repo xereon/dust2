@@ -108,9 +108,9 @@ export function crash(bus, s, t, vel = 0.7, swell = 0) {
     bus.add(v, t - swell, vel * 0.18, pan);
   }
 }
-export function boom(bus, s, t, vel = 1) {
+export function boom(bus, s, t, vel = 1, f0 = 73.42) {
   const sr = s.sr, n = s.n(1.4);
-  const v = sweepSine(n, sr, 70, 28, 0.15);
+  const v = sweepSine(n, sr, f0, f0 * 0.4, 0.15); // default starts on D2: the sub sits in the key
   envAD(v, sr, 0.003, 0.35);
   const nz = brown(n, s); envAD(nz, sr, 0.002, 0.1); svf(nz, sr, 'lp', 250, 0.7); mix(v, unit(nz), 0.4);
   bus.add(unit(v), t, vel * 0.8, 0);

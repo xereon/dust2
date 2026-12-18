@@ -127,11 +127,11 @@ export function frame(bus, s, t, kind = 'dum', vel = 0.8, pan = 0) {
   const sr = s.sr, n = s.n(kind === 'dum' ? 1.4 : 0.45);
   const o = new Float32Array(n);
   if (kind === 'dum') {
-    const f0 = s.rand(60, 67);
+    const f0 = hz('D2') * s.jit(1, 0.006); // tuned to the tonic: its Bessel partials land near Bb, Eb, G, Bb
     modal(o, sr, 0, MEMBRANE.map((r, i) => [f0 * r * s.jit(1, 0.01), [1, 0.55, 0.4, 0.3, 0.22, 0.16, 0.12, 0.08][i], [0.42, 0.2, 0.13, 0.11, 0.08, 0.065, 0.055, 0.045][i], s.rand(0, TAU)]), 1, 0.003);
     const palm = pink(s.n(0.05), s.r); envAD(palm, sr, 0.001, 0.012); svf(palm, sr, 'lp', 500, 0.7); mix(o, unit(palm), 0.45);
   } else {
-    const f0 = s.rand(380, 430);
+    const f0 = hz('G4') * s.jit(1, 0.006); // rim partials near G, Eb, Eb
     modal(o, sr, 0, [[f0, 0.6, 0.05], [f0 * 1.59, 0.5, 0.035], [f0 * 2.3, 0.35, 0.025], [f0 * 3.15, 0.2, 0.015]], 1, 0.0008);
     const k = white(s.n(0.006), s.r); envAD(k, sr, 0.0001, 0.0012); svf(k, sr, 'hp', 1600, 0.7); mix(o, unit(k), 0.6);
   }
@@ -149,9 +149,9 @@ export function darbuka(bus, s, t, kind = 'T', vel = 0.7, pan = 0) {
   const sr = s.sr;
   if (kind === 'D') {
     const n = s.n(0.9);
-    const o = sweepSine(n, sr, s.rand(132, 140), s.rand(96, 102), 0.035, 0);
+    const o = sweepSine(n, sr, hz('D3') * s.jit(1, 0.01), hz('A2') * s.jit(1, 0.005), 0.035, 0); // the dum settles on the fifth
     envAD(o, sr, 0.0015, 0.24);
-    modal(o, sr, 0, [[232, 0.25, 0.05], [371, 0.18, 0.035], [520, 0.12, 0.025]], 1, 0.001);
+    modal(o, sr, 0, [[hz('Bb3'), 0.25, 0.05], [hz('F#4'), 0.18, 0.035], [hz('C5'), 0.12, 0.025]], 1, 0.001);
     const sl = white(s.n(0.02), s.r); envAD(sl, sr, 0.0002, 0.004); svf(sl, sr, 'bp', 900, 0.8); mix(o, unit(sl), 0.25);
     bus.add(unit(o), t, vel * 0.8, pan);
     return;
@@ -159,7 +159,7 @@ export function darbuka(bus, s, t, kind = 'T', vel = 0.7, pan = 0) {
   const n = s.n(0.25), o = new Float32Array(n);
   const p = kind === 'K' ? 0.86 : 1;
   const k = white(s.n(0.006), s.r); envAD(k, sr, 0.00005, 0.0011); svf(k, sr, 'hp', 2400 * p, 0.7); mix(o, unit(k), 1);
-  modal(o, sr, 0, [[1650 * p * s.jit(1, 0.02), 0.35, 0.022], [3080 * p * s.jit(1, 0.02), 0.28, 0.013], [4720 * p, 0.16, 0.008], [610 * p, 0.25, 0.012]], 1, 0.0002);
+  modal(o, sr, 0, [[hz('G6') * p * s.jit(1, 0.01), 0.35, 0.022], [hz('F#7') * p * s.jit(1, 0.01), 0.28, 0.013], [hz('D8') * p, 0.16, 0.008], [hz('D5') * p, 0.25, 0.012]], 1, 0.0002);
   dcblock(o, sr, 200);
   bus.add(unit(o), t, vel * (kind === 'K' ? 0.32 : 0.45), pan);
 }

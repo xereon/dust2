@@ -12,7 +12,7 @@
 //   PDW-2 (mp7)      slim PDW with a telescoping wire stock and a long rail
 //   PDW-6 (p90)      bullpup PDW: magazine behind the grip, integrated front hand-stop
 import * as G from './geo.js';
-import { H, RH, LHg, LHv, MAGG, grip, guard, trigger, boxMag, linearComp, reflexSight, scope, octGuard, screws, swivel, rail, DEG } from './kit.js';
+import { H, RH, LHg, LHv, MAGG, grip, guard, trigger, boxMag, linearComp, reflexSight, scope, octGuard, screws, swivel, rail, moulded, kestrelMark, DEG } from './kit.js';
 
 const { side, cross, lathe, cyl, box, deform } = G;
 
@@ -151,6 +151,25 @@ function bullpup(b, P) {
     b.add('stipple_slate', side([[bt + 0.6, -1.5], [bt + 2.2, -1.5], [bt + 1.2, -4.1], [bt + 0.4, -4.1]].map((p) => [...p, 0.2]), 0.08, { x: s * 0.72, bevel: 0.03 }));
   }
   b.add('rubber', side([[bt - 0.45, 1.05], [bt + 0.05, 1.05], [bt + 0.05, -4.65], [bt - 0.45, -4.55]], 1.5, { r: 0.2, bevel: 0.08 }));
+  if (D) {
+    const fx = 0.85;   // shell flank (after the bevel)
+    for (const s of [-1, 1]) {
+      // panel parting lines: spine seam, a vertical joint behind the magwell, the nose cap joint
+      b.add('dark', box(0.03, 0.035, f - bt - 1.6, { r: 0.01 }), { p: [s * fx, 0.62, -(bt + f) / 2 - 0.3] });
+      b.add('dark', box(0.03, 2.1, 0.035, { r: 0.01 }), { p: [s * fx, -0.25, -(P.magU[1] + 1.25)], r: [6, 0, 0] });
+      b.add('dark', box(0.03, 1.35, 0.035, { r: 0.01 }), { p: [s * fx, -0.15, -(f - 1.6)] });
+      // cooling vents ahead of the trigger: raked slots in a recessed tray
+      b.add('poly_black', side([[f - 3.4, -0.55], [f - 1.9, -0.55], [f - 1.9, 0.3], [f - 3.4, 0.3]].map((p) => [...p, 0.12]), 0.04, { x: s * fx, bevel: 0.015 }));
+      for (let i = 0; i < 5; i++) b.add('dark', box(0.05, 0.62, 0.09, { r: 0.03 }), { p: [s * (fx + 0.01), -0.12, -(f - 3.15 + i * 0.28)], r: [-18, 0, 0] });
+      // stippled grip zone on the forward shell (support-hand area) + screw bosses
+      b.add('stipple_slate', side([[P.trigU + 1.5, -1.15], [f - 0.4, -0.95], [f - 0.4, -0.65], [P.trigU + 1.5, -0.7]].map((p) => [...p, 0.1]), 0.05, { x: s * fx, bevel: 0.015 }));
+      for (const uu of [bt + 1.4, P.magU[1] + 2.0, f - 1.0]) G.screw(b, 'steel', [s * (fx + 0.02), 0.25, -uu], 0.08, s > 0 ? 'x' : '-x');
+    }
+    // moulded maker marks on the left flank: falcon mark, model name, maker line
+    kestrelMark(b, 'poly_slate', -fx, bt + 4.2, -0.15, 0.42);
+    moulded(b, 'poly_slate', P.name || 'KESTREL', -fx, bt + 6.4, -0.45, 0.07);
+    moulded(b, 'poly_slate', 'KESTREL', -fx, bt + 6.4, 0.05, 0.05);
+  }
   if (P.top === 'optic') {
     b.add('anod_dark', side([[P.magU[0] - 0.6, 0.95], [f - 1.4, 0.95], [f - 2.0, 1.7], [P.magU[0] + 0.2, 1.75]], 1.1, { r: 0.2, bevel: 0.12 }));
     scope(b, 2.6, { u0: P.magU[0] - 1.6, len: 7.2, tube: 0.55, obj: 0.82, oc: 0.72, tr: 0.36, th: 0.45, mat: 'anod_dark', parallax: false, mount: 'block', rings: [P.magU[0] + 0.4, P.magU[0] + 3.4] });
@@ -173,6 +192,7 @@ function bullpup(b, P) {
   if (P.fore === 'vgrip') {
     b.add('poly_slate', side([[P.foreU - 0.55, -0.7], [P.foreU + 0.55, -0.7], [P.foreU + 0.45, -3.6], [P.foreU + 0.2, -3.85], [P.foreU - 0.4, -3.85], [P.foreU - 0.55, -3.4]], 1.0, { r: 0.2, bevel: 0.2, bseg: 2 }));
     if (D) b.add('anod_dark', cyl(0.14, 0.14, 1.1, 10, { axis: 'x' }), { p: [0, -0.85, -P.foreU] });
+    if (D) for (const s of [-1, 1]) b.add('stipple_slate', side([[P.foreU - 0.4, -1.2], [P.foreU + 0.38, -1.2], [P.foreU + 0.3, -3.3], [P.foreU - 0.35, -3.3]].map((p) => [...p, 0.12]), 0.04, { x: s * 0.5, bevel: 0.012 }));
   } else if (P.fore === 'stop') {
     b.add('poly_slate', side([[P.foreU - 0.6, -0.9], [P.foreU + 0.9, -0.9], [P.foreU + 0.9, -3.2], [P.foreU + 0.5, -3.4], [P.foreU + 0.1, -3.0], [P.foreU - 0.6, -1.5]], 1.25, { r: 0.25, bevel: 0.22, bseg: 3 }));
   }
@@ -183,17 +203,17 @@ function bullpup(b, P) {
 }
 
 export function buildCR3(b) {
-  bullpup(b, { gripU: 5.0, trigU: 5.7, magU: [-4.2, -2.2], frontU: 9.5, buttU: -10.3, muzzleU: 17.1, top: 'spine', fore: 'cradle', hgLen: 5.2 });
+  bullpup(b, { gripU: 5.0, trigU: 5.7, magU: [-4.2, -2.2], frontU: 9.5, buttU: -10.3, muzzleU: 17.1, top: 'spine', fore: 'cradle', hgLen: 5.2, name: 'CR-3' });
   return { ...H(RH(4.35, -2.2, 12), LHg(7.8, -2.3, -0.9), { magGrab: MAGG(-3.2, -3.6), chargeGrab: { p: [-1.2, 1.4, -6.7], across: [0, -0.1, 1], palm: [0.9, -0.3, 0], pose: 'pinch' } }), magPivot: 'straight', boltTravel: 2.4, elbowR: [6, -5, 5] };
 }
 
 export function buildAR9(b) {
-  bullpup(b, { gripU: 1.0, trigU: 2.6, magU: [-3.6, -1.4], frontU: 7.4, buttU: -11.0, muzzleU: 19.3, top: 'optic', fore: 'vgrip', foreU: 4.9, hgLen: 6.0, magLen: 5.0 });
+  bullpup(b, { gripU: 1.0, trigU: 2.6, magU: [-3.6, -1.4], frontU: 7.4, buttU: -11.0, muzzleU: 19.3, top: 'optic', fore: 'vgrip', foreU: 4.9, hgLen: 6.0, magLen: 5.0, name: 'AR-9' });
   return { ...H(RH(0.2, -2.4, 16), LHv(4.9, -3.3), { magGrab: MAGG(-3.8, -4.2) }), magPivot: 'straight', scope: true, boltTravel: 2.4 };
 }
 
 export function buildPDW6(b) {
-  bullpup(b, { gripU: 0.4, trigU: 2.2, magU: [-3.4, -1.3], frontU: 7.4, buttU: -6.0, muzzleU: 11.3, top: 'spine', fore: 'stop', foreU: 7.2, hgLen: 2.4, magLen: 6.2, magCurve: 0.05 });
+  bullpup(b, { gripU: 0.4, trigU: 2.2, magU: [-3.4, -1.3], frontU: 7.4, buttU: -6.0, muzzleU: 11.3, top: 'spine', fore: 'stop', foreU: 7.2, hgLen: 2.4, magLen: 6.2, magCurve: 0.05, name: 'PDW-6' });
   return {
     ...H({ p: [1.0, -2.6, 0.2], across: [0, -0.96, 0.27], palm: [-0.9, 0, 0.45], pose: 'trigger' }, { p: [-1.1, -2.5, -7.2], across: [0, -0.9, 0.3], palm: [1, 0, -0.15], pose: 'grip' },
       { magGrab: MAGG(-2.6, -4.6) }),

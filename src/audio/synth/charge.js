@@ -80,11 +80,11 @@ export function pulse(s, v = 0) {
   // low thrum: the "heart" (felt more than heard on small speakers)
   const th = sweepSine(s.n(0.25), sr, dub ? 74 : 84, dub ? 62 : 70, 0.04);
   mix(th, sweepSine(th.length, sr, dub ? 148 : 168, dub ? 124 : 140, 0.04), 0.3);
-  envAD(th, sr, 0.004, dub ? 0.05 : 0.065);
-  mix(o, th, dub ? 0.2 : 0.26, s.n(0.002));
+  envAD(th, sr, 0.004, dub ? 0.035 : 0.045);
+  mix(o, th, dub ? 0.09 : 0.11, s.n(0.002));
   // faint glassy partials (inharmonic, not a beep): what carries the position at range
-  modal(o, sr, s.n(0.001), [[dub ? 1210 : 1380, 0.22, 0.02], [dub ? 1790 : 2030, 0.16, 0.016], [dub ? 3070 : 3510, 0.16, 0.012], [dub ? 4960 : 5630, 0.09, 0.008]], 1, 0.001);
-  burst(o, s, 0.0005, { dur: 0.012, amp: dub ? 0.35 : 0.45, bp: dub ? 1000 : 1150, q: 0.9, decay: 0.004 }); // escapement body
+  modal(o, sr, s.n(0.001), [[dub ? 1210 : 1380, 0.12, 0.016], [dub ? 1790 : 2030, 0.12, 0.014], [dub ? 3070 : 3510, 0.14, 0.012], [dub ? 4960 : 5630, 0.09, 0.008]], 1, 0.001);
+  burst(o, s, 0.0005, { dur: 0.016, amp: dub ? 0.55 : 0.7, bp: dub ? 1600 : 1900, q: 0.7, decay: 0.005 }); // escapement body
   return fin(o, s, 30, 0.01);
 }
 

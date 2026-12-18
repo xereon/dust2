@@ -122,10 +122,17 @@ export function buildL9(b) {
     for (let i = 0; i < 4; i++) b.add('brass', cyl(0.17, 0.17, 1.6, 8, { axis: 'x' }), { p: [0.45, -0.75 + i * 0.04, -(5.5 + i * 0.45)] });
   }
   b.part('body');
+  // charging handle (part 'bolt'): stamped slot on the right flank + a bakelite paddle
+  b.add('dark', side([[6.4, 0.0], [10.8, 0.0], [10.8, 0.3], [6.4, 0.3]], 0.02, { x: 0.91, bevel: 0 }));
+  b.part('bolt', [0.95, 0.15, -10.2]);
+  b.add('steel', side([[9.8, 0.03], [10.6, 0.03], [10.6, 0.27], [9.8, 0.27]], 0.3, { x: 1.02, r: 0.05, bevel: 0.02 }));
+  b.add('bakelite_ox', side([[9.9, -0.25], [10.5, -0.25], [10.45, 0.55], [9.95, 0.55]], 0.35, { x: 1.35, r: 0.12, bevel: 0.06 }));
+  b.anchor('charge', [1.4, 0.15, -10.2]);
+  b.part('body');
   b.anchor('muzzle', [0, 0, -31.6]);
   b.anchor('eject', [0, -1, -5]);
   b.anchor('pivot', [0, -1.5, -6]);
-  return { ...H(RH(1.6, -2.2, 16), LHg(15.5, -2.3, -0.7), { magGrab: MAGG(6.8, -3.5) }), coverGrab: [-0.2, 2.8, -6], boltTravel: 3.0, magPivot: 'straight' };
+  return { ...H(RH(1.6, -2.2, 16), LHg(15.5, -2.3, -0.7), { magGrab: MAGG(6.8, -3.5), chargeGrab: { p: [1.6, 0.7, -9.9], across: [0, 0, 1], palm: [-0.4, -0.9, 0], pose: 'pinch' } }), coverGrab: [-0.2, 2.8, -6], boltTravel: 3.4, magPivot: 'straight' };
 }
 
 // ================================= R12 (awp) ==============================================

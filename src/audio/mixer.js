@@ -57,9 +57,12 @@ const RULES = [
   [/^radio_chirp$/, { bus: 'ui', level: -18, spatial: false, prio: 0.6 }],
   [/^knife_/, { bus: 'weapons', level: -6, ref: 80, max: 900, prio: 0.6, send: -16 }],
   [/^(ui_|radio_)/, { bus: 'ui', level: -12, spatial: false, prio: 1 }],
-  [/^music_menu$/, { bus: 'music', level: -13, spatial: false, prio: 1 }],
-  [/^music_charge10$/, { bus: 'music', level: -13, spatial: false, prio: 1 }],
-  [/^music_/, { bus: 'music', level: -10, spatial: false, prio: 1 }],
+  // stingers are peak-normalised with drum transients on top, so they sit lower in loudness than
+  // their peak suggests: these levels put them a few LU under the weapons (tools/audiotest.mjs)
+  [/^music_menu$/, { bus: 'music', level: -9, spatial: false, prio: 1 }],
+  [/^music_charge10$/, { bus: 'music', level: -10, spatial: false, prio: 1 }],
+  [/^music_round_start$/, { bus: 'music', level: -8, spatial: false, prio: 1 }],
+  [/^music_/, { bus: 'music', level: -5, spatial: false, prio: 1 }],
   [/^amb_wind$/, { bus: 'ambience', level: -21, spatial: false, prio: 0.3 }],
   [/^amb_room_souk$/, { bus: 'ambience', level: -25, spatial: false, prio: 0.3 }],
   [/^amb_rattle$/, { bus: 'ambience', level: -24, ref: 400, max: 5000, prio: 0.1, occl: 0 }],

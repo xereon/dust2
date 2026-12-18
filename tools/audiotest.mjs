@@ -253,20 +253,8 @@ if (opt.game) {
   const require = createRequire(import.meta.url);
   let chromium;
   try { ({ chromium } = require('playwright')); } catch { ({ chromium } = require('/opt/node22/lib/node_modules/playwright')); }
-  // share tools/shot.mjs's render-slot semaphore (SwiftShader is CPU bound)
-  const LOCKDIR = (await (await import('./slot.mjs')).legacyDir('audiotest')), SLOTS = +process.env.DUST2_SHOT_SLOTS || 2;
-  fs.mkdirSync(LOCKDIR, { recursive: true });
-  const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
-  let lock = null;
-  while (!lock) {
-    for (let i = 0; i < SLOTS && !lock; i++) {
-      const f = path.join(LOCKDIR, `slot${i}.lock`);
-      try { fs.writeFileSync(f, String(process.pid), { flag: 'wx' }); lock = f; }
-      catch { const pid = +fs.readFileSync(f, 'utf8').trim(); if (!pid || !alive(pid)) { try { fs.unlinkSync(f); } catch {} } }
-    }
-    if (!lock) await new Promise((r) => setTimeout(r, 1000));
-  }
-  process.on('exit', () => { try { fs.unlinkSync(lock); } catch {} });
+  // one browser job at a time, through the shared FIFO render queue (tools/slot.mjs)
+  const releaseGameSlot = await (await import('./slot.mjs')).acquireSlot('audiotest-game');
   const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
   const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://x');
@@ -287,6 +275,8 @@ if (opt.game) {
     const mapQ = opt.map ? `&map=${opt.map}` : '';
     await page.goto(`http://127.0.0.1:${server.address().port}/index.html?harness=1&audio=1${mapQ}${opt.map ? '' : '&pose=t_spawn'}`);
     await page.waitForFunction(() => window.__READY || window.__BOOT_ERROR, null, { timeout: 300000, polling: 500 });
+    const boot = await page.evaluate(() => ({ err: window.__BOOT_ERROR || null, failures: window.World?.bootFailures || [], map: window.World?.map?.name }));
+    check(!boot.err && !boot.failures.length, `game booted (map ${boot.map}${boot.err ? `, error ${boot.err}` : ''}${boot.failures.length ? `, failures ${boot.failures.join('; ')}` : ''})`);
     const r = await page.evaluate(async () => {
       const W = window.World, A = W.audio;
       const out = { hasAudio: !!A, enabled: A?.enabled };
@@ -348,7 +338,7 @@ if (opt.game) {
       }
     }
   } catch (err) { failures.push(String(err.stack || err)); console.error(err); }
-  finally { await browser.close(); server.close(); }
+  finally { await browser.close(); server.close(); releaseGameSlot(); }
   for (const e of [...new Set(errors)]) check(false, `game console error: ${e}`);
 }
 

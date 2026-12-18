@@ -56,7 +56,7 @@ export function explosionFx(fx, pos, opts = {}) {
       S.size0 = (i === 0 ? 48 : 26 + R() * 12) * sc; S.size1 = (i === 0 ? 120 : 70 + R() * 30) * sc;
       S.sizePow = 6;
       S.rot = (R() - 0.5) * 0.5; S.rotVel = (R() - 0.5) * 0.3;
-      S.c0.set(1.0, 1.35, 0, 1); S.c1.set(0.085, 0.075, 0.068, 0.85);
+      S.c0.set(0.74, 1.3, 0, 1); S.c1.set(0.085, 0.075, 0.068, 0.85);
       S.sprite = 64; S.frames = 16;
       S.flags = PF.LIT | PF.SOFT;
       S.fadeIn = 0.0; S.fadeOut = 0.7; S.sun = sun; S.floorY = floorY; S.seed = R();

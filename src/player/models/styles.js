@@ -77,7 +77,22 @@ function facePaint(o) {
     ctx.r *= 1 - under * 0.1; ctx.g *= 1 - under * 0.1; ctx.b *= 1 - under * 0.05;
     ctx.rough = 0.48 + n * 0.08 - Math.exp(-((a / 0.2) ** 2)) * Math.exp(-(((y - 65.6) / 0.8) ** 2)) * 0.12; // oily T-zone
     ctx.sss = 1;
-    ctx.h += vnoise(ctx.x * 18, ctx.y * 18, ctx.z * 18) * 0.0025;            // pores
+    // pores (two octaves, stronger on the nose and cheeks) + fine wrinkle lines
+    const pz = 1 + 0.8 * flush;
+    ctx.h += (vnoise(ctx.x * 18, ctx.y * 18, ctx.z * 18) * 0.004 + vnoise(ctx.x * 36, ctx.y * 36, ctx.z * 36) * 0.002) * pz;
+    {
+      const dx = a * 3.9, ax = Math.abs(dx);
+      // nasolabial folds: from the nose wing down and out to the mouth corner
+      const t = (65.0 - y) / 1.2;
+      if (t > 0 && t < 1) { const lx = 0.5 + 0.32 * t; ctx.h -= 0.02 * Math.exp(-(((ax - lx) / 0.07) ** 2)) * Math.sin(t * Math.PI); }
+      // crow's feet: short lines fanning from the outer eye corners
+      if (ax > 1.55 && ax < 2.1 && Math.abs(y - 66.72) < 0.35) {
+        const ang = Math.atan2(y - 66.72, ax - 1.5);
+        ctx.h -= 0.008 * Math.max(0, Math.sin(ang * 9)) * (1 - (ax - 1.55) / 0.55);
+      }
+      // under-eye line
+      if (Math.abs(y - (66.36 - 0.05 * (ax - 1.1) ** 2)) < 0.04 && ax > 0.75 && ax < 1.6) ctx.h -= 0.008;
+    }
     // forehead lines (sun-squint): fine height grooves
     if (y > 67.6 && y < 68.6 && aa < 0.6) ctx.h -= Math.max(0, Math.sin((y - 67.6) * 14)) * 0.006;
     // stubble / beard shadow below the cheekbones
@@ -172,6 +187,8 @@ function scarfPaint(color, o = {}) {
     // woven texture (band-limited) + loose weave relief
     ctx.h += vnoise(ctx.u * 3.0, ctx.v * 3.0, 0.7) * 0.007 + (lu || lv ? -0.003 : 0.002);
     ctx.rough = 0.93;
+    // basket-weave thread relief (normal detail at atlas scale)
+    ctx.h += 0.005 * Math.sin(ctx.u * 44.9) * Math.sin(ctx.v * 44.9) + 0.002 * Math.sin((ctx.u + ctx.v) * 90);
     const is = ctx.island;
     const e = Math.min(ctx.v - is.v0, is.v1 - ctx.v);
     if (o.band !== false && e < 1.9 && e > 0.7) {
@@ -679,18 +696,34 @@ function raiderGear(mb, R, H) {
   mb.part('scarf_veil', S.scarf, { group: 'head', data: { kind: 'veil', texScale: 1.25 } });
   {
     const veilSkin = (p) => { const t = clamp01((61.8 - p.y) / 2.5); return [[BONE.head, 1 - t], [BONE.neck, t]]; };
-    // nose drape + diagonal folds running from the bridge back under the ears, sagging below
+    // nose drape + sharp-valleyed diagonal folds running from the bridge back under the ears,
+    // growing deeper as the cloth sags below the chin
     const vb = (amp) => (th, r) => {
-      const a = Math.atan2(Math.sin(th), Math.cos(th));
-      const sag = clamp01((65.6 - r.c.y) / 5);
-      return amp * Math.exp(-((a / 0.5) ** 2)) + (0.1 + 0.08 * sag) * Math.sin(Math.abs(a) * 5.5 + r.c.y * 0.9) * sstep(0.2, 0.7, Math.abs(a)) + 0.12 * sag * Math.sin(a * 3 + 1.1);
+      const a = Math.atan2(Math.sin(th), Math.cos(th)), k = Math.abs(a), y = r.c.y;
+      const sag = clamp01((65.6 - y) / 5);
+      const f = Math.sin(k * 6.5 + y * 1.1 + (a > 0 ? 0.7 : 0));
+      const crease = (Math.abs(f) ** 0.5 - 0.6) * (0.16 + 0.2 * sag) * sstep(0.2, 0.7, k);
+      return amp * Math.exp(-((a / 0.5) ** 2)) + crease + 0.1 * sag * Math.sin(a * 3 + 1.1);
     };
     const vrg = (y, cx, rf, rb, rs, nose = 0) => ({ c: V(cx, y, 0), t: V(0, 1, 0), f: V(1, 0, 0), rf, rb, rl: rs, rr: rs, n: 2.1, bump: vb(nose) });
     mb.loft([
       vrg(58.4, 0.6, 4.3, 3.6, 4.6), vrg(59.6, 0.6, 3.75, 3.2, 3.8), vrg(60.9, 0.85, 3.65, 3.35, 3.6), vrg(62.2, 1.25, 3.9, 3.5, 3.75),
-      vrg(63.5, 1.35, 4.25, 3.85, 3.95, 0.15), vrg(64.7, 1.25, 4.45, 4.15, 4.05, 0.55), vrg(65.55, 1.2, 4.35, 4.3, 4.1, 0.65),
-      vrg(65.75, 1.2, 4.05, 4.25, 3.95, 0.5),
+      vrg(63.5, 1.35, 4.3, 3.85, 3.95, 0.2), vrg(64.7, 1.25, 4.5, 4.15, 4.05, 0.72), vrg(65.55, 1.2, 4.4, 4.3, 4.1, 0.8),
+      vrg(65.75, 1.2, 4.1, 4.25, 3.95, 0.62),
     ], R.headU, veilSkin, { sub: R.sub, seam: Math.PI });
+  }
+  // the veil's loose end sagging below the chin onto the chest in a soft V, with ripples
+  mb.part('scarf_drape', S.scarf, { group: 'core', data: { kind: 'veil' } });
+  {
+    const dsk = (p) => { const t = clamp01((61.0 - p.y) / 3.5); return [[BONE.neck, 0.6 * (1 - t)], [BONE.head, 0.4 * (1 - t)], [BONE.chest, t]]; };
+    const nu = 12, nv = 6;
+    mb.surface(nu, nv, (i, j, out) => {
+      const sx = (i / nu) * 2 - 1, t = j / nv;
+      const y = 59.4 - 4.4 * t * (1 - 0.6 * Math.abs(sx) ** 1.5);
+      const z = -sx * (3.6 - 1.2 * t);
+      const x = 5.2 + 0.1 * t - 0.9 * sx * sx + 0.16 * Math.sin(sx * 7 + t * 2.4) * (0.3 + t);
+      out.set(x, y, z);
+    }, dsk, {});
   }
   // neck cowl: loose scarf gathered around the neck and over the collarbones
   mb.part('scarf_cowl', S.scarf, { group: 'core', data: { kind: 'cowl' } });
@@ -709,8 +742,8 @@ function raiderGear(mb, R, H) {
   for (const [bone, y0, tilt] of [[BONE.tog_head1, 69.2, 0.5], [BONE.tog_head2, 66.75, 0.12]]) {
     const pts = [];
     for (let k = 0; k <= 12; k++) {
-      const th = 0.62 + (k / 12) * (Math.PI * 2 - 1.24);
-      pts.push(V(0.95 + Math.cos(th) * 4.95, y0 - tilt * Math.cos(th) * 1.4 + (Math.cos(th) < 0 ? -0.4 : 0), -Math.sin(th) * 4.5));
+      const th = 0.42 + (k / 12) * (Math.PI * 2 - 0.84);
+      pts.push(V(0.95 + Math.cos(th) * 5.08, y0 - tilt * Math.cos(th) * 1.4 + (Math.cos(th) < 0 ? -0.4 : 0), -Math.sin(th) * 4.62));
     }
     mb.tube(pts, 0, 4, [[bone, 1]], { rect: [0.07, 0.4], n: 8, smooth: 2 });
   }
@@ -833,8 +866,8 @@ export const STYLE = {
     pantsBag: 0.85,
     pants: faded(R_TROUSER, { wrinkle: trouserDetail, dust: 1.1, dustTop: 22 }),
     shirt: faded(R_TUNIC, { detail: tunicDetail, dust: 0.5, dustTop: 30, fadeAmt: 0.25 }),
-    neck: facePaint({ skin: 0x86644f, stubble: 0.7, iris: 0x3a2818 }),
-    head: facePaint({ skin: 0x86644f, stubble: 0.7, iris: 0x3a2818 }),
+    neck: facePaint({ skin: 0x80644f, stubble: 0.7, iris: 0x3a2818 }),
+    head: facePaint({ skin: 0x80644f, stubble: 0.7, iris: 0x3a2818 }),
     skin: leather({ color: 0x5a3c26, rough: 0.7 }),
     wrap: scarfPaint(0xc7b597, { line: 0x6b5a44, band: false, dust: 0.25 }),
     scarf: scarfPaint(R_SCARF, { line: 0x6a4e36, band: 0x7a3524, dust: 0.2 }),
@@ -857,8 +890,8 @@ export const STYLE = {
     pantsBag: 0.18,
     pants: cloth({ color: 0x4b5763, wrinkle: trouserStripe, dust: 0.55, dustTop: 13, mottle: 0.08 }),
     shirt: cloth({ color: 0x5b6a78, detail: uniformDetail, mottle: 0.07 }),
-    neck: facePaint({ skin: 0x9a7d6c, stubble: 0.3, iris: 0x4a5a5e, hair: 0x2a2018 }),
-    head: facePaint({ skin: 0x9a7d6c, stubble: 0.3, iris: 0x4a5a5e, hair: 0x2a2018 }),
+    neck: facePaint({ skin: 0x947a6e, stubble: 0.3, iris: 0x4a5a5e, hair: 0x2a2018 }),
+    head: facePaint({ skin: 0x947a6e, stubble: 0.3, iris: 0x4a5a5e, hair: 0x2a2018 }),
     skin: leather({ color: 0x242628, rough: 0.6 }),
     glove: glovePaint(0x2a2c2e, { pad: 0x3a3c3e }),
     boot: bootPaint(0x1e1e20, { dust: 0.35, lace: 0x111111, rough: 0.4, toeCap: 0x151517 }),

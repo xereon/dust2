@@ -278,10 +278,18 @@ export function buildBoar(b) {
     for (let i = 0; i < 5; i++) b.add('brass', cyl(0.18, 0.18, 1.6, 8, { axis: 'x' }), { p: [0.4, -0.75 + i * 0.04, -(5.3 + i * 0.42)] });
   }
   b.part('body');
+  // charging handle (part 'bolt'): slot along the right flank + a cord-wrapped T knob
+  b.add('dark', side([[6.6, 0.05], [10.9, 0.05], [10.9, 0.35], [6.6, 0.35]], 0.02, { x: 0.885, bevel: 0 }));
+  b.part('bolt', [0.9, 0.2, -10.2]);
+  b.add('steel', side([[9.8, 0.08], [10.6, 0.08], [10.6, 0.32], [9.8, 0.32]], 0.3, { x: 1.0, r: 0.05, bevel: 0.02 }));
+  b.add('steel', cyl(0.08, 0.08, 0.6, 8, { axis: 'x' }), { p: [1.3, 0.2, -10.2] });
+  b.add('cord', cyl(0.17, 0.17, 0.55, 10, { axis: 'y' }), { p: [1.6, 0.2, -10.2] });
+  b.anchor('charge', [1.6, 0.2, -10.2]);
+  b.part('body');
   b.anchor('muzzle', [0, 0, -31.6]);
   b.anchor('eject', [0, -1, -5]);
   b.anchor('pivot', [0, -1.5, -6]);
-  return { ...H(RH(1.6, -2.2, 16), LHg(15.5, -2.3, -0.7), { magGrab: MAGG(6.8, -3.5) }), coverGrab: [-0.2, 2.8, -6], boltTravel: 3.0, magPivot: 'straight' };
+  return { ...H(RH(1.6, -2.2, 16), LHg(15.5, -2.3, -0.7), { magGrab: MAGG(6.8, -3.5), chargeGrab: { p: [1.75, 0.75, -9.9], across: [0, 0, 1], palm: [-0.4, -0.9, 0], pose: 'pinch' } }), coverGrab: [-0.2, 2.8, -6], boltTravel: 3.4, magPivot: 'straight' };
 }
 
 // ================================= Hyena (mac10): welded-box machine pistol =================

@@ -1,14 +1,20 @@
-// FX — CONTRACT.md §14. Procedural, GPU-driven effects for DUST II.
+// FX — CONTRACT.md §14. Procedural, GPU-driven effects for SIROCCO.
 //
 //   particles.js  one instanced ring-buffer pool (world) + a small one for the viewmodel scene
 //   decals.js     brush-clipped decals, one mesh
-//   smoke.js      voxel flood-fill smoke grenades, sorted lit volume + inside fog
-//   tracers.js    GPU tracers, shells.js brass, lights.js point-light pool
+//   smoke.js      voxel flood-fill smoke grenades (+ fire smoke columns) -> smokevol.js
+//   smokevol.js   half-res raymarch of the voxel field (sun shadow, in-scatter, curl detail)
+//                 + depth-aware upsample; billboard fallback on low
+//   distort.js    heat haze / shock-ring refraction (muzzle, fire, HE)
+//   fireball.js   explosion flipbook baked at first draw (self-lit, cools to soot)
+//   ambient.js    wind-blown dust sheets, sunbeam motes, blowing scraps (particle pool)
+//   tracers.js    GPU tracers, shells.js brass, lights.js point-light pool (fixed count)
 //   impacts.js / muzzle.js / explosion.js / fire.js / flash.js  effect recipes
 //   atlas.js      all textures, generated on the GPU at init
 //
-// Draw calls: particles 1, view particles 1, smoke 1 (+1 fog when inside), decals 1,
-// tracers 1, shells 1, flash overlay (only while flashed). No per-shot allocation.
+// Draw calls (high): particles 1, view particles 1, smoke march + upsample 2 (only while a
+// volume lives), decals 1, tracers 1, shells 1, distortion 1 (+1 blit, only while live),
+// flash overlay (only while flashed). No per-shot allocation.
 import * as THREE from 'three';
 import { World } from '../core/world.js';
 import { defCvar } from '../core/cvars.js';
@@ -51,6 +57,7 @@ defCvar('fx_amb_motes', 1, 0, 3, 'sunbeam dust mote rate');
 defCvar('fx_amb_mote_bright', 1, 0, 4, 'sunbeam mote brightness');
 defCvar('fx_amb_scraps', 1, 0, 4, 'blowing paper / cloth scrap rate');
 defCvar('fx_wind', 70, 0, 300, 'ambient wind speed (u/s)');
+defCvar('fx_smoke_debug', 0, 0, 3, 'smoke debug view (1 lobe noise, 2 billow noise, 3 fbm)');
 defCvar('fx_fire_column', 1, 0, 1, 'raymarched smoke column over incendiary fires');
 defCvar('fx_smoke_vol', 1, 0, 1, 'raymarched volumetric smoke (0 = billboard fallback)');
 defCvar('fx_smoke_steps', 48, 12, 96, 'smoke raymarch steps');

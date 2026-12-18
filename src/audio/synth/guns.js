@@ -294,15 +294,15 @@ export function gunshot(s, P0, mode = 'close') {
   if (P.comp > 0) { compress(dry, sr, -6, 20, 0.00002, 0.004, 0.0006); unit(dry); compress(dry, sr, -18 * P.comp, 3, 0.0008, 0.06, 0.0008); unit(dry); }
   const early = copy(dry);
   softclip(dry, P.drive * (far ? 0.7 : 1), P.asym);
-  // --- grit (Atlas): a raw, crackling blast — sparse sharp grains riding the first ~90 ms
-  //     (added after the limiter, which would otherwise level them out again)
+  // --- grit (Atlas): a raw, crackling blast in the first ~90 ms (after the limiter, which would
+  //     otherwise level it out again)
   if (P.grit > 0 && !far) {
-    const cnt = Math.round(30 * P.grit), lvl = peak(dry);
+    // the saturated blast breaks up: sharp momentary dropouts (multiplicative, so never louder than the blast)
+    const cnt = Math.round(45 * P.grit);
     for (let k = 0; k < cnt; k++) {
-      const u = Math.pow(s.r(), 1.4), at = Math.round((0.01 + 0.08 * u) * sr);
-      const gl = Math.max(6, Math.round(s.rand(0.0002, 0.0007) * sr)), g = white(gl, s.r);
-      envAD(g, sr, 0.00003, gl / sr * 0.3); svf(g, sr, 'hp', s.rand(2200, 4200), 0.7);
-      mix(dry, g, lvl * P.grit * 0.4 * (1 - u) * s.rand(0.4, 1), at);
+      const u = Math.pow(s.r(), 1.3), at = Math.round((0.006 + 0.085 * u) * sr);
+      const gl = Math.max(6, Math.round(s.rand(0.00015, 0.0006) * sr)), depth = Math.min(0.95, P.grit * s.rand(0.5, 0.9) * (1 - 0.5 * u));
+      for (let i = 0; i < gl && at + i < n; i++) dry[at + i] *= 1 - depth * Math.sin(Math.PI * i / gl);
     }
   }
 
@@ -391,6 +391,14 @@ export function gunshot(s, P0, mode = 'close') {
     mix(o, unit(tl), tAmt);
   });
 
+  // the muzzle transient is the loudest instant of a close shot: mechanical / rattle layers that
+  // pile up a few ms later are soft-limited so they never top it by more than a few percent
+  if (!far) for (const o of outs) {
+    const n3 = Math.round(0.003 * sr);
+    let p0 = 0; for (let i = 0; i < n3; i++) p0 = Math.max(p0, Math.abs(o[i]));
+    const c = 1.05 * p0, k = 0.9 * p0;
+    for (let i = n3; i < o.length; i++) { const a = Math.abs(o[i]); if (a > k) o[i] = Math.sign(o[i]) * (k + (c - k) * Math.tanh((a - k) / (c - k))); }
+  }
   // per-take EQ variance (mic distance / angle never repeats exactly)
   const tilt = s.rand(-1.8, 1.8), pf = s.rand(600, 1800), pg = s.rand(-2.5, 2.5);
   for (const o of outs) {

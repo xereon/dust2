@@ -126,7 +126,7 @@ def('music_win_raiders', (s) => Z.winRaiders(s), { tier: 3 });
 def('music_win_wardens', (s) => Z.winWardens(s), { tier: 3 });
 def('music_mvp', (s) => Z.mvp(s), { tier: 3 });
 def('music_charge10', (s) => Z.charge10(s), { tier: 3 });
-def('music_menu', (s) => Z.menuTheme(s), { tier: 3, loop: true, sr: 32000 });
+def('music_menu', (s) => Z.menuTheme(s), { tier: 3, loop: true, sr: 24000 });
 
 // --- ambience
 def('amb_wind', (s) => A.windBed(s), { tier: 1, loop: true, sr: 24000, norm: 0.89 });

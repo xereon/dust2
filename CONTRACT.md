@@ -535,3 +535,11 @@ crouchjump/drop) and `.n` (node index). `nearest(pos)` → node **index** (not a
 ### 6b. Extra callouts
 `ct_under` — the CT-spawn underpass (Source x 250..400, y 2120..2556, floor z ≈ -122), timber-roofed.
 Zones may overlap vertically; tools that place cameras by zone should prefer an explicit floor hint.
+
+
+### 6c. Map display names and selection
+`MapData.calloutNames` maps callout keys to player-facing labels (HUD/radar use it; unknown keys are
+title-cased). `?map=qasr` selects the original Qasr map (`src/map/qasr.js`, `buildMap()`).
+
+### 14b. FX quality
+`World.fx.applyQuality(q)` and `FX_PRESETS` (src/fx/index.js) set every effect cvar per quality level.

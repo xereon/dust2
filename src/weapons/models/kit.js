@@ -39,7 +39,8 @@ export function grip(b, mat, o) {
     const k = Math.min(1, Math.max(0, (v0 - v.y) / L));
     v.x *= 1 + sw * Math.sin(k * Math.PI);
   }, 50);
-  b.add(mat, g);
+  // wood grips: grain runs down the grip (blank cut along the grip axis), not along the bore
+  b.add(mat, g, { uvRot: /^wood|^bakelite/.test(mat) });
   const mid = (y) => (back(y) + front(y)) / 2, dep = (u1 - u0);
   if (o.panel) {
     for (const s of [-1, 1]) {
@@ -273,6 +274,54 @@ export function octGuard(b, mat, u0, len, r, yc = 0, o = {}) {
     }
   }
   if (o.rail !== false) rail(b, mat, u0 + 0.1, len - 0.2, yc + r * (o.sy ?? 1.0) * Math.cos(Math.PI / 8) - 0.02, { w: 0.8 });
+}
+
+// ---- moulded lettering + maker marks ------------------------------------------------------------
+// 3x5 block font (rows top->bottom, '#' = raised). Original lettering for moulded / stamped text.
+const FONT = {
+  A: ['.#.', '#.#', '###', '#.#', '#.#'], C: ['###', '#..', '#..', '#..', '###'], D: ['##.', '#.#', '#.#', '#.#', '##.'],
+  E: ['###', '#..', '##.', '#..', '###'], K: ['#.#', '#.#', '##.', '#.#', '#.#'], L: ['#..', '#..', '#..', '#..', '###'],
+  P: ['##.', '#.#', '##.', '#..', '#..'], R: ['##.', '#.#', '##.', '#.#', '#.#'], S: ['###', '#..', '###', '..#', '###'],
+  T: ['###', '.#.', '.#.', '.#.', '.#.'], W: ['#.#', '#.#', '#.#', '###', '#.#'], '-': ['...', '...', '###', '...', '...'],
+  3: ['###', '..#', '.##', '..#', '###'], 6: ['###', '#..', '###', '#.#', '###'], 7: ['###', '..#', '.#.', '.#.', '.#.'], 9: ['###', '#.#', '###', '..#', '###'],
+  ' ': ['...', '...', '...', '...', '...'],
+};
+/**
+ * Raised moulded text on a flank facing +X (s = 1) or -X (s = -1). u0 = start (text reads toward
+ * the muzzle on the left flank), v = baseline, px = pixel size. Horizontal runs are merged.
+ */
+export function moulded(b, mat, text, x, u0, v, px = 0.06, s = -1, depth = 0.035) {
+  if (!b.detail) return;
+  // seen from -X the muzzle is on the viewer's left, so left-flank text advances toward -u
+  const dir = s < 0 ? -1 : 1;
+  let u = u0;
+  for (const ch of String(text).toUpperCase()) {
+    const g = FONT[ch] || FONT[' '];
+    for (let r = 0; r < 5; r++) {
+      let c = 0;
+      while (c < 3) {
+        if (g[r][c] !== '#') { c++; continue; }
+        let e = c; while (e < 3 && g[r][e] === '#') e++;
+        const len = (e - c) * px;
+        // left flank: text reads toward -Z (muzzle), so columns advance in +u
+        const uc = u + dir * (c * px + len / 2);
+        b.add(mat, box(depth, px * 0.92, len - px * 0.08, { r: 0, cseg: 1 }), { p: [x + s * depth / 2, v + (4 - r) * px, -uc] });
+        c = e;
+      }
+    }
+    u += dir * 4 * px;
+  }
+}
+/** Kestrel maker's mark: a stylised falcon head (beak toward the muzzle) in a raised hexagon. */
+export function kestrelMark(b, mat, x, u, v, size = 0.45, s = -1) {
+  if (!b.detail) return;
+  const P = (pts) => pts.map((p) => [u + p[0] * size, v + p[1] * size]);
+  const hex = [], inner = [];
+  for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3 + Math.PI / 6; hex.push([Math.cos(a), Math.sin(a)]); inner.push([Math.cos(a) * 0.8, Math.sin(a) * 0.8]); }
+  const o = { x: x + s * 0.015, bevel: 0.008 };
+  b.add(mat, side(P(hex), 0.03, { ...o, holes: [P(inner)] }));
+  b.add(mat, side(P([[-0.55, -0.2], [0.15, 0.45], [0.6, 0.12], [0.22, -0.02], [0.05, -0.5]]), 0.03, { ...o, r: 0.02 }));
+  b.add(mat, side(P([[0.0, -0.1], [0.12, -0.1], [0.02, -0.6], [-0.1, -0.6]]), 0.03, o));
 }
 
 // ---- small hardware -------------------------------------------------------------------------------

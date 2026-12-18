@@ -158,10 +158,11 @@ export function buildSidearm(b, o) {
   const ang = o.ang ?? 20, gL = o.gripL ?? 4.0, gW = o.gripW ?? 1.12;
   const g0 = o.g0 ?? -0.25, g1 = o.g1 ?? tg0 + 0.05;
   const t = Math.tan(ang * DEG);
-  b.add(o.grip || o.frame, side(gripPts(g0, g1, fb + 0.15, gL, ang, { grooves: o.grooves, beaver: true, palm: o.palmSwell ?? 0.15 }), gW, { r: 0.12, bevel: 0.22, bseg: 3, cseg: 4 }));
+  const gm = o.grip || o.frame, vert = /^wood|^bakelite/;
+  b.add(gm, side(gripPts(g0, g1, fb + 0.15, gL, ang, { grooves: o.grooves, beaver: true, palm: o.palmSwell ?? 0.15 }), gW, { r: 0.12, bevel: 0.22, bseg: 3, cseg: 4 }), { uvRot: vert.test(gm) });
   if (o.panel && D) {
     // inset side panels (wood / bakelite / stipple) proud of the frame
-    for (const sx of [-1, 1]) b.add(o.panel, side(gripPts(g0 + 0.3, g1 - 0.25, fb - 0.35, gL - 1.0, ang).map((p) => [p[0], p[1], 0.2]), 0.14, { x: sx * (gW / 2 + 0.02), r: 0.15, bevel: 0.05, bseg: 2 }));
+    for (const sx of [-1, 1]) b.add(o.panel, side(gripPts(g0 + 0.3, g1 - 0.25, fb - 0.35, gL - 1.0, ang).map((p) => [p[0], p[1], 0.2]), 0.14, { x: sx * (gW / 2 + 0.02), r: 0.15, bevel: 0.05, bseg: 2 }), { uvRot: vert.test(o.panel) });
     if (o.panelScrews) for (const sx of [-1, 1]) G.screw(b, 'steel', [sx * (gW / 2 + 0.1), fb - 0.75 - gL * 0.4, -((g0 + g1) / 2 - (gL * 0.4 + 0.75) * t)], 0.08, sx > 0 ? 'x' : '-x');
   }
   if (o.wire && D) {

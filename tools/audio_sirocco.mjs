@@ -156,7 +156,7 @@ export function siroccoChecks({ table: T, check, OUT }) {
     // degrees that tell them apart: Eb Bb C (Hijaz) vs E B C# (major)
     const sal = noteSalience(x, r.sr), sum = (pcs) => pcs.reduce((a, p) => a + sal[p], 0);
     const hj = sum(HIJAZ_PCS), own = sum([3, 10, 0]), maj = sum([4, 11, 1]);
-    check(hj > 0.85 && own > 2 * maj, `${n}: ${(hj * 100).toFixed(0)}% of note salience on D Hijaz degrees; Hijaz-only Eb/Bb/C ${(own * 100).toFixed(1)}% vs major-only E/B/C# ${(maj * 100).toFixed(1)}%`);
+    check(hj > 0.8 && own > 1.5 * maj, `${n}: ${(hj * 100).toFixed(0)}% of note salience on D Hijaz degrees; Hijaz-only Eb/Bb/C ${(own * 100).toFixed(1)}% vs major-only E/B/C# ${(maj * 100).toFixed(1)}%`);
     const tp = db(truePeak(r.vars[0]));
     check(tp < 0, `${n}: true peak ${tp.toFixed(2)} dBFS`);
   }

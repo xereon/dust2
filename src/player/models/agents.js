@@ -135,23 +135,45 @@ function buildNeck(mb, S, R) {
 
 // head: loft of face-aware rings; nose / brow / eye-socket bumps
 export const HEAD_C = V(1.15, 66.4, 0);
+const G2 = (x) => Math.exp(-x * x);
 function headBump(th, r) {
-  // th: 0 front, +pi/2 left(-Z)
+  // th: 0 front, +pi/2 left(-Z). Facial structure as radial offsets (inches), measured in
+  // dx = lateral inches across the face (a * 3.9) and y = height: brow ridge, nasal bridge and
+  // tip, alae, orbits with an eyeball and lid crease, zygomatic arches, cheek hollows, the
+  // muzzle round the mouth, philtrum, both lips, mentolabial groove, chin, jaw angle, ears.
   const y = r.c.y;
   const a = Math.atan2(Math.sin(th), Math.cos(th));
+  const dx = a * 3.9, ax = Math.abs(dx);
+  if (ax > 7.2) return 0;
   let b = 0;
-  // nose
-  b += 0.95 * Math.exp(-((a / 0.2) ** 2)) * Math.exp(-(((y - 65.6) / 0.95) ** 2));
-  // brow ridge
-  b += 0.26 * Math.exp(-((a / 0.6) ** 2)) * Math.exp(-(((y - 67.45) / 0.35) ** 2));
-  // eye sockets
-  b -= 0.36 * (Math.exp(-(((a - 0.3) / 0.16) ** 2)) + Math.exp(-(((a + 0.3) / 0.16) ** 2))) * Math.exp(-(((y - 66.72) / 0.42) ** 2));
-  // cheekbones
-  b += 0.18 * (Math.exp(-(((Math.abs(a) - 0.95) / 0.3) ** 2))) * Math.exp(-(((y - 65.6) / 0.6) ** 2));
-  // chin
-  b += 0.2 * Math.exp(-((a / 0.4) ** 2)) * Math.exp(-(((y - 62.6) / 0.5) ** 2));
+  // brow ridge: a band with a bulge over each orbit, softer at the centre
+  b += 0.2 * G2(dx / 1.5) * G2((y - 67.45) / 0.34) + 0.1 * G2((ax - 1.1) / 0.5) * G2((y - 67.38) / 0.26);
+  // nose: bridge rising from the glabella to the tip, narrow ridge, sharp under-tip
+  const nt = Math.min(1, Math.max(0, (66.9 - y) / 1.65));
+  const nw = 0.2 + 0.14 * nt;
+  const under = y < 65.15 ? G2((65.15 - y) / 0.22) : 1;
+  b += (0.18 + 0.8 * nt * nt) * G2(dx / nw) * under * (y < 67.2 ? 1 : G2((y - 67.2) / 0.3));
+  b += 0.3 * G2((ax - 0.4) / 0.16) * G2((y - 65.05) / 0.24);          // alae (nostril wings)
+  // orbits: socket, eyeball, upper-lid crease, lower lid
+  b -= 0.42 * G2((ax - 1.12) / 0.46) * G2((y - 66.78) / 0.42);
+  b += 0.2 * G2((ax - 1.14) / 0.3) * G2((y - 66.72) / 0.19);
+  b += 0.035 * G2((ax - 1.12) / 0.38) * G2((y - 66.97) / 0.05);
+  b += 0.03 * G2((ax - 1.12) / 0.35) * G2((y - 66.5) / 0.06);
+  // cheekbones + hollows beneath
+  b += 0.24 * G2((ax - 2.0) / 0.6) * G2((y - 65.85) / 0.45);
+  b -= 0.12 * G2((ax - 2.15) / 0.55) * G2((y - 64.55) / 0.5);
+  // muzzle round the mouth, philtrum groove, lips and the mouth line
+  b += 0.16 * G2(dx / 1.05) * G2((y - 64.0) / 0.62);
+  b -= 0.035 * G2(dx / 0.1) * G2((y - 64.42) / 0.2);
+  b += 0.1 * G2(dx / 0.55) * G2((y - 64.08) / 0.1);
+  b += 0.13 * G2(dx / 0.5) * G2((y - 63.78) / 0.11);
+  b -= 0.06 * G2(dx / 0.62) * G2((y - 63.94) / 0.045);
+  b -= 0.07 * G2(dx / 0.6) * G2((y - 63.42) / 0.12);                 // mentolabial groove
+  // chin + jaw angle
+  b += 0.26 * G2(dx / 0.72) * G2((y - 62.85) / 0.42);
+  b += 0.16 * G2((ax - 2.9) / 0.5) * G2((y - 62.95) / 0.6);
   // ears
-  b += 0.35 * (Math.exp(-(((Math.abs(a) - 1.62) / 0.16) ** 2))) * Math.exp(-(((y - 66.0) / 1.0) ** 2));
+  b += 0.35 * (G2((Math.abs(a) - 1.62) / 0.16)) * G2((y - 66.0) / 1.0);
   return b;
 }
 function buildHead(mb, S, R) {
@@ -417,7 +439,7 @@ export function torsoSurf(y, th, off = 0) {
 
 // ---- assemble ---------------------------------------------------------------------------------
 export const LOD_RES = [
-  { torsoU: 26, limbU: 12, headU: 24, sub: 2, subLow: 1, headSub: 3, fingerU: 5, boxSeg: 1, boxSeg2: 2, fingerSmooth: 1 },
+  { torsoU: 26, limbU: 12, headU: 48, sub: 2, subLow: 1, headSub: 7, fingerU: 5, boxSeg: 1, boxSeg2: 2, fingerSmooth: 1 },
   { torsoU: 14, limbU: 8, headU: 12, sub: 1, subLow: 1, headSub: 1, fingerU: 4, boxSeg: 1, boxSeg2: 1, fingerSmooth: 1 },
 ];
 

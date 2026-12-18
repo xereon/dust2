@@ -74,7 +74,9 @@ export function makePainter(K) {
     return clamp01(1.05 - d) * (0.6 + 0.4 * noise(x / 60, y / 60, 2.2));
   };
 
-  return (x, y, z, nx_, ny_, nz_) => {
+  return (x, y, z, nx_, ny_, nz_, spec) => {
+    // roofs and wall copings: clean limewash with a little dust (they fill the elevated views)
+    if (nz_ > 0.55 && /^(plaster|limewash|ochre)/.test(spec)) return [0, 0.25 * noise(x / 300, y / 300, 4), 0.04, 0];
     const n1 = noise(x / 150 + 7, y / 150, z / 110), n2 = noise(x / 47 + 3, y / 47, z / 41 + 5);
     if (nz_ > 0.55) {
       // floors / tops: patchy dust, sand into the joints, a little grime; roofed floors stay clean

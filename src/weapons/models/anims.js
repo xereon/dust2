@@ -201,6 +201,16 @@ function lmgReload(cfg, empty, dur) {
   r.ch.lhFreeP = [[0, cfg.coverGrab || [0, 2, -6]], [0.3, cfg.coverGrab || [0, 2, -6]], [0.31, [-1, -18, -2], 'step'], [0.5, [-1, -18, -2]], [0.51, cfg.coverGrab || [0, 2, -6], 'step']];
   r.ch.lhMag = [[0, 0], [0.18, 0], [0.24, 1, 'io'], [0.72, 1], [0.76, 0, 'io']];
   r.ev.push([0.16, 'cover_open'], [0.86, 'cover_close']);
+  if (empty) {
+    // empty belt: close the cover earlier, then rack the right-side charging handle
+    r.ch.cover = [[0, 0], [0.08, 0], [0.16, 1, 'io'], [0.7, 1], [0.77, 0, 'in']];
+    r.ch.lhFree = r.ch.lhFree.slice(0, 8).concat([[0.66, 0], [0.7, 1, 'io'], [0.77, 1], [0.8, 0, 'io']]);
+    r.ch.lhBolt = [[0, 0], [0.8, 0], [0.85, 1, 'io'], [0.94, 1], [0.98, 0, 'io']];
+    r.ch.bolt = [[0, 0], [0.86, 0], [0.9, 1, 'io'], [0.92, 1], [0.95, 0, 'in']];
+    const lp = (r.ch.lhPose || []).filter((k) => k[0] < 0.8);
+    r.ch.lhPose = lp.concat([[0.8, ['pinch', 'cup', 0], 'step'], [0.97, ['pinch', 'cup', 0]], [0.98, ['cradle', 'pinch', 0], 'step']]);
+    r.ev = r.ev.filter((e) => e[1] !== 'cover_close').concat([[0.77, 'cover_close'], [0.9, 'bolt_back'], [0.94, 'bolt_fwd']]);
+  }
   return r;
 }
 
@@ -328,7 +338,7 @@ export function makeClip(anim, cfg, def) {
       if (fam === 'knife') return draw({ dur: 0.8, twist: -1.2 });
       if (fam === 'grenade' || fam === 'c4') return draw({ dur: 0.7, twist: 0.5 });
       if (fam === 'pistol') return draw({ dur: deployT, slide: true });
-      return draw({ dur: deployT, bolt: fam === 'rifle' || fam === 'smg' });
+      return draw({ dur: deployT, bolt: fam === 'rifle' || fam === 'smg' || fam === 'lmg' });
     case 'reload': case 'reload_empty': {
       const e = anim === 'reload_empty';
       const reloadT = (e && def?.reloadEmpty) || def?.reloadTime || cfg.reloadTime || 2.4;
