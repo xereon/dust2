@@ -192,7 +192,7 @@ export function build(K) {
     // triangles (A,B,C) and (A,C,D): A=(i,k) B=(i+1,k) C=(i+1,k+1) D=(i,k+1)
     return f >= g ? z00 + (z10 - z00) * f + (z11 - z10) * g : z00 + (z11 - z01) * f + (z01 - z00) * g;
   };
-  const uv = (p) => [p[0] / 1400, p[1] / 1400];
+  const uv = (p) => [p[0] / 500, p[1] / 500];
   const HAZE = [0.9, 0.86, 0.8];
   const tint = (p, k) => {
     const strata = 0.9 + 0.1 * Math.sin(p[2] / 23) * Math.sin(p[2] / 61 + 1);
@@ -213,7 +213,7 @@ export function build(K) {
   const onHill = (x0, y0, x1, y1, h, mat, color) => {
     const zs = [terrainZ(x0, y0), terrainZ(x1, y0), terrainZ(x1, y1), terrainZ(x0, y1), terrainZ((x0 + x1) / 2, (y0 + y1) / 2)];
     const lo = Math.min(...zs), hi = Math.max(...zs);
-    K.box([x0, y0, lo - 80], [x1, y1, hi + h], mat, { col: false, color });
+    K.box([x0, y0, lo - 80], [x1, y1, hi + h], mat + '#far', { col: false, color });
   };
   // olive groves on the terraces (east, west and north slopes)
   let nGrove = 0;
@@ -224,18 +224,8 @@ export function build(K) {
     K.prop('grove', [380 + r() * 260, 150, 24, t], [gx, gy, terrainZ(gx, gy) - 10], (a * 180 / Math.PI) + 90);
     nGrove++;
   }
-  // hamlets on the slopes
-  for (let t = 0; t < 22; t++) {
-    const a = r() * Math.PI * 2;
-    if (Math.sin(a) < -0.5) continue;
-    const R0 = 7600 + r() * 1400;
-    const px = cx + R0 * Math.cos(a), py = cy + R0 * Math.sin(a);
-    const n = 1 + Math.floor(r() * 4);
-    for (let j = 0; j < n; j++) {
-      const sz = 90 + r() * 90, H = 90 + r() * 140, ox = (r() - 0.5) * 300, oy = (r() - 0.5) * 300;
-      onHill(px + ox - sz / 2, py + oy - sz / 2, px + ox + sz / 2, py + oy + sz / 2, H, 'plaster_white', 0.8);
-    }
-  }
+  // (isolated hamlet boxes on the open slopes were removed: with no context they read as
+  // floating cubes from the overview; the hilltop village carries the far silhouette)
   // a hilltop village on the northern ridge: walls, stacked houses, a tower (pure silhouette)
   {
     let best = Math.PI / 2, bz = -Infinity;

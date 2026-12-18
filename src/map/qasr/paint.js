@@ -29,6 +29,23 @@ export const MAT_OPTS = {
 // doorways of the covered spaces (sand gets tracked in from the street)
 const DOORS = [[1600, -220], [1550, 520], [1125, 125], [-1125, 850], [-1250, 975]];
 
+// worn lanes: where traffic runs, the stone is swept clean (less dust and grime in the joints)
+const LANES = [
+  [[-1610, -100], [-1560, 60], [-1500, 200], [-1575, 420], [-1575, 480]], [[-1000, 60], [-1200, 120], [-1300, 200]],
+  [[0, 1450], [-205, 1200], [-205, 1100]], [[0, 1450], [-450, 1380], [-560, 1375]], [[0, 1450], [420, 1270], [560, 1250]],
+  [[-1330, -950], [-1480, -720], [-1600, -450], [-1610, -260]],
+  [[220, -850], [100, -500], [-100, -100], [-200, 250]], [[1600, -950], [1600, -240]], [[-1330, -1950], [-1330, -1100]], [[1250, -1950], [1250, -1250]],
+];
+function laneDist(x, y) {
+  let best = Infinity;
+  for (const L of LANES) for (let i = 0; i < L.length - 1; i++) {
+    const [ax, ay] = L[i], [bx, by] = L[i + 1], dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2));
+    best = Math.min(best, Math.hypot(x - ax - dx * t, y - ay - dy * t));
+  }
+  return best;
+}
+
 export function makePainter(K) {
   // ---- floor raster: lowest walkable floor per 32u cell (+ whether it is roofed)
   const G = 32;
@@ -95,9 +112,10 @@ export function makePainter(K) {
       }
       // open floors: patchy dust, sand into the joints, a little grime
       // sand settles in every joint (G fills the low areas first), heavier in drifts
-      const dust = clamp01(0.4 + 1.1 * (noise(x / 380, y / 380, 1.3) - 0.45) + 0.25 * (n2 - 0.5));
-      const reveal = smooth(0.5, 0.78, n1) * 0.85;
-      return [reveal, dust, 0.12 * n2, wetAt(x, y, z)];
+      const worn = smooth(70, 20, laneDist(x, y));
+      const dust = clamp01((0.4 + 1.1 * (noise(x / 380, y / 380, 1.3) - 0.45) + 0.25 * (n2 - 0.5)) * (1 - 0.75 * worn));
+      const reveal = smooth(0.5, 0.78, n1) * 0.85 * (1 - 0.6 * worn);
+      return [reveal, dust, 0.12 * n2 * (1 - worn), wetAt(x, y, z)];
     }
     if (nz_ < -0.55) return [0, 0, 0.25 * n2, 0];
     // walls: worn plaster patches (more near the feet), sand banked at the foot, grime above it

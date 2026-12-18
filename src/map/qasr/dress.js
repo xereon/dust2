@@ -535,15 +535,9 @@ function paving(K) {
   // A court: flagstone with relaid cobble and sett patches, a worn lane gate -> fountain -> stair
   for (const [c, r, m, sd] of [[[-1820, -40], 70, 'cobblestone#decal', 1], [[-1150, 480], 80, 'paving_setts#decal', 2], [[-1560, 200], 55, 'cobblestone#decal', 3],
     [[-1100, 120], 60, 'paving_setts#decal', 4], [[-1700, 520], 50, 'stone_block#decal', 5], [[-1300, -60], 45, 'cobblestone#decal', 6]]) patch(K, m, c, Z.a, r, sd);
-  lane(K, 'flagstone#decal', [[-1610, -100], [-1560, 60], [-1500, 200], [-1575, 420], [-1575, 480]], Z.a, 70);
-  lane(K, 'flagstone#decal', [[-1000, 60], [-1200, 120], [-1300, 200]], Z.a, 54, 1.08);
   // Citadel: big flagstones with patched slabs; lanes from the spawn to the three gates
   for (const [c, r, m, sd] of [[[-300, 1300], 90, 'stone_block#decal', 7], [[260, 1560], 80, 'paving_setts#decal', 8], [[350, 1200], 60, 'cobblestone#decal', 9],
     [[-420, 1420], 55, 'stone_block#decal', 10]]) patch(K, m, c, Z.cit, r, sd);
-  lane(K, 'flagstone#decal', [[0, 1450], [-205, 1200], [-205, 1100]], Z.cit, 80);
-  lane(K, 'flagstone#decal', [[0, 1450], [-450, 1380], [-560, 1375]], Z.cit, 70, 1.08);
-  lane(K, 'flagstone#decal', [[0, 1450], [420, 1270], [560, 1250]], Z.cit, 70, 1.08);
   // Olive Yard: cobbles with a few flagstone and sett patches, a lane steps -> gate
   for (const [c, r, m, sd] of [[[-1550, -820], 70, 'flagstone#decal', 11], [[-1180, -520], 60, 'paving_setts#decal', 12], [[-1600, -420], 50, 'flagstone#decal', 13]]) patch(K, m, c, Z.a, r, sd);
-  lane(K, 'cobblestone#decal', [[-1330, -950], [-1480, -720], [-1600, -450], [-1610, -260]], Z.a, 76);
 }

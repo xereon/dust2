@@ -1310,7 +1310,9 @@ export class Kit {
       g.computeBoundingBox(); g.computeBoundingSphere();
       const m = new THREE.Mesh(g, this.material(spec));
       m.name = `map_${spec}`;
-      m.castShadow = !spec.endsWith('#decal'); m.receiveShadow = true;
+      // decals and far-field scenery (#far: hill villages) cast no shadow: the far cascade is
+      // coarse and its offset shadows made hill buildings look detached from the ground
+      m.castShadow = !spec.endsWith('#decal') && !spec.endsWith('#far'); m.receiveShadow = true;
       m.matrixAutoUpdate = false; m.updateMatrix();
       m.userData.static = true;
       // thin see-through dressing (lattices, shade cloths) must not seal the GI voxel grid,
