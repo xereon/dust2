@@ -1,4 +1,4 @@
-// CS-style crosshair: classic lines with gap/size/thickness/outline/dot/T-style, drawn to a
+// Crosshair: classic lines with gap/size/thickness/outline/dot/T-style, drawn to a
 // small canvas pixel-snapped so it stays crisp. Sizes follow CS's 480-line virtual scale.
 
 /**

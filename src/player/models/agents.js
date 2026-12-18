@@ -208,21 +208,32 @@ function buildArm(mb, S, R, side) {
       ring(armPt(side, 'f', 11.4), fo, 1.1, 1.05, 1.0, 1.15),
     ], R.limbU, sk, { sub: R.sub, seam: -Math.PI / 2 });
   } else {
+    // full sleeve; `sleeveBag` loosens it (Raider long shirts), `wrap` adds cloth wrapping
+    // over the forearm (bound with a second, contrasting cloth)
+    const k = S.sleeveBag ?? 1;
+    const kr = (t) => 1 + (k - 1) * t;   // looser toward the elbow, gathered at the cuff
     mb.part('sleeve_' + side, S.shirt, { group: g, data: { kind: 'sleeve', full: true } });
     mb.loft([
       ring(A.inner, up, 2.6, 2.6, 2.6, 2.6),
-      ring(armPt(side, 'u', -0.9), up, 2.85, 2.85, 2.7, 2.95),
-      ring(armPt(side, 'u', 1.6), up, 2.85, 2.8, 2.65, 2.9),
-      ring(armPt(side, 'u', 4.5), up, 2.55, 2.5, 2.4, 2.6),
-      ring(armPt(side, 'u', 8.0), up, 2.35, 2.3, 2.2, 2.35),
-      ring(armPt(side, 'u', 11.0), up, 2.1, 2.15, 2.0, 2.1),
-      ring(A.el, elT, 2.25, 2.45, 2.2, 2.3),
-      ring(armPt(side, 'f', 1.8), fo, 2.4, 2.25, 2.25, 2.45),
-      ring(armPt(side, 'f', 4.5), fo, 2.25, 2.1, 2.1, 2.3),
-      ring(armPt(side, 'f', 7.5), fo, 1.9, 1.8, 1.8, 1.95),
+      ring(armPt(side, 'u', -0.9), up, 2.85 * kr(0.6), 2.85 * kr(0.6), 2.7 * kr(0.6), 2.95 * kr(0.6)),
+      ring(armPt(side, 'u', 1.6), up, 2.85 * kr(0.8), 2.8 * kr(0.8), 2.65 * kr(0.8), 2.9 * kr(0.8)),
+      ring(armPt(side, 'u', 4.5), up, 2.55 * kr(1), 2.5 * kr(1), 2.4 * kr(1), 2.6 * kr(1)),
+      ring(armPt(side, 'u', 8.0), up, 2.35 * kr(1.1), 2.3 * kr(1.1), 2.2 * kr(1.1), 2.35 * kr(1.1)),
+      ring(armPt(side, 'u', 11.0), up, 2.1 * kr(1.1), 2.15 * kr(1.1), 2.0 * kr(1.1), 2.1 * kr(1.1)),
+      ring(A.el, elT, 2.25 * kr(1), 2.45 * kr(1), 2.2 * kr(1), 2.3 * kr(1)),
+      ring(armPt(side, 'f', 1.8), fo, 2.4 * kr(0.9), 2.25 * kr(0.9), 2.25 * kr(0.9), 2.45 * kr(0.9)),
+      ring(armPt(side, 'f', 4.5), fo, 2.25 * kr(0.7), 2.1 * kr(0.7), 2.1 * kr(0.7), 2.3 * kr(0.7)),
+      ring(armPt(side, 'f', 7.5), fo, 1.9 * kr(0.4), 1.8 * kr(0.4), 1.8 * kr(0.4), 1.95 * kr(0.4)),
       ring(armPt(side, 'f', 9.6), fo, 1.65, 1.6, 1.55, 1.7),
       ring(armPt(side, 'f', 10.4), fo, 1.6, 1.6, 1.6, 1.6),
     ], R.limbU, sk, { sub: R.sub, seam: -Math.PI / 2 });
+    if (S.wrap) {
+      // cloth strips wound over the forearm, slightly lumpy (overlapping turns)
+      mb.part('wrap_' + side, S.wrap, { group: g, data: { kind: 'wrap', side } });
+      const wb = (th, r) => 0.07 * Math.sin(th * 2 + r.c.y * 1.7);
+      const wr = (d, rr) => { const q = ring(armPt(side, 'f', d), fo, rr, rr * 0.95, rr * 0.95, rr * 1.02, 2.2); q.bump = wb; return q; };
+      mb.loft([wr(2.6, 1.95), wr(3.2, 2.45), wr(5.0, 2.35), wr(7.0, 2.08), wr(8.8, 1.86), wr(10.0, 1.74), wr(10.6, 1.45)], R.limbU, sk, { sub: R.subLow, seam: -Math.PI / 2 });
+    }
   }
 }
 

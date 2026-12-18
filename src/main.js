@@ -64,7 +64,7 @@ async function boot() {
   if (T?.TextureLib?.ready) await guard('textures.ready', () => T.TextureLib.ready);
   World.textures = T?.TextureLib || null;
 
-  status('Building Dust II…', 0.35);
+  status(mapKey === 'qasr' ? 'Building Qasr…' : 'Building the town…', 0.35);
   // ?map=qasr selects the new original map while it is being built; the legacy layout stays default
   // until Qasr is ready, so in-flight renderer/AI work keeps its reference poses.
   const mapKey = params.get('map') || 'dust2';

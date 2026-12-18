@@ -1,4 +1,4 @@
-// Audio — WebAudio runtime for DUST II (CONTRACT.md §15).
+// Audio — WebAudio runtime for SIROCCO (CONTRACT.md §15).
 //
 // Every sound is synthesised in code (src/audio/synth/*, rendered once in a Worker into
 // AudioBuffers). At runtime: pooled voices -> [lowpass (air + occlusion)] -> gain -> HRTF
@@ -21,7 +21,7 @@ import { MASK_VISIBLE } from '../player/collision.js';
 defCvar('volume', 0.9, 0, 1, 'master volume');
 defCvar('snd_weapons', 1, 0, 2, 'weapons bus (gunshots, explosions, hits)');
 defCvar('snd_footsteps', 1, 0, 2, 'foley bus (footsteps, jumps, handling)');
-defCvar('snd_world', 1, 0, 2, 'world bus (impacts, grenades, bomb)');
+defCvar('snd_world', 1, 0, 2, 'world bus (impacts, grenades, breach charge)');
 defCvar('snd_ambience', 1, 0, 2, 'ambience bus (wind, birds, emitters)');
 defCvar('snd_ui', 1, 0, 2, 'UI / radio bus');
 defCvar('snd_music', 0.8, 0, 2, 'music stingers bus');

@@ -1,29 +1,48 @@
 # Brief for every feature agent
 
-You are one of ~11 specialist agents building **DUST II**: a browser tactical shooter in
-Three.js (r180, vendored) on a from-scratch recreation of the de_dust2 layout. The bar is
-**a blind side-by-side against Counter-Strike: Source / CS2 on Dust II**. A harsh critic
-agent will screenshot your work and compare. Anything that reads as "a Three.js demo"
+You are one of ~11 specialist agents building **SIROCCO**: an original browser tactical
+shooter in Three.js (r180, vendored), set in a sun-bleached North African hill town (map:
+**Qasr**). The quality bar is a 2025–2026 AAA tactical shooter, but nothing is copied from
+one: no Valve / Counter-Strike names, maps, logos, UI art, agents, skins, signage or text.
+A harsh critic agent will screenshot your work. Anything that reads as "a Three.js demo"
 (flat lighting, untextured boxes, grey default materials, tile repetition, jaggies, floaty
 movement, pea-shooter guns, generic UI) fails.
 
+## Naming (player-visible identity)
+
+| Internal key (unchanged in code) | Player-visible name |
+| --- | --- |
+| team `T` (attackers) | **Raiders** |
+| team `CT` (defenders) | **Wardens** |
+| weapon `c4`, events `bomb_*` | **breach charge** ("Plant charge", "Disarm", "Disarm kit") |
+| `bombsites.A` / `.B` | **Objective A** / **Objective B** |
+| map module `src/map/dust2.js` | map **Qasr** |
+| weapon keys (`ak47`, `awp`, ...) | fictional models from `src/weapons/registry.js` `name` |
+
+Round results read "Raiders win", "Wardens win", "Charge detonated", "Charge disarmed",
+"Wardens hold the town". Every UI string comes from `src/game/identity.js` (teams, reasons,
+area names) or the registry (weapon names); never hard-code a CS / Dust II term in UI text.
+Weapon makers: **Kestrel** (Warden issue, `Kestrel AR-7`), **Atlas** (Raider workshop,
+animal names: `Atlas Oryx`), **Ferro** (Mediterranean winds: `Ferro Levante`), **Ondra**
+(precision steel, letter+number: `Ondra R12`).
+
 ## Before you write code
 
-1. Read `dust2/CONTRACT.md` in full. It defines units, axes (Source coordinates map 1:1),
+1. Read `CONTRACT.md` in full. It defines units, axes (Source coordinates map 1:1),
    the `World` service locator, and every cross-module interface.
-2. Read `dust2/src/main.js` to see how your module is loaded and called.
+2. Read `src/main.js` to see how your module is loaded and called.
 3. Read the current version of the files you own (they are baseline stubs you replace).
 
 ## Hard rules
 
 * **Only edit files you own** (listed in your task). You may read anything. You may create
-  new files inside your own directory and `dust2/tools/<yourname>*` for lab pages/tests.
+  new files inside your own directory and `tools/<yourname>*` for lab pages/tests.
 * **Do NOT run `git commit`, `git add`, `git stash`, `git checkout` or anything that
   touches the index or working tree state.** Several agents share this checkout. The lead
   commits.
 * **No external assets or network at runtime.** Everything (textures, meshes, sounds) is
-  generated procedurally in code. Do not copy Valve textures, logos or sounds. Recreating
-  the *layout* of Dust II from public knowledge is fine; copying their files is not.
+  generated procedurally in code. Do not copy Valve textures, logos, sounds, layouts or
+  names; SIROCCO is an original game.
 * Code against the contract. If the thing you depend on is still a stub, your code must
   still run against the stub (feature-detect with `?.`).
 * Never throw at module load time. A broken import takes other agents' screenshots down.
@@ -34,7 +53,7 @@ movement, pea-shooter guns, generic UI) fails.
 ## Verifying your work (mandatory)
 
 ```bash
-cd /home/user/xereon.github.io/dust2
+cd /home/user/dust2
 node tools/shot.mjs --list-poses
 node tools/shot.mjs --pose <name> --out /tmp/<you>/x.png --w 960 --h 540      # iterate small
 node tools/shot.mjs --poses a,b,c --outdir /tmp/<you>/round3 --w 1600 --h 900  # final check
@@ -50,14 +69,14 @@ error or boot failure; treat that as a failing build. Only two browsers run at o
 (semaphore), so if you see "waiting for a free render slot" just wait.
 
 If you need a scene that isn't reachable from a pose (a texture swatch board, a weapon
-turntable, a character T-pose), build a small lab page at `dust2/tools/<yourname>lab.html`
+turntable, a character T-pose), build a small lab page at `tools/<yourname>lab.html`
 that imports your module, and screenshot it with Playwright yourself (copy the pattern in
 `tools/shot.mjs`; it uses `/opt/node22/lib/node_modules/playwright`).
 
 ## Your self-critique loop
 
 After each meaningful change: screenshot, look, and answer honestly — *"If I put this next
-to a CS:S / CS2 Dust II screenshot, what is the first thing that gives it away?"* Fix that
+to a frame from a current AAA tactical shooter, what is the first thing that gives it away?"* Fix that
 exact thing. Repeat. Stop only when you run out of things a harsh reviewer would name, or
 you hit a genuine technical limit (say which).
 

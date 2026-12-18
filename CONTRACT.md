@@ -1,4 +1,12 @@
-# dust2 — Engine Contract (READ ONLY for feature agents)
+# SIROCCO — Engine Contract (READ ONLY for feature agents)
+
+> **Naming.** The game is **SIROCCO**, an original tactical shooter (map **Qasr**). Internal
+> keys keep their historical names to avoid churn: team `T` = **Raiders** (attackers), team
+> `CT` = **Wardens** (defenders), weapon `c4` / events `bomb_*` = the **breach charge**,
+> `bombsites.A/B` = **Objective A/B**, `src/map/dust2.js` / `buildDust2()` = the Qasr map
+> builder. Player-visible text never uses the internal names: UI strings live in
+> `src/game/identity.js`, weapon display names in `src/weapons/registry.js` (`name`).
+> Paths below are relative to the repo root.
 
 This file is the single source of truth for cross-module interfaces. **Do not edit it**
 unless you are the lead. If you need a contract change, say so in your report instead of
@@ -9,8 +17,8 @@ editing, and code against what is written here.
 ## 0. Ground rules
 
 * **Pure ES modules.** No bundler, no npm at runtime. `three` is vendored at
-  `dust2/vendor/three/build/three.module.js` and imported via the importmap in
-  `dust2/index.html` as `import * as THREE from 'three'`.
+  `vendor/three/build/three.module.js` and imported via the importmap in
+  `index.html` as `import * as THREE from 'three'`.
   Addons: `import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'`.
 * **No external network requests at runtime.** No CDNs, no fetching textures or models.
   Every texture, mesh and sound is generated procedurally in code. This is both a
@@ -265,7 +273,7 @@ of straight corridor, mid doors gap 128u wide, standard door frame 108u tall.
 ```js
 export const WEAPONS = {
   ak47: {
-    name: 'AK-47', team: 'T', slot: 'primary', price: 2700, killAward: 300,
+    name: 'Atlas Oryx', team: 'T', slot: 'primary', price: 2700, killAward: 300,
     damage: 36, armorPen: 0.775, rangeModifier: 0.98, headshotMul: 4,
     cycleTime: 0.0968, mag: 30, reserve: 90, reloadTime: 2.4, deployTime: 1.0,
     maxSpeed: 215, penetration: 1.5,
@@ -348,12 +356,12 @@ Live-tweakable numbers, exposed on `window.cv` and in the F1 debug panel. Add yo
 ## 10. Screenshot harness (use this to verify your own work)
 
 ```bash
-node dust2/tools/shot.mjs --out /tmp/x.png --pose long_doors --w 1920 --h 1080
-node dust2/tools/shot.mjs --out /tmp/y.png --eval "cv.exposure=1.4" --pose mid
-node dust2/tools/shot.mjs --list-poses
+node tools/shot.mjs --out /tmp/x.png --pose long_doors --w 1920 --h 1080
+node tools/shot.mjs --out /tmp/y.png --eval "cv.exposure=1.4" --pose mid
+node tools/shot.mjs --list-poses
 ```
 
-Poses are named camera setups defined in `dust2/tools/poses.json` matching well-known
+Poses are named camera setups defined in `tools/poses.json` matching well-known
 de_dust2 screenshots (T spawn, Long A, A site from Goose, Catwalk, Mid doors, B tunnels,
 CT spawn, B site, Short, Pit). The harness fails loudly on any console error or
 uncaught exception, so a green screenshot also means a clean console.

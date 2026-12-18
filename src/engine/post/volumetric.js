@@ -44,7 +44,8 @@ void main() {
   vec3 vd = vec3((vUv * 2.0 - 1.0) * uTanHalf, -1.0);
   float vlen = length(vd);
   vec3 rd = normalize((uCamWorld * vec4(vd / vlen, 0.0)).xyz);
-  float dist = min(z * vlen, uMaxDist);
+  // sky already carries its own in-scatter: only the near part adds the sun glow there
+  float dist = min(z * vlen, d >= 1.0 ? uMaxDist * 0.35 : uMaxDist);
   float n = uSteps;
   float jit = rpIGN(gl_FragCoord.xy + uFrame * 5.588238);
   float acc = 0.0, tau = 0.0;

@@ -198,7 +198,7 @@ export function bakeAtlasAsync(mb, layout, opts = {}, sliceMs = 6) {
 export function vertexPaint(mb) {
   const nv = mb.pos.length / 3, col = new Float32Array(nv * 3);
   const UV = mb.localUV || mb.uv, P = mb.pos, NR = mb.nrm;
-  const ctx = { x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, u: 0, v: 0, ao: 1, island: null, part: null, r: 0, g: 0, b: 0, rough: 0.8, metal: 0, h: 0, occ: 1 };
+  const ctx = { x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, u: 0, v: 0, ao: 1, island: null, part: null, r: 0, g: 0, b: 0, rough: 0.8, metal: 0, h: 0, occ: 1, sss: 0 };
   for (const is of mb.islands) {
     ctx.island = is; ctx.part = is.part;
     for (let k = is.vStart; k < is.vEnd; k++) {
@@ -216,7 +216,7 @@ export function vertexPaint(mb) {
 
 const A = [0, 0], B = [0, 0], C = [0, 0];
 function rasterTri(S, t, isIdx, is, paint) {
-  const { P, NR, UV, I, vao, ctx, alb, rough, metal, hgt, aoT, owner, size } = S;
+  const { P, NR, UV, I, vao, ctx, alb, rough, metal, hgt, aoT, sssT, owner, size } = S;
   const a = I[t], b = I[t + 1], c = I[t + 2];
   toAtlas(is, UV[a * 2], UV[a * 2 + 1], A);
   toAtlas(is, UV[b * 2], UV[b * 2 + 1], B);
@@ -252,17 +252,17 @@ function rasterTri(S, t, isIdx, is, paint) {
     ctx.u = UV[a * 2] * wa + UV[b * 2] * wb + UV[c * 2] * wc;
     ctx.v = UV[a * 2 + 1] * wa + UV[b * 2 + 1] * wb + UV[c * 2 + 1] * wc;
     ctx.ao = vao[a] * wa + vao[b] * wb + vao[c] * wc;
-    ctx.r = 0.5; ctx.g = 0.5; ctx.b = 0.5; ctx.rough = 0.8; ctx.metal = 0; ctx.h = 0; ctx.occ = 1;
+    ctx.r = 0.5; ctx.g = 0.5; ctx.b = 0.5; ctx.rough = 0.8; ctx.metal = 0; ctx.h = 0; ctx.occ = 1; ctx.sss = 0;
     paint(ctx);
     alb[o * 3] = ctx.r; alb[o * 3 + 1] = ctx.g; alb[o * 3 + 2] = ctx.b;
-    rough[o] = ctx.rough; metal[o] = ctx.metal; hgt[o] = ctx.h;
+    rough[o] = ctx.rough; metal[o] = ctx.metal; hgt[o] = ctx.h; sssT[o] = ctx.sss;
     aoT[o] = ctx.ao * ctx.occ; owner[o] = isIdx;
   }
 }
 
 
 function normalRows(S, y0, y1) {
-  const { size, owner, hgt, alb, rough, metal, aoT, Ds, nrmT, albT, ormT } = S;
+  const { size, owner, hgt, alb, rough, metal, aoT, sssT, Ds, nrmT, albT, ormT } = S;
   for (let y = y0; y < y1; y++) for (let x = 0; x < size; x++) {
     const o = y * size + x, isl = owner[o];
     if (isl < 0) continue;
@@ -289,7 +289,7 @@ function normalRows(S, y0, y1) {
     ormT[o4] = clamp01(ao) * 255 + 0.5;
     ormT[o4 + 1] = clamp01(rough[o]) * 255 + 0.5;
     ormT[o4 + 2] = clamp01(metal[o]) * 255 + 0.5;
-    ormT[o4 + 3] = 255;
+    ormT[o4 + 3] = clamp01(sssT[o]) * 255 + 0.5;   // A = subsurface (skin) mask
   }
 }
 
@@ -303,13 +303,13 @@ function* bakeSteps(mb, layout, opts) {
   if (opts.ao !== false) yield* bakeVertexAO(mb, partOf, vao);
   const N = size * size;
   const alb = new Float32Array(N * 3), rough = new Float32Array(N), metal = new Float32Array(N);
-  const hgt = new Float32Array(N), aoT = new Float32Array(N), owner = new Int32Array(N).fill(-1);
+  const hgt = new Float32Array(N), aoT = new Float32Array(N), sssT = new Float32Array(N), owner = new Int32Array(N).fill(-1);
   const P = mb.pos, NR = mb.nrm, UV = mb.localUV || mb.uv, I = mb.idx;
   const ctx = {
     x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, u: 0, v: 0, ao: 1, island: null, part: null,
-    r: 0, g: 0, b: 0, rough: 0.8, metal: 0, h: 0, occ: 1,
+    r: 0, g: 0, b: 0, rough: 0.8, metal: 0, h: 0, occ: 1, sss: 0,
   };
-  const S = { P, NR, UV, I, vao, ctx, alb, rough, metal, hgt, aoT, owner, size };
+  const S = { P, NR, UV, I, vao, ctx, alb, rough, metal, hgt, aoT, sssT, owner, size };
   for (let isIdx = 0; isIdx < islands.length; isIdx++) {
     const is = islands[isIdx];
     ctx.island = is; ctx.part = is.part;
@@ -325,7 +325,7 @@ function* bakeSteps(mb, layout, opts) {
   const nrmT = new Uint8Array(N * 4), albT = new Uint8Array(N * 4), ormT = new Uint8Array(N * 4);
   const Ds = new Float32Array(islands.length);
   islands.forEach((is, k) => { Ds[k] = is.D; });
-  const NS = { size, owner, hgt, alb, rough, metal, aoT, Ds, nrmT, albT, ormT };
+  const NS = { size, owner, hgt, alb, rough, metal, aoT, sssT, Ds, nrmT, albT, ormT };
   for (let y = 0; y < size; y += 64) { normalRows(NS, y, Math.min(size, y + 64)); yield; }
   yield;
   dilate([albT, nrmT, ormT], owner, size, 6);
@@ -511,6 +511,7 @@ export function skin(o) {
     ctx.r *= 1 + m * 0.08; ctx.g *= 1 + m * 0.1; ctx.b *= 1 + m * 0.1;
     ctx.h += vnoise(ctx.x * 14, ctx.y * 14, ctx.z * 14) * 0.002;
     ctx.rough = 0.55 + m * 0.08;
+    ctx.sss = 1;
     if (o.detail) o.detail(ctx);
   };
 }

@@ -26,8 +26,8 @@ const IDENT = new THREE.Matrix4();
 const cache = new Map();   // team -> assets
 const nextVariant = { T: 0, CT: 0 };   // round-robin when the caller doesn't pick one
 
-function flatTex(r, g, b, srgb) {
-  const t = new THREE.DataTexture(new Uint8Array([r, g, b, 255]), 1, 1);
+function flatTex(r, g, b, srgb, a = 255) {
+  const t = new THREE.DataTexture(new Uint8Array([r, g, b, a]), 1, 1);
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   t.needsUpdate = true;
   return t;
@@ -43,7 +43,9 @@ function teamAssets(team) {
   let a = cache.get(key);
   if (a) return a;
   const mb0 = buildAgent(key, 0), mb1 = buildAgent(key, 1);
-  const layout = layoutAtlas(mb0, 1024);
+  // ultra bakes the atlas at 2048² (4x texels: legible weave, seams and eyes up close)
+  const atlasSize = World.quality === 'ultra' ? 2048 : 1024;
+  const layout = layoutAtlas(mb0, atlasSize);
   layout.remap(mb1);
   const geo = [mb0.build(), mb1.build()];
   const vcol = vertexPaint(mb0);
@@ -60,12 +62,13 @@ function teamAssets(team) {
     map: flatTex(255, 255, 255, true), normalMap: flatTex(128, 128, 255), roughnessMap: null, metalnessMap: null, aoMap: null,
     roughness: 0.9, metalness: 0, vertexColors: true,
   });
-  const orm = flatTex(255, 235, 0);
+  const orm = flatTex(255, 235, 0, false, 0);
   material.roughnessMap = orm; material.metalnessMap = orm; material.aoMap = orm;
   material.roughness = 1; material.metalness = 1;
   // the renderer's screen-space AO already darkens ambient; keep the baked AO to cavities
   material.aoMapIntensity = 0.55;
   material.name = `agent_${key}`;
+  skinShading(material);
   // hook the renderer's lighting patch now so the first visible frame doesn't recompile
   try { World.renderer?.setupMaterial?.(material); } catch (err) { /* renderer without hooks */ }
   a = { key, geo, material, partNames, variants: new Map(), tris: geo.map((g) => g.index.count / 3), ready: null, baked: false };
@@ -78,7 +81,7 @@ function teamAssets(team) {
   // Default: bake synchronously (one-time ~0.5-1 s per team, at match start) so an agent is
   // never seen untextured. r_character_async_bake 1 time-slices it behind the vertex paint.
   if (!World.cvar.r_character_async_bake) {
-    try { applyMaps(bakeAtlas(mb0, 1024)); } catch (err) { console.error('[character] atlas bake failed', err); }
+    try { applyMaps(bakeAtlas(mb0, atlasSize)); } catch (err) { console.error('[character] atlas bake failed', err); }
     a.ready = Promise.resolve();
   } else {
     a.ready = bakeAtlasAsync(mb0, layout).then(applyMaps).catch((err) => console.error('[character] atlas bake failed', err));
@@ -86,6 +89,35 @@ function teamAssets(team) {
   cache.set(key, a);
   return a;
 }
+/**
+ * Skin shading on the shared agent material: the atlas ORM alpha marks skin texels, which get
+ * wrapped sun diffuse tinted toward red (light scattering under the skin softens the
+ * terminator) plus a thin back-scatter rim. Inserted after the direct-light loop so it composes
+ * with the renderer's own lighting patch (which replaces only the include itself).
+ */
+function skinShading(m) {
+  m.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>
+#if defined( USE_ROUGHNESSMAP ) && ( NUM_DIR_LIGHTS > 0 )
+  {
+    float agSSS = texture2D( roughnessMap, vRoughnessMapUv ).a;
+    if ( agSSS > 0.02 ) {
+      DirectionalLight agL = directionalLights[ 0 ];
+      vec3 agC = directLight.color;          // sun after shadowing (last processed = sun when 1 light)
+      #if ( NUM_DIR_LIGHTS > 1 )
+        agC = agL.color;
+      #endif
+      float ndl = dot( geometryNormal, agL.direction );
+      float wrap = max( 0.0, ( ndl + 0.45 ) / 1.45 ) - max( 0.0, ndl );
+      float back = pow( clamp( 1.0 - abs( dot( geometryNormal, geometryViewDir ) ), 0.0, 1.0 ), 3.0 ) * max( 0.0, -ndl * 0.5 + 0.5 );
+      reflectedLight.directDiffuse += agSSS * agC * material.diffuseColor * vec3( 1.0, 0.42, 0.3 ) * ( wrap * 0.9 + back * 0.25 );
+    }
+  }
+#endif`);
+  };
+  m.customProgramCacheKey = () => 'agentSkin1';
+}
+
 /**
  * Variant geometry: shares every attribute + index with the team geometry except `color`,
  * which carries the variant's per-part tint (times the vertex paint until the atlas bakes).

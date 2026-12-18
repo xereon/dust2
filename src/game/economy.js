@@ -1,8 +1,8 @@
-// CS2 competitive economy + item catalog. Pure module (no World access) so it can be
+// Competitive economy + item catalog. Pure module (no World access) so it can be
 // unit-tested in node: `node --import ./tools/three-resolve.mjs tools/game_economy_test.mjs`.
 //
 // Prices / kill awards come from src/weapons/registry.js when it is loaded (see setRegistry);
-// the table below is the CS2 fallback so the buy menu works against a stub WeaponSystem.
+// the table below is the fallback so the buy menu works against a stub WeaponSystem.
 
 export const ECON = {
   START: 800,
@@ -76,7 +76,7 @@ FALLBACK_ITEMS.world = I('World', 0, 0, null, null, 'world');
 
 export const MAX_GRENADES = 4;
 
-// Buy menu layout. Five CS2 categories; Mid-tier renders as two sub-columns (SMGs / Heavy).
+// Armory layout. Five categories; Mid-tier renders as two sub-columns (SMGs / Heavy).
 export const BUY_LAYOUT = {
   T: [
     { id: 'gear', label: 'Gear', items: ['kevlar', 'kevlarhelmet', 'taser'] },

@@ -72,7 +72,7 @@ const CV = {
   r_volumetric: [1, 0, 2, 'volumetric sun: 0 off, 1 cheap, 2 full'],
   vol_intensity: [1.0, 0, 8, 'volumetric sun brightness'],
   vol_density: [2.5e-5, 0, 1e-3, 'volumetric base density (open air)'],
-  vol_enclosed: [18, 0, 100, 'volumetric density boost in enclosed spaces (dust)'],
+  vol_enclosed: [45, 0, 100, 'volumetric density boost in enclosed spaces (dust)'],
   r_ssil: [1, 0, 1, 'screen-space indirect light (fine-scale bounce)'],
   ssil_intensity: [0.55, 0, 3, 'screen-space bounce strength'],
   ssil_radius: [70, 8, 300, 'screen-space bounce radius (units)'],

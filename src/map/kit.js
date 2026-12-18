@@ -150,6 +150,19 @@ export class Kit {
       m = new THREE.MeshStandardMaterial({ color: FALLBACK_COL[key] ?? 0xc8b48a, roughness: 0.9 });
       if (variant && PAINT[variant] != null) m.color.multiply(new THREE.Color(PAINT[variant]));
     }
+    // surface-finish variants: never mutate the shared TextureLib instance
+    if (variant === 'polish' || variant === 'wet' || variant === 'glaze') {
+      m = m.clone();
+      if (variant === 'polish') { m.roughness = 0.42; m.envMapIntensity = 1.25; }
+      else if (variant === 'glaze') { m.roughness = 0.3; m.envMapIntensity = 1.4; }
+      else {
+        // standing water over stone: darker albedo, mirror-smooth, flattened normals
+        m.color = m.color.clone().multiplyScalar(0.5);
+        m.roughness = 0.04; m.envMapIntensity = 1.6;
+        if (m.normalScale) m.normalScale = m.normalScale.clone().multiplyScalar(0.12);
+        m.polygonOffset = true; m.polygonOffsetFactor = -3; m.polygonOffsetUnits = -3;
+      }
+    }
     m.vertexColors = true;
     if (variant === 'decal') { m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -2; }
     m.needsUpdate = true;
@@ -533,7 +546,8 @@ export class Kit {
     if (planar && convex) this.colFloor(P.map((p) => [p.x, p.y, p.z]), R.bottom, surf);
 
     // ---- ceiling mass
-    if (R.ceil != null && !o.arch) {
+    if (R.ceil != null && !o.arch && o.skylights?.length) this._skylitCeiling(R);
+    else if (R.ceil != null && !o.arch) {
       const cmat = o.ceilMat ?? 'plaster_wall';
       const cS = this.texWorld(cmat);
       const cc = (p) => 0.55 * (0.9 + 0.2 * noise(p[0] / 200, p[1] / 200, 1.3)) * (1 - (o.dark || 0));
@@ -565,6 +579,53 @@ export class Kit {
         }
       }
     }
+  }
+
+  /**
+   * Ceiling slab with rectangular skylight openings (o.skylights = [{x0,y0,x1,y1, lattice}]):
+   * the slab, its roof and its collision are triangulated around the holes, each opening gets
+   * lit reveals down to the ceiling, and an optional timber lattice (mashrabiya grid) across
+   * the top so the sun falls through it in patterned shafts.
+   */
+  _skylitCeiling(R) {
+    const o = R.o, P = R.pts;
+    const cmat = o.ceilMat ?? 'plaster_wall', cS = this.texWorld(cmat);
+    const cc = (p) => 0.55 * (0.9 + 0.2 * noise(p[0] / 200, p[1] / 200, 1.3)) * (1 - (o.dark || 0));
+    const contour = P.map((p) => new THREE.Vector2(p.x, p.y));
+    const holes = o.skylights.map((h) => [new THREE.Vector2(h.x0, h.y0), new THREE.Vector2(h.x0, h.y1), new THREE.Vector2(h.x1, h.y1), new THREE.Vector2(h.x1, h.y0)]);
+    const all = contour.concat(...holes);
+    const tris = THREE.ShapeUtils.triangulateShape(contour, holes);
+    const z0 = R.ceil, z1 = R.ceilTop;
+    for (const t of tris) {
+      let A = all[t[0]], B = all[t[1]], C = all[t[2]];
+      if ((B.x - A.x) * (C.y - A.y) - (B.y - A.y) * (C.x - A.x) > 0) { const tmp = B; B = C; C = tmp; }
+      this.poly(cmat, [[A.x, A.y, z0], [B.x, B.y, z0], [C.x, C.y, z0]], { uv: (p) => [p[0] / cS, -p[1] / cS], col: cc });
+      if (o.roof !== false) this.poly(o.roofMat ?? 'plaster_wall', [[C.x, C.y, z1], [B.x, B.y, z1], [A.x, A.y, z1]], { col: 0.95 });
+      this.colPrism([[A.x, A.y], [C.x, C.y], [B.x, B.y]], z0, z1, surfOf(cmat));
+    }
+    const rmat = o.skylightMat ?? 'plaster_wall', rS = this.texWorld(rmat);
+    for (const h of o.skylights) {
+      // reveals: four inward-facing faces from the ceiling up to the roof
+      const Q = [[h.x0, h.y0], [h.x1, h.y0], [h.x1, h.y1], [h.x0, h.y1]];
+      for (let i = 0; i < 4; i++) {
+        const a = Q[i], b = Q[(i + 1) % 4];
+        const ex = b[0] - a[0], ey = b[1] - a[1], l = Math.hypot(ex, ey);
+        const n = [-ey / l, ex / l, 0];   // into the opening (CCW hole)
+        this.poly(rmat, [[b[0], b[1], z0], [a[0], a[1], z0], [a[0], a[1], z1], [b[0], b[1], z1]],
+          { normal: n, col: (p) => 0.7 + 0.3 * smooth(z0, z1, p[2]), uv: (p) => [(p[0] * Math.abs(n[1]) + p[1] * Math.abs(n[0])) / rS, p[2] / rS] });
+      }
+      if (h.lattice !== false) {
+        const step = h.step ?? 18, w = h.bar ?? 3, zt = z1 - 2, zb = zt - (h.depth ?? 6);
+        for (let x = h.x0 + step; x < h.x1 - step / 3; x += step) this.box([x - w / 2, h.y0, zb], [x + w / 2, h.y1, zt], 'wood_planks', { col: false, color: 0.55 });
+        for (let y = h.y0 + step; y < h.y1 - step / 3; y += step) this.box([h.x0, y - w / 2, zb + 0.5], [h.x1, y + w / 2, zt - 0.5], 'wood_planks', { col: false, color: 0.55 });
+        // frame
+        this.box([h.x0 - 4, h.y0 - 4, zt], [h.x1 + 4, h.y0, zt + 5], 'wood_planks', { col: false, color: 0.6 });
+        this.box([h.x0 - 4, h.y1, zt], [h.x1 + 4, h.y1 + 4, zt + 5], 'wood_planks', { col: false, color: 0.6 });
+        this.box([h.x0 - 4, h.y0, zt], [h.x0, h.y1, zt + 5], 'wood_planks', { col: false, color: 0.6 });
+        this.box([h.x1, h.y0, zt], [h.x1 + 4, h.y1, zt + 5], 'wood_planks', { col: false, color: 0.6 });
+      }
+    }
+    if (o.beams) this._beams(R, o.beams);
   }
 
   _riser(R, e, s, N) {

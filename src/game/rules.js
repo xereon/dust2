@@ -1,4 +1,4 @@
-// CS2 competitive match flow: MR12 (first to 13), MR3 overtime, freeze/buy time, economy,
+// Competitive match flow (Breach mode): MR12 (first to 13), MR3 overtime, freeze/buy time, economy,
 // C4 (carry / drop / plant / defuse / detonate), win conditions, stats, MVP.
 // UI lives in hud.js; this module only owns rules + state and talks through World events.
 import * as THREE from 'three';
@@ -14,7 +14,7 @@ import { BombModel } from './bomb.js';
 
 defCvar('mp_freezetime', FORMAT.FREEZE, 0, 60, 'freeze time at round start (s)');
 defCvar('mp_roundtime', FORMAT.ROUND, 10, 600, 'round length (s)');
-defCvar('mp_c4timer', FORMAT.BOMB, 10, 90, 'bomb fuse (s)');
+defCvar('mp_c4timer', FORMAT.BOMB, 10, 90, 'breach charge fuse (s)');
 defCvar('mp_round_restart_delay', FORMAT.ROUND_END, 1, 15, 'delay after round end (s)');
 defCvar('mp_buytime', FORMAT.BUY, 0, 120, 'buy time after freeze (s)');
 defCvar('mp_halftime_duration', FORMAT.HALFTIME, 0, 30, 'halftime pause (s)');

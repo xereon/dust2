@@ -86,12 +86,18 @@ void main() {
   }
   m1 /= 9.0;
   vec3 sig = sqrt(max(m2 / 9.0 - m1 * m1, 0.0));
-  vec3 lo = max(mn, m1 - sig * 1.25), hi = min(mx, m1 + sig * 1.25);
 
   bool off = prev.x < 0.0 || prev.y < 0.0 || prev.x > 1.0 || prev.y > 1.0;
   if (uReset > 0.5 || off) { gl_FragColor = vec4(fromY(cur), 1.0); gl_FragColor.rgb = itm(gl_FragColor.rgb); return; }
 
   vec3 h = toY(tm(safe(histCR(prev))));
+  // clip box: tight under motion; wide when (nearly) static so sub-pixel features that only
+  // some jitter positions hit (wires, fences, foliage) can accumulate instead of being clipped
+  float velPx = length((prev - vUv) / uTexel);
+  float still = 1.0 - smoothstep(0.05, 0.6, velPx);
+  float gamma = mix(1.25, 4.0, still);
+  vec3 lo = m1 - sig * gamma, hi = m1 + sig * gamma;
+  lo = mix(max(mn, lo), lo - 0.02, still); hi = mix(min(mx, hi), hi + 0.02, still);
   // clip toward the box centre (not a per-channel clamp: avoids hue shifts)
   vec3 c = 0.5 * (hi + lo), e = 0.5 * (hi - lo) + 1e-5;
   vec3 v = h - c, a = abs(v / e);
@@ -99,7 +105,6 @@ void main() {
   vec3 hc = ma > 1.0 ? c + v / ma : h;
 
   // feedback: more current frame under motion (less blur) and where history got clipped hard
-  float velPx = length((prev - vUv) / uTexel);
   float fb = uFeedback - clamp(velPx * 0.004, 0.0, 0.12);
   float clipAmt = clamp(length(h - hc) * 6.0, 0.0, 1.0);
   fb -= clipAmt * 0.1;
