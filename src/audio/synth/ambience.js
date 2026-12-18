@@ -44,27 +44,6 @@ export function windBed(s) {
   return outs;
 }
 
-/** Distant bird: a short phrase of FM chirps. */
-export function bird(s) {
-  const sr = s.sr, o = new Float32Array(s.n(1.4));
-  const kind = Math.floor(s.r() * 3);
-  let t = 0.02;
-  const notes = kind === 0 ? 3 + Math.floor(s.r() * 3) : kind === 1 ? 2 : 6;
-  for (let k = 0; k < notes; k++) {
-    const dur = kind === 2 ? s.rand(0.03, 0.05) : s.rand(0.07, 0.16);
-    const n = s.n(dur), f0 = s.rand(2200, 3800), f1 = f0 * (kind === 1 ? s.rand(0.6, 0.75) : s.rand(1.1, 1.5));
-    const fr = new Float32Array(n);
-    for (let i = 0; i < n; i++) { const u = i / n; fr[i] = f0 + (f1 - f0) * Math.sin(u * Math.PI * 0.5) + 180 * Math.sin(TAU * s.rand(28, 40) * i / sr); }
-    const v = osc(n, sr, fr, 'sine');
-    for (let i = 0; i < n; i++) { const u = i / n; v[i] *= Math.sin(Math.PI * u) ** 1.5; }
-    mix(o, v, s.rand(0.5, 1), s.n(t));
-    t += dur + (kind === 2 ? s.rand(0.02, 0.04) : s.rand(0.05, 0.14));
-  }
-  svf(o, sr, 'lp', 5000, 0.7); // distance
-  fadeOut(o, sr, 0.02);
-  return [unit(o)];
-}
-
 /** Far-away tin / chain rattle carried on the wind. */
 export function farRattle(s) {
   const o = new Float32Array(s.n(1.5));

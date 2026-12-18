@@ -11,6 +11,7 @@ import {
 } from './economy.js';
 import { Settings } from './settings.js';
 import { BombModel } from './bomb.js';
+import { chargeCadence } from '../audio/charge.js';
 
 defCvar('mp_freezetime', FORMAT.FREEZE, 0, 60, 'freeze time at round start (s)');
 defCvar('mp_roundtime', FORMAT.ROUND, 10, 600, 'round length (s)');
@@ -421,14 +422,13 @@ export class MatchController {
     this.bombModel.update(dt);
   }
 
-  /** CS beep cadence (~1 s shrinking to 0.15 s): LED blink + bomb_beep / sound events, the
-   *  final 1 s plays the arming whine once. Audio stops self-timing once bomb_beep arrives. */
+  /** Charge pulse: the LED blinks on the same heartbeat cadence the audio plays
+   *  (src/audio/charge.js chargeCadence), and the final 1 s plays the arming whine once. */
   _beep() {
     const b = this.bomb;
     if (World.time < b.beepAt || b.timer <= 0 || b.finalBeep) return;
     const left = b.timer;
-    const frac = Math.max(0, left / World.cvar.mp_c4timer);
-    b.beepAt = World.time + Math.max(0.15, 0.1 + 0.9 * frac);
+    b.beepAt = World.time + chargeCadence(left).interval;
     if (left < 1) b.finalBeep = true;
     this.bombModel.blink();
     World.emit('bomb_beep', { pos: b.pos.clone(), timeLeft: left });

@@ -18,6 +18,12 @@ export const SURFACES = {
   glass:      { footstepPitch: 1.30, impactSound: 'impact_glass',    decal: 'bullet_glass',    dustColor: 0xdddddd, dustAmount: 0.1, penetrationModifier: 1.0, hardness: 0.6 },
   water:      { footstepPitch: 1.00, impactSound: 'impact_water',    decal: null,              dustColor: 0x7a8a90, dustAmount: 0.0, penetrationModifier: 1.0, hardness: 0.0 },
   rubber:     { footstepPitch: 0.90, impactSound: 'impact_rubber',   decal: 'bullet_concrete', dustColor: 0x333333, dustAmount: 0.2, penetrationModifier: 0.8, hardness: 0.3 },
+  stone_polished: { footstepPitch: 1.10, impactSound: 'impact_tile',     decal: 'bullet_concrete', dustColor: 0xcfc3ad, dustAmount: 0.5, penetrationModifier: 0.5, hardness: 0.95 },
+  stone_wet:  { footstepPitch: 1.00, impactSound: 'impact_concrete', decal: 'bullet_concrete', dustColor: 0x8d8478, dustAmount: 0.2, penetrationModifier: 0.5, hardness: 0.9 },
+  puddle:     { footstepPitch: 1.00, impactSound: 'impact_water',    decal: null,              dustColor: 0x7a8a90, dustAmount: 0.0, penetrationModifier: 1.0, hardness: 0.0 },
+  rug:        { footstepPitch: 0.80, impactSound: 'impact_cloth',    decal: null,              dustColor: 0xa08060, dustAmount: 0.5, penetrationModifier: 1.0, hardness: 0.1 },
+  cedar:      { footstepPitch: 0.85, impactSound: 'impact_wood',     decal: 'bullet_wood',     dustColor: 0x8a6a45, dustAmount: 0.8, penetrationModifier: 1.0, hardness: 0.4 },
+  zellige:    { footstepPitch: 1.15, impactSound: 'impact_tile',     decal: 'bullet_concrete', dustColor: 0xd8d0c0, dustAmount: 0.6, penetrationModifier: 0.6, hardness: 0.9 },
   flesh:      { footstepPitch: 1.00, impactSound: 'impact_flesh',    decal: 'blood',           dustColor: 0x6a0a0a, dustAmount: 0.0, penetrationModifier: 1.0, hardness: 0.1 },
 };
 
