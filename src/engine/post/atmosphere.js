@@ -18,6 +18,12 @@ uniform vec3 uCamPos;
 uniform vec4 uFog;       // x density, y height falloff (1/H), z base height, w max opacity
 uniform vec3 uFogTint;
 uniform float uDebug;
+uniform sampler2D tVol, tSSIL;
+uniform vec4 uVolOn;      // x vol on, y ssil on, z ssil strength, w vol strength
+uniform vec2 uVolTexel;
+uniform vec4 uCS;         // x on, y length (units), z thickness (units), w fade distance
+uniform vec3 uSunView;    // to-sun direction in view space
+uniform float uFrame;
 uniform highp sampler3D rpGI3;
 uniform vec3 rpGIMin, rpGIInvSize;
 uniform float rpGIOn;
@@ -48,6 +54,45 @@ float aoUpsample(vec2 uv, float z) {
   return s / ws;
 }
 
+float rpIGN2(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+
+// bilateral upsample of a low-res buffer whose alpha holds linear depth
+vec3 volUpsample(vec2 uv, float z) {
+  vec2 p = uv / uVolTexel - 0.5;
+  vec2 f = fract(p);
+  vec2 b = (floor(p) + 0.5) * uVolTexel;
+  vec3 s = vec3(0.0); float ws = 0.0;
+  for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) {
+    vec2 q = b + vec2(i, j) * uVolTexel;
+    vec4 t = texture(tVol, q);
+    float bw = (i == 0 ? 1.0 - f.x : f.x) * (j == 0 ? 1.0 - f.y : f.y);
+    float w = bw / (1e-3 + abs(t.a - z) / max(z, 1.0) * 20.0) + 1e-5;
+    s += t.rgb * w; ws += w;
+  }
+  return s / ws;
+}
+
+// contact shadow: short screen-space ray toward the sun against the depth buffer
+float contactShadow(vec3 vp, float z) {
+  if (z > uCS.w) return 1.0;
+  float len = uCS.y * (1.0 + z / 900.0);
+  float j = rpIGN2(gl_FragCoord.xy + uFrame * 5.588);
+  float occ = 0.0;
+  for (int i = 0; i < 10; i++) {
+    float t = (float(i) + j) / 10.0;
+    vec3 p = vp + uSunView * (len * t + 0.6 + z * 0.0015);
+    if (p.z >= -1.0) break;
+    vec2 uv = p.xy / (-p.z) / uTanHalf * 0.5 + 0.5;
+    if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) break;
+    float ds = texture(tDepth, uv).r;
+    if (ds >= 1.0) continue;
+    float dz = -p.z - rpLinearDepth(ds);
+    float th = uCS.z * (1.0 + z / 600.0);
+    if (dz > 0.02 * (1.0 + z * 0.01) && dz < th) { occ = 1.0 - t * 0.5; break; }
+  }
+  return 1.0 - occ * (1.0 - smoothstep(uCS.w * 0.6, uCS.w, z));
+}
+
 vec3 multiBounce(float v, vec3 alb) {
   vec3 a = 2.0404 * alb - 0.3324;
   vec3 b = -4.7951 * alb + 0.6417;
@@ -69,19 +114,34 @@ void main() {
   }
   c.rgb = min(c.rgb, vec3(6.0e4));
   float d = texture(tDepth, vUv).r;
-  if (d >= 1.0) { gl_FragColor = vec4(c.rgb, 1.0); return; }
+  if (d >= 1.0) {
+    if (uVolOn.x > 0.5) { vec3 vl = volUpsample(vUv, 1e5); if (!bad(vl)) c.rgb += vl * uVolOn.w * uFogTint; }
+    gl_FragColor = vec4(c.rgb, 1.0); return;
+  }
   float z = rpLinearDepth(d);
+  vec3 vp = vec3((vUv * 2.0 - 1.0) * uTanHalf * z, -z);
+  float ind = clamp(c.a, 0.0, 1.0);
+  // albedo chroma estimate from the lit colour; bright sandy albedos bounce more
+  float l = max(dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)), 1e-4);
+  vec3 alb = clamp(c.rgb / l * 0.42, 0.0, 0.85);
+  vec3 base = c.rgb;
+  vec3 aoc = vec3(1.0);
   if (uAOOn > 0.5) {
     float ao = aoUpsample(vUv, z);
-    // albedo chroma estimate from the lit colour; bright sandy albedos bounce more
-    float l = max(dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)), 1e-4);
-    vec3 alb = clamp(c.rgb / l * 0.42, 0.0, 0.85);
-    vec3 aoc = multiBounce(ao, alb);
-    c.rgb *= mix(vec3(1.0), aoc, clamp(c.a, 0.0, 1.0));
+    aoc = multiBounce(ao, alb);
     if (uDebug > 0.5 && uDebug < 1.5) { gl_FragColor = vec4(aoc, 1.0); return; }
   }
+  // AO scales the ambient fraction, contact shadows the direct (sun) fraction
+  float cs = uCS.x > 0.5 && ind < 0.98 ? contactShadow(vp, z) : 1.0;
+  c.rgb = base * (ind * aoc + (1.0 - ind) * cs);
+  if (uDebug > 1.5 && uDebug < 2.5) { gl_FragColor = vec4(vec3(cs), 1.0); return; }
+  if (uVolOn.y > 0.5) {
+    // fine-scale bounce light, received by the ambient-lit part of the surface
+    vec3 bl = texture(tSSIL, vUv).rgb;
+    if (!bad(bl)) c.rgb += bl * alb * uVolOn.z * ind * aoc;
+    if (uDebug > 2.5 && uDebug < 3.5) { gl_FragColor = vec4(bl * alb * uVolOn.z, 1.0); return; }
+  }
   // world-space view ray
-  vec3 vp = vec3((vUv * 2.0 - 1.0) * uTanHalf * z, -z);
   float dist = length(vp);
   vec3 rd = normalize((uCamWorld * vec4(vp / dist, 0.0)).xyz);
   // exponential height fog, analytic integral along the ray
@@ -98,6 +158,11 @@ void main() {
   vec3 hd = normalize(vec3(rd.x, clamp(rd.y, 0.0, 0.25) * 0.35 + 0.01, rd.z));
   vec3 fogCol = rpSkyRadiance(hd, 0.0) * uFogTint;
   c.rgb = mix(c.rgb, fogCol, fog);
+  if (uVolOn.x > 0.5) {
+    vec3 vl = volUpsample(vUv, z);
+    if (!bad(vl)) c.rgb += vl * uVolOn.w * uFogTint;
+    if (uDebug > 3.5) { gl_FragColor = vec4(vl * uVolOn.w * 4.0, 1.0); return; }
+  }
   gl_FragColor = vec4(c.rgb, 1.0);
 }`;
 
@@ -116,6 +181,9 @@ export class AtmospherePass {
         uFog: { value: new THREE.Vector4(1.2e-4, 1 / 700, 0, 0.82) },
         uFogTint: { value: new THREE.Color(1, 1, 1) },
         uDebug: { value: 0 },
+        tVol: { value: null }, tSSIL: { value: null },
+        uVolOn: { value: new THREE.Vector4(0, 0, 0.5, 1) }, uVolTexel: { value: new THREE.Vector2(1, 1) },
+        uCS: { value: new THREE.Vector4(0, 10, 14, 2200) }, uSunView: { value: new THREE.Vector3(0, 1, 0) }, uFrame: { value: 0 },
         rpGI3: lightUniforms.rpGI3, rpGIMin: lightUniforms.rpGIMin,
         rpGIInvSize: lightUniforms.rpGIInvSize, rpGIOn: lightUniforms.rpGIOn,
       },
@@ -128,5 +196,9 @@ export class AtmospherePass {
     u.uTanHalf.value.set(ty * camera.aspect, ty);
     u.uCamWorld.value.copy(camera.matrixWorld);
     u.uCamPos.value.setFromMatrixPosition(camera.matrixWorld);
+    u.uFrame.value = (u.uFrame.value + 1) % 256;
+  }
+  setSunView(sunDir, camera) {
+    this.material.uniforms.uSunView.value.copy(sunDir).transformDirection(camera.matrixWorldInverse);
   }
 }

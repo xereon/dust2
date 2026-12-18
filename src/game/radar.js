@@ -1,4 +1,4 @@
-// CS-style rotating radar. The map image is rasterised once from MapData.walkable (triangle
+// SIROCCO rotating radar: a round 'sun-dial' scope with compass ticks. The map image is rasterised once from MapData.walkable (triangle
 // soup, height-shaded); if the map ships no walkable soup we fall back to a heightfield
 // sampled with collision rays. Per frame we blit it rotated/zoomed around the local player
 // and draw player dots, death marks, the bomb and site labels on top (always upright).
@@ -7,7 +7,7 @@ import { World } from '../core/world.js';
 import { Settings } from './settings.js';
 
 const DEG = Math.PI / 180;
-const TEAM_COLORS = ['#f2c14e', '#a77dff', '#4fd67a', '#4aa8ff', '#ff8a3d'];
+const TEAM_COLORS = ['#f2d27a', '#c99cff', '#7fe0a0', '#79c3ff', '#ff9e6b'];
 export const teammateColor = (i) => TEAM_COLORS[i % TEAM_COLORS.length];
 
 export class Radar {
@@ -69,9 +69,9 @@ export class Radar {
   }
 
   _heightColor(t, a = 1) {
-    // CS2 overview palette: low ground deep teal, high ground muted olive
+    // survey-map palette: low ground warm umber, high ground pale limestone
     t = Math.max(0, Math.min(1, t));
-    const r = Math.round(60 + t * 66), g = Math.round(102 + t * 30), b = Math.round(114 - t * 22);
+    const r = Math.round(104 + t * 112), g = Math.round(86 + t * 104), b = Math.round(66 + t * 92);
     return `rgba(${r},${g},${b},${a})`;
   }
 
@@ -96,8 +96,8 @@ export class Radar {
     const r = (cell * 0.5 + 12) * s;
     const re = r + 16 * s;
     const TAU = Math.PI * 2;
-    // wall line: a light-grey band (like the CS2 overview's wall strokes) around every floor
-    ctx.fillStyle = 'rgba(150,154,158,0.95)';
+    // wall line: a dark charcoal band around every floor, like ink on a survey sheet
+    ctx.fillStyle = 'rgba(28,24,20,0.95)';
     for (const i of order) { ctx.beginPath(); ctx.arc((X[i] - x0) * s, (Z[i] - z0) * s, re, 0, TAU); ctx.fill(); }
     for (const i of order) {
       ctx.fillStyle = this._heightColor((Y[i] - y0) / dy);
@@ -106,7 +106,7 @@ export class Radar {
     this._zones(ctx);
   }
 
-  /** Bombsites (orange) and buy zones (green) outlined like the CS2 overview. */
+  /** Objectives (saffron, dashed) and spawn zones (team tint) on the survey map. */
   _zones(ctx) {
     const map = World.map, B = this.bounds;
     if (!map || !B) return;
@@ -114,11 +114,13 @@ export class Radar {
     const box = (z, color) => {
       if (!z?.min) return;
       const x = (z.min.x - B.x0) * s, y = (z.min.z - B.z0) * s, w = (z.max.x - z.min.x) * s, h = (z.max.z - z.min.z) * s;
-      ctx.fillStyle = color.replace('1)', '0.12)'); ctx.fillRect(x, y, w, h);
-      ctx.strokeStyle = color; ctx.lineWidth = Math.max(2, 9 * s); ctx.strokeRect(x, y, w, h);
+      ctx.fillStyle = color.replace('1)', '0.16)'); ctx.fillRect(x, y, w, h);
+      ctx.save(); ctx.setLineDash([18 * s + 4, 10 * s + 3]);
+      ctx.strokeStyle = color; ctx.lineWidth = Math.max(2, 8 * s); ctx.strokeRect(x, y, w, h);
+      ctx.restore();
     };
-    box(map.bombsites?.A, 'rgba(236,104,30,1)'); box(map.bombsites?.B, 'rgba(236,104,30,1)');
-    box(map.buyzones?.T, 'rgba(70,200,60,1)'); box(map.buyzones?.CT, 'rgba(70,200,60,1)');
+    box(map.bombsites?.A, 'rgba(242,180,60,1)'); box(map.bombsites?.B, 'rgba(242,180,60,1)');
+    box(map.buyzones?.T, 'rgba(221,107,69,1)'); box(map.buyzones?.CT, 'rgba(67,181,166,1)');
   }
 
   _fromTriangles(t) {
@@ -209,12 +211,11 @@ export class Radar {
     if (!S) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, S, S);
-    const r = S * 0.035;
     ctx.save();
     ctx.beginPath();
-    ctx.roundRect ? ctx.roundRect(0, 0, S, S, r) : ctx.rect(0, 0, S, S);
+    ctx.arc(S / 2, S / 2, S / 2 - 1, 0, Math.PI * 2);
     ctx.clip();
-    ctx.fillStyle = 'rgba(8,10,12,0.62)';
+    ctx.fillStyle = 'rgba(22,19,15,0.82)';
     ctx.fillRect(0, 0, S, S);
 
     const span = 3300 * (Settings.radarScale || 0.8);
@@ -237,15 +238,17 @@ export class Radar {
       ctx.restore();
     }
 
-    // site labels
-    ctx.font = `800 ${Math.round(S * 0.085)}px ${FONT}`;
+    // objective labels: saffron diamond with the letter
+    ctx.font = `700 ${Math.round(S * 0.062)}px ${FONT}`;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const dm = S * 0.052;
     for (const site of this.sites) {
       const p = this._project(site.x, site.z);
-      ctx.fillStyle = 'rgba(0,0,0,0.45)';
-      ctx.fillText(site.name, p[0] + 1, p[1] + 1.5);
-      ctx.fillStyle = 'rgba(255,236,190,0.85)';
-      ctx.fillText(site.name, p[0], p[1]);
+      ctx.beginPath(); ctx.moveTo(p[0], p[1] - dm); ctx.lineTo(p[0] + dm, p[1]); ctx.lineTo(p[0], p[1] + dm); ctx.lineTo(p[0] - dm, p[1]); ctx.closePath();
+      ctx.fillStyle = 'rgba(242,180,60,0.92)'; ctx.fill();
+      ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(22,19,15,0.8)'; ctx.stroke();
+      ctx.fillStyle = '#1a1612';
+      ctx.fillText(site.name, p[0], p[1] + 0.5);
     }
 
     const dot = S * 0.028;
@@ -261,11 +264,34 @@ export class Radar {
         case 'dead': case 'deadenemy': this._x(px, py, dot * 0.8, b.color); break;
         case 'bomb': this._bomb(px, py, dot * 1.1, '#e8c86a', false, time); break;
         case 'bombplanted': this._bomb(px, py, dot * 1.2, '#ff4040', true, time); break;
-        case 'enemy': this._dot(px, py, dot, '#ff3b30', null, 0, false); break;
+        case 'enemy': this._dot(px, py, dot, '#ff5a3c', null, 0, false); break;
         case 'mate': this._dot(px, py, dot, b.color, b.yaw, phi, false, b.carrier, b.label); break;
         case 'self': this._dot(px, py, dot * 1.12, '#ffffff', view.rotate ? 90 : b.yaw, view.rotate ? 0 : 0, true, b.carrier); break;
       }
     }
+    ctx.restore();
+    this._bezel(S, phi);
+  }
+
+  /** Round bezel: hairline ring, 24 ticks and a saffron north mark that turns with the map. */
+  _bezel(S, phi) {
+    const ctx = this.ctx, c = S / 2, R = S / 2 - 1.5;
+    ctx.save();
+    ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(241,231,211,0.28)';
+    ctx.beginPath(); ctx.arc(c, c, R, 0, Math.PI * 2); ctx.stroke();
+    ctx.translate(c, c);
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2 + phi, big = i % 6 === 0;
+      const r0 = R - (big ? S * 0.05 : S * 0.025);
+      ctx.strokeStyle = big ? 'rgba(241,231,211,0.6)' : 'rgba(241,231,211,0.25)';
+      ctx.lineWidth = big ? 2 : 1;
+      ctx.beginPath(); ctx.moveTo(Math.sin(a) * r0, -Math.cos(a) * r0); ctx.lineTo(Math.sin(a) * R, -Math.cos(a) * R); ctx.stroke();
+    }
+    // north marker (map -Z is up when the radar is not rotating)
+    const a = phi, rn = R - S * 0.03, w = S * 0.03;
+    ctx.rotate(a);
+    ctx.fillStyle = '#f2b43c';
+    ctx.beginPath(); ctx.moveTo(0, -R + 1); ctx.lineTo(w, -rn + w * 1.4); ctx.lineTo(-w, -rn + w * 1.4); ctx.closePath(); ctx.fill();
     ctx.restore();
   }
 
@@ -330,4 +356,4 @@ export class Radar {
   }
 }
 
-export const FONT = '"Stratum2", "Stratum", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+export const FONT = '"Bahnschrift", "DIN Alternate", "Inter Display", "Inter", "Segoe UI", system-ui, sans-serif';

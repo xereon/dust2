@@ -1,8 +1,11 @@
 // Render pipeline. See CONTRACT.md §8.
 //
-//   world (HDR, half float) ── GTAO ──> atmosphere composite (AO on ambient only + height fog)
-//     ──> viewmodel (same buffer, depth cleared) ──> bloom ──> tonemap + grade LUT + vignette
-//     ──> SMAA (display space) ──> grain + dither ──> canvas
+//   world (HDR, half float, Halton-jittered) ── GTAO ── SSIL ── volumetric sun (low res)
+//     ──> atmosphere composite (AO on ambient, contact shadows on direct, bounce, height fog,
+//         sun shafts) ──> transparent FX ──> TAA resolve ──> sharpen / camera motion blur
+//     ──> eye adaptation (GPU histogram-free log average) ──> viewmodel (unjittered, same buffer,
+//     depth cleared) ──> bloom ──> tonemap + grade LUT + vignette ──> SMAA ──> grain + dither
+// Every stage is a cvar; quality presets write them (low = the classic pipeline).
 //
 // Lighting: sun with 3 fitted cascades + a static whole-map cascade (csm.js), a baked
 // irradiance volume for sky + multi-bounce sun (gi.js), all injected into every lit material
@@ -23,6 +26,10 @@ import { AtmospherePass } from './post/atmosphere.js';
 import { Bloom } from './post/bloom.js';
 import { TonemapPass, buildGradeLUT } from './post/tonemap.js';
 import { FinalPass } from './post/final.js';
+import { TAA } from './post/taa.js';
+import { EyeAdaptation } from './post/exposure.js';
+import { Volumetrics } from './post/volumetric.js';
+import { SSIL } from './post/ssil.js';
 import { makeRT } from './post/common.js';
 
 const CV = {
@@ -51,21 +58,47 @@ const CV = {
   r_shadows: [1, 0, 1, 'sun shadows'],
   r_debugview: [0, 0, 5, '1 indirect, 2 sun vis, 3 irradiance, 4 AO, 5 sky visibility'],
   r_static_cache: [0, 0, 1, 'reuse the world render when nothing moved (on in the harness)'],
+  // next-gen stages (quality presets overwrite these)
+  r_taa: [1, 0, 1, 'temporal anti-aliasing (Halton jitter + reprojection)'],
+  r_taa_sharpen: [0.3, 0, 1, 'TAA output sharpen'],
+  r_taa_feedback: [0.9, 0.5, 0.98, 'TAA history weight'],
+  r_autoexposure: [1, 0, 1, 'eye adaptation'],
+  ae_strength: [0.5, 0, 1, 'eye adaptation: fraction of the brightness difference compensated'],
+  ae_ref: [-2.25, -10, 8, 'eye adaptation: log2 scene luminance that needs no correction'],
+  ae_min: [0.55, 0.1, 1, 'eye adaptation: min exposure multiplier'],
+  ae_max: [2.0, 1, 8, 'eye adaptation: max exposure multiplier'],
+  ae_speed_up: [1.1, 0.05, 20, 'eye adaptation: opening-up rate (1/s, dark target)'],
+  ae_speed_down: [2.8, 0.05, 20, 'eye adaptation: closing-down rate (1/s, bright target)'],
+  r_volumetric: [1, 0, 2, 'volumetric sun: 0 off, 1 cheap, 2 full'],
+  vol_intensity: [1.0, 0, 8, 'volumetric sun brightness'],
+  vol_density: [2.5e-5, 0, 1e-3, 'volumetric base density (open air)'],
+  vol_enclosed: [18, 0, 100, 'volumetric density boost in enclosed spaces (dust)'],
+  r_ssil: [1, 0, 1, 'screen-space indirect light (fine-scale bounce)'],
+  ssil_intensity: [0.55, 0, 3, 'screen-space bounce strength'],
+  ssil_radius: [70, 8, 300, 'screen-space bounce radius (units)'],
+  r_contactshadows: [1, 0, 1, 'screen-space contact shadows toward the sun'],
+  cs_length: [9, 1, 60, 'contact shadow ray length (units)'],
+  r_motionblur: [0.3, 0, 1, 'camera motion blur shutter (0 = off, 0.5 = 180 degrees)'],
+  r_postdebug: [0, 0, 4, '1 AO, 2 contact shadows, 3 screen-space bounce, 4 volumetric sun'],
 };
 for (const [k, [v, a, b, h]] of Object.entries(CV)) defCvar(k, k === 'r_static_cache' && World.harness ? 1 : v, a, b, h);
 
 const QUALITY = {
-  low:    { pr: 0.8, ao: 0.5, aniso: 2, bloomLevels: 5 },
-  medium: { pr: 1.0, ao: 0.5, aniso: 4, bloomLevels: 6 },
-  high:   { pr: 1.0, ao: 1.0, aniso: 8, bloomLevels: 6 },
-  ultra:  { pr: 2.0, ao: 1.0, aniso: 16, bloomLevels: 6 },
+  low:    { pr: 0.8, ao: 0.5, aniso: 2, bloomLevels: 5, volScale: 0.25, volSteps: 8,
+            cv: { r_taa: 0, r_autoexposure: 0, r_volumetric: 0, r_ssil: 0, r_contactshadows: 0, r_motionblur: 0 } },
+  medium: { pr: 1.0, ao: 0.5, aniso: 4, bloomLevels: 6, volScale: 0.25, volSteps: 8,
+            cv: { r_taa: 1, r_autoexposure: 1, r_volumetric: 1, r_ssil: 0, r_contactshadows: 1, r_motionblur: 0 } },
+  high:   { pr: 1.0, ao: 1.0, aniso: 8, bloomLevels: 6, volScale: 0.25, volSteps: 16,
+            cv: { r_taa: 1, r_autoexposure: 1, r_volumetric: 2, r_ssil: 1, r_contactshadows: 1, r_motionblur: 0.25 } },
+  ultra:  { pr: 2.0, ao: 1.0, aniso: 16, bloomLevels: 6, volScale: 0.5, volSteps: 24,
+            cv: { r_taa: 1, r_autoexposure: 1, r_volumetric: 2, r_ssil: 1, r_contactshadows: 1, r_motionblur: 0.3 } },
 };
 
 // Source fov (horizontal at 4:3) -> three vertical fov
 export const vfov = (hfov) => 2 * Math.atan(Math.tan((hfov * Math.PI) / 360) * 0.75) * (180 / Math.PI);
 
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _v = new THREE.Vector3(), _v2 = new THREE.Vector3();
-const _m4 = new THREE.Matrix4(), _q3 = new THREE.Quaternion();
+const _m4 = new THREE.Matrix4(), _q3 = new THREE.Quaternion(), _v3 = new THREE.Vector3();
 
 // three r180's RenderTarget.setSize leaves an attached DepthTexture at its old size, which
 // makes the framebuffer incomplete after a runtime resolution change: swap in a fresh one.
@@ -93,7 +126,7 @@ class WorldPass extends Pass {
     for (let i = 0; i < fx.length; i++) fx[i].visible = false;
     renderer.render(p._scene, p._camera);
     for (let i = 0; i < fx.length; i++) fx[i].visible = true;
-    if (p.aoOn) p.gtao.render(renderer, p.sceneRT.depthTexture, p._camera);
+    if (!p._profSplit) p._worldExtras(renderer);
   }
 }
 
@@ -101,6 +134,7 @@ class AtmoPass extends Pass {
   constructor(p) { super(); this.p = p; this.quad = new FullScreenQuad(p.atmo.material); }
   render(renderer, writeBuffer) {
     const u = this.p.atmo.material.uniforms;
+    u.tVol.value = this.p.vol.texture;
     u.tColor.value = this.p.sceneRT.texture;
     u.tDepth.value = this.p.sceneRT.depthTexture;
     renderer.setRenderTarget(writeBuffer);
@@ -138,6 +172,29 @@ class FxPass extends Pass {
     renderer.shadowMap.autoUpdate = sm;
     p.sky.visible = sky;
     for (let i = 0; i < hid.length; i++) hid[i].visible = true;
+  }
+}
+
+class TAAPass extends Pass {
+  constructor(p) { super(); this.p = p; this.needsSwap = false; }
+  render(renderer, writeBuffer, readBuffer) { this.p.taa.render(renderer, readBuffer.texture, this.p.sceneRT.depthTexture); }
+}
+
+// TAA output (sharpen) or camera motion blur; never feeds back into the history
+class TAAOutPass extends Pass {
+  constructor(p) { super(); this.p = p; }
+  render(renderer, writeBuffer, readBuffer) {
+    const p = this.p;
+    const src = p.passTAA.enabled ? p.taa.texture : readBuffer.texture;
+    p.taa.output(renderer, src, p.sceneRT.depthTexture, this.renderToScreen ? null : writeBuffer);
+  }
+}
+
+class AEPass extends Pass {
+  constructor(p) { super(); this.p = p; this.needsSwap = false; }
+  render(renderer, writeBuffer, readBuffer) {
+    const p = this.p;
+    p.ae.render(renderer, readBuffer.texture, readBuffer.width, readBuffer.height, p._dt);
   }
 }
 
@@ -249,6 +306,17 @@ export class RenderPipeline {
     this.tonemap = new TonemapPass();
     this.tonemap.material.uniforms.tBloom.value = this.bloom.texture;
     this.final = new FinalPass();
+    this.taa = new TAA();
+    this.ae = new EyeAdaptation();
+    this.tonemap.material.uniforms.tAE = this.ae.uniform;
+    this.bloom.downMat.uniforms.tAE = this.ae.uniform;
+    this.vol = new Volumetrics(lightUniforms, shadowUniforms, this.taa.reproj);
+    this.ssil = new SSIL();
+    this.atmo.material.uniforms.tSSIL.value = this.ssil.texture;
+    this._prevVP = new THREE.Matrix4();
+    this._prevPos = new THREE.Vector3(1e9, 0, 0);
+    this._staticFrames = 0;
+    this._dt = 0;
 
     const crt = new THREE.WebGLRenderTarget(1, 1, {
       type: THREE.HalfFloatType, depthBuffer: true, stencilBuffer: false,
@@ -262,12 +330,15 @@ export class RenderPipeline {
     this._fxList = [];
     // sample-safe opaque depth for soft particles (never attached while FX draw)
     // (fxDepthTexture getter below)
+    this.passTAA = new TAAPass(this);
+    this.passTAAOut = new TAAOutPass(this);
+    this.passAE = new AEPass(this);
     this.passVM = new ViewmodelPass(this);
     this.passBloom = new BloomPass(this);
     this.passTone = new ShaderStagePass(this.tonemap.material);
     this.passSMAA = new SMAAPass();
     this.passFinal = new ShaderStagePass(this.final.material);
-    for (const p of [this.passWorld, this.passAtmo, this.passFx, this.passVM, this.passBloom, this.passTone, this.passSMAA, this.passFinal]) this.composer.addPass(p);
+    for (const p of [this.passWorld, this.passAtmo, this.passFx, this.passTAA, this.passTAAOut, this.passAE, this.passVM, this.passBloom, this.passTone, this.passSMAA, this.passFinal]) this.composer.addPass(p);
 
     this.tinyRT = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });
 
@@ -305,6 +376,9 @@ export class RenderPipeline {
     this.quality = q;
     this.q = QUALITY[q];
     World.quality = q;
+    // the preset owns the next-gen stage cvars (still live-tweakable afterwards)
+    for (const [k, v] of Object.entries(this.q.cv)) World.cvar[k] = v;
+    if (this.tonemap) this._applyCvars(false);
     const changed = this.shadows.setQuality(q);
     this.gi.setQuality(q);
     this.gtao.setScale(this.software ? Math.min(0.5, this.q.ao) : this.q.ao);
@@ -338,6 +412,10 @@ export class RenderPipeline {
     this.sceneRT.setSize(W, H);
     fitDepth(this.sceneRT);
     this.gtao.setSize(W, H);
+    this.ssil.setSize(this.gtao.w, this.gtao.h);
+    this.atmo.material.uniforms.tSSIL.value = this.ssil.texture;
+    this.taa.setSize(W, H);
+    this._sizeVol();
     this.composer.setPixelRatio(prr);
     this.composer.setSize(w, h);
     fitDepth(this.composer.renderTarget1);
@@ -347,6 +425,25 @@ export class RenderPipeline {
     a.uAOHalf.value = this.gtao.scale < 0.99 ? 1 : 0;
     this.tonemap.material.uniforms.uAspect.value.set(w / Math.max(w, h) * 1.6, h / Math.max(w, h) * 1.6);
     this.size = { w, h, W, H };
+  }
+
+  _sizeVol() {
+    if (!this.size && !this.sceneRT) return;
+    const W = this.sceneRT.width, H = this.sceneRT.height;
+    const full = (World.cvar.r_volumetric ?? 0) >= 2;
+    let sc = full ? this.q.volScale : 0.25;
+    if (this.software) sc = Math.min(sc, 0.25);
+    this.vol.setSize(W, H, sc);
+    this.vol.material.uniforms.uSteps.value = full ? this.q.volSteps : 8;
+    this.atmo.material.uniforms.uVolTexel.value.set(1 / this.vol.w, 1 / this.vol.h);
+  }
+
+  // AO + screen-space bounce + volumetric sun: everything that reads the opaque world frame
+  _worldExtras(renderer, which = 7) {
+    const c = World.cvar;
+    if (this.aoOn && (which & 1)) this.gtao.render(renderer, this.sceneRT.depthTexture, this._camera);
+    if (this._ssilOn && (which & 2)) this.ssil.render(renderer, this.gtao.depthTexture, this.sceneRT.texture, this._camera);
+    if (this._volOn && this.map && (which & 4)) this.vol.render(renderer, this.sceneRT.depthTexture);
   }
 
   // ---- map / lighting -----------------------------------------------------------------
@@ -430,6 +527,14 @@ export class RenderPipeline {
 
   _sunE() { return this.sunBase * (World.cvar.sun_intensity ?? 1); }
 
+  _applyVolSun() {
+    if (!this.vol) return;
+    const c = World.cvar, V = this.vol.material.uniforms;
+    V.uSunDir.value.copy(this.sunDir);
+    V.uSunCol.value.copy(this.sunColor).multiplyScalar(this._sunE());
+    V.uDens.value.set(c.vol_density, 1 / 500, this.bounds ? this.bounds.min.y : 0, c.vol_enclosed);
+  }
+
   _applySun() {
     const E = this._sunE();
     const sky = 1.3 * (World.cvar.sky_intensity ?? 1);
@@ -444,6 +549,7 @@ export class RenderPipeline {
     this.hemi.color.copy(skyE); this.hemi.groundColor.copy(lightUniforms.rpAmbGround.value); this.hemi.intensity = 1;
     this.vmHemi.color.copy(skyE); this.vmHemi.groundColor.copy(lightUniforms.rpAmbGround.value); this.vmHemi.intensity = 1;
     this.vmSun.color.copy(this.sunColor); this.vmSun.intensity = E;
+    this._applyVolSun();
   }
 
   _primeShadows() {
@@ -518,6 +624,8 @@ export class RenderPipeline {
     else if (name === 'saturation' || name === 'contrast' || name === 'highlights') this._buildLUT();
     else if (name === 'shadow_bias') this.shadows.setBias(World.cvar.shadow_bias);
     else if (name === 'fov') { this._camera.fov = vfov(World.cvar.fov); this._camera.updateProjectionMatrix(); }
+    else if (name === 'r_volumetric') this._sizeVol();
+    else if (name === 'r_taa') this.taa.valid = false;
     this._applyCvars(false);
   }
 
@@ -541,7 +649,31 @@ export class RenderPipeline {
     A.uAOOn.value = this.aoOn ? 1 : 0;
     A.uFog.value.x = 0.8e-4 * c.fog_density;
     A.uFogTint.value.copy(this.fogTint);
-    A.uDebug.value = c.r_debugview === 4 ? 1 : 0;
+    A.uDebug.value = c.r_debugview === 4 ? 1 : (c.r_postdebug | 0);
+    // next-gen stages
+    const taaOn = c.r_taa > 0;
+    this.passTAA.enabled = taaOn;
+    this.passTAAOut.enabled = taaOn || c.r_motionblur > 0;
+    const O = this.taa.out.uniforms;
+    O.uSharpen.value = taaOn ? c.r_taa_sharpen : 0;
+    O.uBlur.value = c.r_motionblur;
+    this.taa.resolve.uniforms.uFeedback.value = c.r_taa_feedback;
+    const aeOn = c.r_autoexposure > 0 ? 1 : 0;
+    this.passAE.enabled = !!aeOn;
+    this.tonemap.material.uniforms.uAEOn.value = aeOn;
+    this.bloom.downMat.uniforms.uAEOn.value = aeOn;
+    if (aeOn && !this._aeWasOn) this.ae.snap = true;
+    this._aeWasOn = aeOn;
+    const P = this.ae.params;
+    P.uRef.value = c.ae_ref; P.uStrength.value = c.ae_strength; P.uMin.value = c.ae_min; P.uMax.value = c.ae_max;
+    P.uUp.value = c.ae_speed_up; P.uDown.value = c.ae_speed_down;
+    this._volOn = c.r_volumetric > 0 && c.vol_intensity > 0;
+    this._ssilOn = c.r_ssil > 0 && c.ssil_intensity > 0 && this.aoOn;
+    this.ssil.radius = c.ssil_radius;
+    A.uVolOn.value.set(this._volOn ? 1 : 0, this._ssilOn ? 1 : 0, c.ssil_intensity, c.vol_intensity);
+    A.uCS.value.x = c.r_contactshadows > 0 ? 1 : 0;
+    A.uCS.value.y = c.cs_length;
+    this._applyVolSun();
     lightUniforms.rpDebug.value = c.r_debugview !== 4 ? c.r_debugview : 0;
     shadowUniforms.rpShadowOn.value = c.r_shadows ? 1 : 0;
     this.passSMAA.enabled = !!c.r_smaa;
@@ -614,13 +746,52 @@ export class RenderPipeline {
     const sig = ce[0] * 1.7 + ce[1] * 2.9 + ce[2] * 3.1 + ce[4] * 4.3 + ce[5] * 5.3 + ce[6] * 6.1 + ce[12] * 0.71 + ce[13] * 0.83 +
       ce[14] * 0.97 + pe[0] * 7.3 + pe[5] * 8.9 + (this.shadows.sceneHash || 0) + this._cvarEpoch * 13.7 + this.gi.epoch * 17.1 +
       (this.size?.W || 0) * 0.19 + (this.size?.H || 0) * 0.23;
-    this.passWorld.skip = !!World.cvar.r_static_cache && sig === this._lastSig && !this.profile;
+    this._staticFrames = sig === this._lastSig ? this._staticFrames + 1 : 0;
+    const taaOn = this.passTAA.enabled;
+    // with TAA the static cache waits until the jitter sequence has converged
+    this.passWorld.skip = !!World.cvar.r_static_cache && this._staticFrames > 0 && !this.profile && (!taaOn || this._staticFrames > 18);
     this._lastSig = sig;
+    this._dt = dt;
+
+    // camera cut (teleport / spectate switch): drop temporal history, snap eye adaptation
+    cam.getWorldPosition(_v3);
+    if (_v3.distanceToSquared(this._prevPos) > 160 * 160) {
+      this.taa.valid = false; this.vol.valid = false; this.ae.snap = true;
+    }
+    this._prevPos.copy(_v3);
+
+    // reprojection state shared by TAA, volumetrics and motion blur
+    const R = this.taa.reproj;
+    R.uNearFar.value.set(cam.near, cam.far);
+    const ty = Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2) / (cam.zoom || 1);
+    R.uTanHalf.value.set(ty * cam.aspect, ty);
+    R.uCamWorld.value.copy(cam.matrixWorld);
+    if (!this._prevValid) this._prevVP.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+    R.uPrevVP.value.copy(this._prevVP);
+    this.vol.material.uniforms.uCamPos.value.copy(_v3);
     this.atmo.update(cam);
+    this.atmo.setSunView(this.sunDir, cam);
+    this.taa.out.uniforms.uMaxBlur.value = 0.03 * (this.size?.W || 1000);
+
+    // sub-pixel jitter on the world camera only (viewmodel camera stays unjittered)
+    const jit = taaOn && !this.passWorld.skip;
+    if (jit) {
+      const j = this.taa.nextJitter(), pe2 = cam.projectionMatrix.elements;
+      pe2[8] += (2 * j.x) / (this.size?.W || 1);
+      pe2[9] += (2 * j.y) / (this.size?.H || 1);
+      cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+    }
+
     skyUniforms.rpSkyTime.value += dt;
     this.final.material.uniforms.uTime.value = (this.final.material.uniforms.uTime.value + dt) % 1000;
-    if (this.profile) this._profileRender(dt);
-    else this.composer.render(dt);
+    try {
+      if (this.profile) this._profileRender(dt);
+      else this.composer.render(dt);
+    } finally {
+      if (jit) cam.updateProjectionMatrix();
+      this._prevVP.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+      this._prevValid = true;
+    }
   }
 
   // Debug: run each pass with a GPU sync after it and record CPU-side ms (SwiftShader-safe).
@@ -634,10 +805,9 @@ export class RenderPipeline {
     let now = performance.now();
     sync();
     t.pre = performance.now() - now;
-    const names = ['world', 'atmo', 'fx', 'vm', 'bloom', 'tone', 'smaa', 'final'];
-    // split the world pass: shadows+scene vs AO
-    const aoOn = this.aoOn;
-    this.aoOn = false;
+    const names = ['world', 'atmo', 'fx', 'taa', 'taaout', 'ae', 'vm', 'bloom', 'tone', 'smaa', 'final'];
+    // split the world pass: shadows+scene vs AO / bounce / volumetrics
+    this._profSplit = true;
     comp.passes.forEach((p, i) => {
       if (!p.enabled) return;
       now = performance.now();
@@ -646,14 +816,17 @@ export class RenderPipeline {
       if (p.needsSwap) comp.swapBuffers();
       sync();
       t[names[i] || i] = +(performance.now() - now).toFixed(1);
-      if (i === 0 && aoOn) {
-        now = performance.now();
-        this.gtao.render(r, this.sceneRT.depthTexture, this._camera);
-        sync();
-        t.ao = +(performance.now() - now).toFixed(1);
+      if (i === 0) {
+        this._profSplit = false;
+        for (const [k, bit] of [['ao', 1], ['ssil', 2], ['vol', 4]]) {
+          now = performance.now();
+          this._worldExtras(r, bit);
+          sync();
+          t[k] = +(performance.now() - now).toFixed(1);
+        }
       }
     });
-    this.aoOn = aoOn;
+    this._profSplit = false;
     this.lastProfile = t;
   }
 

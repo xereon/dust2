@@ -65,8 +65,12 @@ async function boot() {
   World.textures = T?.TextureLib || null;
 
   status('Building Dust II…', 0.35);
-  const M = await load('./map/dust2.js', 'map');
-  const map = M ? await guard('buildDust2', () => M.buildDust2()) : null;
+  // ?map=qasr selects the new original map while it is being built; the legacy layout stays default
+  // until Qasr is ready, so in-flight renderer/AI work keeps its reference poses.
+  const mapKey = params.get('map') || 'dust2';
+  const M = await load(mapKey === 'qasr' ? './map/qasr.js' : './map/dust2.js', 'map');
+  const build = M && (M.buildMap || M.buildQasr || M.buildDust2);
+  const map = build ? await guard('buildMap', () => build()) : null;
   if (!map) throw new Error('Map failed to build — see console.');
   World.map = map;
   World.collision = map.collision;

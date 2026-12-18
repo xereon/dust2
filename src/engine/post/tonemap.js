@@ -6,7 +6,8 @@ import { fsMaterial } from './common.js';
 
 const FS = /* glsl */`
 precision highp sampler3D;
-uniform sampler2D tColor, tBloom;
+uniform sampler2D tColor, tBloom, tAE;
+uniform float uAEOn;
 uniform sampler3D tLUT;
 uniform float uExposure, uBloom, uVignette, uTonemap, uLUTSize;
 uniform vec3 uWB;
@@ -51,7 +52,9 @@ void main() {
   if (any(isnan(c)) || any(isinf(c))) c = vec3(0.0);
   if (any(isnan(bl)) || any(isinf(bl))) bl = vec3(0.0);
   c += bl * uBloom;
-  c = max(c * uExposure * uWB, 0.0);
+  float ae = uAEOn > 0.5 ? texture(tAE, vec2(0.5)).g : 1.0;
+  if (isnan(ae) || isinf(ae)) ae = 1.0;
+  c = max(c * uExposure * ae * uWB, 0.0);
   c = uTonemap > 0.5 ? agx(c) : acesFitted(c);
   c = toSRGB(c);
   float s = (uLUTSize - 1.0) / uLUTSize, o = 0.5 / uLUTSize;
@@ -69,7 +72,7 @@ export class TonemapPass {
     this.material = fsMaterial({
       name: 'rp.tonemap', fragmentShader: FS,
       uniforms: {
-        tColor: { value: null }, tBloom: { value: null }, tLUT: { value: null },
+        tColor: { value: null }, tBloom: { value: null }, tLUT: { value: null }, tAE: { value: null }, uAEOn: { value: 0 },
         uExposure: { value: 1 }, uBloom: { value: 0.05 }, uVignette: { value: 0.25 }, uTonemap: { value: 0 },
         uLUTSize: { value: 32 }, uWB: { value: new THREE.Vector3(1, 1, 1) }, uAspect: { value: new THREE.Vector2(1, 1) },
       },

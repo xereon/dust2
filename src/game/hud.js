@@ -1,4 +1,4 @@
-// In-game HUD (CS2 layout) + UI orchestration: menus, buy menu, scoreboard, spectator
+// In-game HUD (SIROCCO layout) + UI orchestration: menus, buy menu, scoreboard, spectator
 // camera, pointer-lock flow. Reads World lazily every frame; writes the DOM only when a
 // displayed value actually changes.
 //
@@ -20,26 +20,13 @@ import { BuyMenu } from './buymenu.js';
 import { Menus } from './menu.js';
 import { Flyover } from './flyover.js';
 import { demoRoster, demoPositions } from './demo.js';
+import { GAME, TEAM, WIN_TEXT, REASON_TEXT, OBJ, areaName, teamEmblem } from './identity.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fmtClock = (s) => { s = Math.max(0, Math.ceil(s - 1e-6)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const SNIPERS = new Set(['awp', 'ssg08', 'g3sg1', 'scar20']);
 const RIFLE_SCOPES = new Set(['aug', 'sg553']);
-const REASON_TEXT = {
-  elimination: 'All enemies eliminated', bomb_exploded: 'Target bombed', bomb_defused: 'Bomb defused', time: 'Target saved',
-};
-const TEAM_WIN = { CT: 'Counter-Terrorists Win', T: 'Terrorists Win' };
 const DMG_ARCS = 6;
-// Map callout keys -> the names CS shows under the radar
-const CALLOUTS = {
-  tspawn: 'T Spawn', t_spawn: 'T Spawn', t_ramp: 'T Ramp', suicide: 'Suicide', top_mid: 'Top Mid', outside_long: 'Outside Long',
-  long_doors: 'Long Doors', long_corner: 'Long Corner', blue: 'Blue', pit: 'Pit', side_pit: 'Side Pit', long: 'Long A',
-  a_car: 'A Car', a_ramp: 'A Ramp', a_site: 'Bombsite A', goose: 'Goose', a_plat: 'A Platform', short: 'Short A',
-  catwalk: 'Catwalk', xbox: 'Xbox', mid: 'Middle', mid_doors: 'Mid Doors', ct_mid: 'CT Mid', ct_spawn: 'CT Spawn',
-  under_a: 'Under A', lower_tunnels: 'Lower Tunnels', tunnel_stairs: 'Tunnel Stairs', upper_tunnels: 'Upper Tunnels',
-  outside_tunnels: 'Outside Tunnels', b_site: 'Bombsite B', b_plat: 'B Platform', b_tunnel_exit: 'B Tunnels',
-  b_window: 'B Window', b_window_ct: 'B Window', b_doors: 'B Doors', mid_to_b: 'Mid to B', tunnels: 'Tunnels', lower_mid: 'Lower Mid',
-};
 
 const _v = new THREE.Vector3();
 const _vec = { forward: new THREE.Vector3(), right: new THREE.Vector3(), up: new THREE.Vector3() };
@@ -103,8 +90,8 @@ export class Hud {
     World.on('freeze_end', () => this._onLive());
     World.on('round_end', (e) => this._onRoundEnd(e));
     World.on('match_end', (e) => this._onMatchEnd(e));
-    World.on('bomb_planted', (e) => this._alert(`Bomb planted${e?.site ? ' at ' + e.site : ''}`, 'bomb', 4));
-    World.on('bomb_defused', () => this._alert('Bomb defused', 'ct', 4));
+    World.on('bomb_planted', (e) => this._alert(`Charge planted${e?.site ? ' · ' + OBJ.site(e.site) : ''}`, 'bomb', 4));
+    World.on('bomb_defused', () => this._alert('Charge disarmed', 'ct', 4));
     World.on('halftime', () => { this._alert('Halftime — switching sides', 'neutral', 8); });
     World.on('impulse', (imp) => this._impulse(imp));
     World.on('pointerlock', (e) => this._pointerLock(e));
@@ -408,8 +395,8 @@ export class Hud {
     const mvp = info.mvp;
     this.$rend.innerHTML = `
       <div class="re-band t-${w}">
-        <div class="re-emblem">${icon(w === 'CT' ? 'headCT' : 'headT')}</div>
-        <div class="re-text"><div class="re-title">${TEAM_WIN[w]}</div><div class="re-reason">${REASON_TEXT[info.reason] || ''}</div></div>
+        <div class="re-emblem">${icon(teamEmblem(w))}</div>
+        <div class="re-text"><div class="re-title">${WIN_TEXT[w]}</div><div class="re-reason">${REASON_TEXT[info.reason] || ''}</div></div>
       </div>
       ${mvp ? `<div class="re-mvp">${icon('star')}<span class="re-mvp-l">Round MVP</span><b class="t-${mvp.team}">${esc(mvp.name)}</b><em>for ${esc(info.mvpReason || 'most eliminations')}</em></div>` : ''}`;
     setCls(this.$rend, 'on', true);
@@ -639,7 +626,7 @@ export class Hud {
         const dead = e.alive === false;
         const hp = Math.max(0, Math.min(100, e.health | 0));
         const bomb = side === 'T' && lt === 'T' && M.bomb?.carrier === e;
-        s += `<span class="tb-av t-${side}${dead ? ' dead' : ''}${e.isLocal ? ' me' : ''}">${icon(side === 'CT' ? 'headCT' : 'headT')}${bomb ? `<em class="tb-c4">${icon('bomb')}</em>` : ''}${!dead && side === lt ? `<i style="width:${hp}%"></i>` : ''}${dead ? `<u>${icon('x')}</u>` : ''}</span>`;
+        s += `<span class="tb-av t-${side}${dead ? ' dead' : ''}${e.isLocal ? ' me' : ''}">${icon(teamEmblem(side))}${bomb ? `<em class="tb-c4">${icon('bomb')}</em>` : ''}${!dead && side === lt ? `<i style="width:${hp}%"></i>` : ''}${dead ? `<u>${icon('x')}</u>` : ''}</span>`;
       }
       return s;
     };
@@ -655,7 +642,7 @@ export class Hud {
     setText(this.$time, fmtClock(clk));
     setCls(this.$clock, 'low', M.phase === 'live' && clk <= 10);
     setCls(this.$clock, 'freeze', M.phase === 'freeze' || M.phase === 'halftime');
-    const ph = M.phase === 'freeze' ? 'Freeze time' : M.phase === 'halftime' ? 'Halftime' : M.phase === 'warmup' ? 'Warmup' : planted ? 'Bomb planted' : `Round ${Math.min(M.roundNumber, 99)}`;
+    const ph = M.phase === 'freeze' ? 'Freeze time' : M.phase === 'halftime' ? 'Halftime' : M.phase === 'warmup' ? 'Warmup' : planted ? 'Charge planted' : `Round ${Math.min(M.roundNumber, 99)}`;
     setText(this.$phase, ph);
   }
 
@@ -735,10 +722,9 @@ export class Hud {
       if (!z?.min) continue;
       if (p.x < z.min.x || p.x > z.max.x || p.z < z.min.z || p.z > z.max.z || p.y < z.min.y - 80 || p.y > z.max.y + 80) continue;
       const vol = (z.max.x - z.min.x) * (z.max.z - z.min.z);
-      if (vol < bestVol) { bestVol = vol; best = z.name || k; }
+      if (vol < bestVol) { bestVol = vol; best = k; }
     }
-    if (!best) return '';
-    return CALLOUTS[best] || (/[A-Z ]/.test(best) ? best : best.replace(/[_-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()));
+    return best ? areaName(best) : '';
   }
 
   _crosshair(e, hide) {
@@ -789,7 +775,7 @@ export class Hud {
     if (b.defuser && (b.defuser === L || (b.defuser.team === L.team))) {
       on = true;
       const p = b.defuseProgress / b.defuseTime;
-      setText(this.$progT, b.defuser === L ? 'Defusing bomb' : `${b.defuser.name} is defusing`);
+      setText(this.$progT, b.defuser === L ? OBJ.disarming : `${b.defuser.name} is disarming`);
       setText(this.$progS, Math.max(0, b.defuseTime - b.defuseProgress).toFixed(1) + 's');
       setStyle(this.$progB, 'width', (Math.min(1, p) * 100).toFixed(1) + '%');
       if (this.$progIc._k !== 'defuse') { this.$progIc._k = 'defuse'; this.$progIc.innerHTML = icon('defuse'); }
@@ -797,7 +783,7 @@ export class Hud {
       setCls(this.$prog, 'late', b.timer < b.defuseTime - b.defuseProgress);
     } else if (b.state === 'carried' && b.carrier === L && b.plantProgress > 0) {
       on = true;
-      setText(this.$progT, 'Planting bomb');
+      setText(this.$progT, OBJ.planting);
       setText(this.$progS, Math.max(0, 3.2 - b.plantProgress).toFixed(1) + 's');
       setStyle(this.$progB, 'width', (Math.min(1, b.plantProgress / 3.2) * 100).toFixed(1) + '%');
       if (this.$progIc._k !== 'bomb') { this.$progIc._k = 'bomb'; this.$progIc.innerHTML = icon('bomb'); }
@@ -811,11 +797,11 @@ export class Hud {
     if (this.hintFlash && this.t < this.hintFlashUntil) text = this.hintFlash;
     else if (L.alive !== false) {
       const b = M.bomb;
-      if (b.state === 'planted' && L.team === 'CT' && b.defuser !== L && L.origin.distanceTo(b.pos) < 90) text = `Hold <kbd>E</kbd> to defuse the bomb${L.defuser ? '' : ' <em>(no kit: 10s)</em>'}`;
+      if (b.state === 'planted' && L.team === 'CT' && b.defuser !== L && L.origin.distanceTo(b.pos) < 90) text = `Hold <kbd>E</kbd> to disarm the charge${L.defuser ? '' : ' <em>(no kit: 10s)</em>'}`;
       else if (b.state === 'carried' && b.carrier === L && M.phase === 'live' && b.plantProgress <= 0) {
         const site = M.siteAt(L.origin);
-        text = site ? `Hold <kbd>E</kbd> to plant the bomb at site ${site}` : null;
-      } else if (b.state === 'dropped' && L.team === 'T' && L.origin.distanceTo(b.pos) < 300) text = 'The bomb is on the ground nearby — walk over it to pick it up';
+        text = site ? `Hold <kbd>E</kbd> to plant the charge at ${OBJ.site(site)}` : null;
+      } else if (b.state === 'dropped' && L.team === 'T' && L.origin.distanceTo(b.pos) < 300) text = 'The breach charge is on the ground nearby — walk over it to pick it up';
       else if (M.phase === 'freeze' && M.history.length === 0 && M.canBuyNow(L)) text = 'Press <kbd>B</kbd> to open the buy menu';
     }
     if (text !== this.hintText) {
@@ -860,7 +846,7 @@ export class Hud {
   _sbData(M, title = '') {
     const r = this._roster();
     return {
-      map: 'Dust II', mode: 'Competitive', round: M.roundNumber, maxRounds: 24, score: M.score,
+      map: GAME.map, mode: GAME.mode, round: M.roundNumber, maxRounds: 24, score: M.score,
       localTeam: M.localTeam, teams: r, stat: (e) => M.stats.get(e), adr: (e) => M.adr(e),
       history: M.history, swaps: M.swaps, bombCarrier: M.bomb?.carrier, title,
     };
@@ -901,7 +887,7 @@ export class Hud {
       case 'settings': this.menus.showSettings('main', this.params.get('tab') || 'crosshair'); break;
       case 'pause': this.menus.showPause(); break;
       case 'roundend':
-        this._showRoundEnd({ winner: 'T', reason: 'bomb_exploded', mvp: r.T[0], mvpReason: 'planting the bomb' });
+        this._showRoundEnd({ winner: 'T', reason: 'bomb_exploded', mvp: r.T[0], mvpReason: 'planting the charge' });
         this.roundEndUntil = 1e9;
         break;
       case 'matchend': this._demoMatchEnd(); break;
@@ -919,7 +905,7 @@ export class Hud {
     const saved = M && { localTeam: M._localTeam, score: M.score, stats: M.stats, adr: M.adr };
     if (M) { M._localTeam = 'T'; M.score = fake.score; M.stats = fake.stats; M.adr = fake.adr; }
     const sb = {
-      map: 'Dust II', mode: 'Competitive', round: 22, maxRounds: 24, score: fake.score, localTeam: 'T', teams: { T: r.T, CT: r.CT },
+      map: GAME.map, mode: GAME.mode, round: 22, maxRounds: 24, score: fake.score, localTeam: 'T', teams: { T: r.T, CT: r.CT },
       stat: (e) => r.stats.get(e), adr: (e) => (r.stats.get(e)?.damage || 0) / 13, history: r.history.concat(r.history.slice(0, 9).map((h, i) => ({ ...h, round: 14 + i, swaps: 1 }))), swaps: 1, title: 'Final',
     };
     this.menus.showMatchEnd({ localWon: true, scoreboard: sb });
@@ -972,7 +958,7 @@ export class Hud {
     const sig = 'demo';
     if (this.tbL !== sig) {
       this.tbL = this.tbR = sig;
-      const av = (list, side) => list.map((e) => `<span class="tb-av t-${side}${e.alive ? '' : ' dead'}${e.isLocal ? ' me' : ''}">${icon(side === 'CT' ? 'headCT' : 'headT')}${side === 'T' && e.inventory?.c4 ? `<em class="tb-c4">${icon('bomb')}</em>` : ''}${e.alive && side === 'T' ? `<i style="width:${e.health}%"></i>` : ''}${e.alive ? '' : `<u>${icon('x')}</u>`}</span>`).join('');
+      const av = (list, side) => list.map((e) => `<span class="tb-av t-${side}${e.alive ? '' : ' dead'}${e.isLocal ? ' me' : ''}">${icon(teamEmblem(side))}${side === 'T' && e.inventory?.c4 ? `<em class="tb-c4">${icon('bomb')}</em>` : ''}${e.alive && side === 'T' ? `<i style="width:${e.health}%"></i>` : ''}${e.alive ? '' : `<u>${icon('x')}</u>`}</span>`).join('');
       this.$avL.innerHTML = av(r.CT, 'CT');
       this.$avR.innerHTML = av(r.T, 'T');
     }
@@ -982,7 +968,7 @@ export class Hud {
     setCls(this.$clock, 'planted', planted);
     setText(this.$time, fmtClock(timer));
     setCls(this.$clock, 'freeze', mode === 'buymenu');
-    setText(this.$phase, mode === 'buymenu' ? 'Freeze time' : planted ? 'Bomb planted' : 'Round 14');
+    setText(this.$phase, mode === 'buymenu' ? 'Freeze time' : planted ? 'Charge planted' : 'Round 14');
     // radar
     const blips = [];
     r.T.forEach((e, i) => { if (e !== L && e.alive) blips.push({ x: e.origin.x, z: e.origin.z, yaw: e.yaw, kind: 'mate', color: teammateColor(i), carrier: !!e.inventory?.c4 }); });
@@ -993,7 +979,7 @@ export class Hud {
     if (mode !== 'spectate') blips.push({ x: L.origin.x, z: L.origin.z, yaw: World.input?.yaw ?? 0, kind: 'self' });
     const view = { x: subject.origin.x, z: subject.origin.z, yaw: World.input?.yaw ?? 0, rotate: Settings.radarRotate };
     this.radar.draw(view, blips, this.t);
-    setText(this.$loc, this._location(L.origin) || 'Long Doors');
+    setText(this.$loc, this._location(L.origin) || 'Gatehouse');
     // crosshair / overlays
     const scope = mode === 'scope';
     setCls(this.$scope, 'on', scope);
@@ -1008,13 +994,13 @@ export class Hud {
     }
     if (planted) {
       setCls(this.$prog, 'on', true);
-      setText(this.$progT, 'Defusing bomb');
+      setText(this.$progT, OBJ.disarming);
       setText(this.$progS, '2.4s');
       setStyle(this.$progB, 'width', '52%');
       if (this.$progIc._k !== 'defuse') { this.$progIc._k = 'defuse'; this.$progIc.innerHTML = icon('defuse'); }
       setCls(this.$prog, 'kit', true);
-      if (!this.hintText) { this.hintText = 'x'; this.$hint.innerHTML = `<span>Hold <kbd>E</kbd> to defuse the bomb</span>`; setCls(this.$hint, 'on', true); }
-      this.$alert.innerHTML = `${icon('bomb')}<span>Bomb planted at A</span>`;
+      if (!this.hintText) { this.hintText = 'x'; this.$hint.innerHTML = `<span>Hold <kbd>E</kbd> to disarm the charge</span>`; setCls(this.$hint, 'on', true); }
+      this.$alert.innerHTML = `${icon('bomb')}<span>Charge planted · Objective A</span>`;
       this.$alert.className = 'hud-alert on k-bomb';
     }
     if (mode === 'spectate') {
@@ -1025,7 +1011,7 @@ export class Hud {
     if (mode === 'scoreboard' || mode === 'halftime') {
       this.scoreboard.show(true);
       this.scoreboard.update({
-        map: 'Dust II', mode: 'Competitive', round: 14, maxRounds: 24, score: r.score, localTeam: 'T', teams: { T: r.T, CT: r.CT },
+        map: GAME.map, mode: GAME.mode, round: 14, maxRounds: 24, score: r.score, localTeam: 'T', teams: { T: r.T, CT: r.CT },
         stat: (e) => r.stats.get(e), adr: (e) => (r.stats.get(e)?.damage || 0) / 13, history: r.history, swaps: 1, bombCarrier: r.T[4], title: mode === 'halftime' ? 'Halftime' : '',
       }, this.t);
     }

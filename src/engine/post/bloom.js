@@ -5,9 +5,9 @@ import * as THREE from 'three';
 import { fsMaterial, makeRT, Blitter } from './common.js';
 
 const DOWN_FS = /* glsl */`
-uniform sampler2D tSrc;
+uniform sampler2D tSrc, tAE;
 uniform vec2 uTexel;
-uniform float uPrefilter, uThreshold, uKnee, uExposure;
+uniform float uPrefilter, uThreshold, uKnee, uExposure, uAEOn;
 varying vec2 vUv;
 float lum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 float kw(vec3 c) { return 1.0 / (1.0 + lum(c)); }
@@ -34,7 +34,9 @@ void main() {
     // Karis average: luma-weighted so one hot texel can't flicker a whole bloom tile
     float w0 = kw(g0) * 0.125, w1 = kw(g1) * 0.125, w2 = kw(g2) * 0.125, w3 = kw(g3) * 0.125, w4 = kw(g4) * 0.5;
     o = (g0 * w0 + g1 * w1 + g2 * w2 + g3 * w3 + g4 * w4) / (w0 + w1 + w2 + w3 + w4);
-    o *= uExposure;
+    float ae = uAEOn > 0.5 ? texture(tAE, vec2(0.5)).g : 1.0;
+    if (isnan(ae) || isinf(ae)) ae = 1.0;
+    o *= uExposure * ae;
     float br = lum(o);
     float rq = clamp(br - uThreshold + uKnee, 0.0, 2.0 * uKnee);
     rq = rq * rq / (4.0 * uKnee + 1e-4);
@@ -75,7 +77,7 @@ export class Bloom {
     }
     this.downMat = fsMaterial({ name: 'rp.bloom.down', fragmentShader: DOWN_FS, uniforms: {
       tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uPrefilter: { value: 0 },
-      uThreshold: { value: 1 }, uKnee: { value: 0.5 }, uExposure: { value: 1 },
+      uThreshold: { value: 1 }, uKnee: { value: 0.5 }, uExposure: { value: 1 }, tAE: { value: null }, uAEOn: { value: 0 },
     } });
     this.upMat = fsMaterial({ name: 'rp.bloom.up', fragmentShader: UP_FS, uniforms: {
       tLow: { value: null }, tHigh: { value: null }, uTexel: { value: new THREE.Vector2() }, uRadius: { value: 1 },

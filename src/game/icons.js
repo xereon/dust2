@@ -1,4 +1,4 @@
-// Original SVG silhouettes for weapons, equipment and HUD glyphs (not Valve's icon set).
+// SIROCCO icon set: original SVG silhouettes for the fictional weapons, gear and HUD glyphs.
 // Weapons face right (muzzle on the right) on a 64-unit-high canvas; width varies per gun
 // so every icon can be rendered at a fixed height (kill feed, buy menu, inventory).
 //
@@ -17,300 +17,240 @@ const rhole = (x, y, w, h) => hole(x, y, x + w, y, x + w, y + h, x, y + h);
 const rr = (x, y, w, h, r) => ({ t: 'rr', x, y, w, h, r });
 const group = (opacity, shapes, dx = 0, dy = 0) => ({ t: 'g', o: opacity, s: shapes, dx, dy });
 
-// ---- shared parts ---------------------------------------------------------------------------
-const guard = (x, y, w = 16, d = 9) => line(3.2, x, y, x + 2, y + d, x + w - 2, y + d, x + w + 2, y);
-const pgrip = (x, y, w = 15, h = 23, rake = 5) => poly(x, y, x + w, y, x + w - rake, y + h, x - rake + 1, y + h, x - rake - 1, y + h - 4);
-
+// ---- SIROCCO weapon silhouettes ------------------------------------------------------------
+// One design language for every fictional gun: hard 45° chamfers instead of rounded corners,
+// a single machined "cut line" through each receiver, and a per-maker detail motif:
+//   Kestrel (Warden issue)  slanted parallelogram vents, skeleton stocks, flat-top rails
+//   Atlas   (Raider workshop) round drill holes, slab stocks with a slot, curved magazines
+//   Ferro   (shotguns, fine pistols) long swept lines, tube magazines, scalloped grips
+//   Ondra   (precision steel) square ports, thumbhole stocks, boxy magazines
+// Specs are assembled left (butt) to right (muzzle); y runs 0..64 with the bore near y 23.
 const I = {};
 
-// ---- rifles --------------------------------------------------------------------------------
-I.ak47 = { w: 252, s: [
-  poly(66, 17, 10, 25, 4, 26, 3, 46, 9, 48, 38, 38, 66, 33),
-  poly(64, 17, 70, 14, 146, 14, 150, 16, 150, 33, 64, 33),
-  poly(136, 14, 139, 10, 150, 10, 150, 14),
-  pgrip(86, 33, 15, 23, 6), guard(101, 33, 15, 9),
-  poly(118, 33, 139, 33, 144, 42, 153, 59, 140, 64, 131, 50, 124, 40),
-  poly(150, 20, 198, 21, 198, 32, 150, 33),
-  poly(150, 14, 196, 16, 196, 20, 150, 20),
-  rect(188, 15, 10, 10), rect(196, 21, 42, 5),
-  poly(222, 21, 223, 11, 229, 11, 231, 21),
-  poly(236, 19, 250, 19.5, 250, 27.5, 236, 28),
-] };
-
-const m4lower = [
-  poly(4, 18, 30, 16, 44, 19, 44, 34, 34, 40, 4, 45), rect(43, 20, 25, 8),
-  rect(66, 17, 76, 16), rect(69, 11, 71, 6),
-  rhole(74, 12, 4, 2), rhole(82, 12, 4, 2), rhole(90, 12, 4, 2), rhole(98, 12, 4, 2), rhole(106, 12, 4, 2), rhole(114, 12, 4, 2),
-  pgrip(80, 33, 15, 23, 6), guard(95, 33, 15, 8),
-  poly(113, 33, 131, 33, 134, 58, 117, 60),
-  poly(140, 15, 192, 16, 192, 32, 140, 33),
-  rhole(148, 21, 9, 4), rhole(161, 21, 9, 4), rhole(174, 21, 9, 4),
-  poly(179, 16, 182, 5, 189, 5, 191, 16),
-];
-I.m4a4 = { w: 244, s: [...m4lower, rect(191, 21, 36, 5), rect(226, 19, 16, 9)] };
-I.m4a1s = { w: 270, s: [...m4lower, rect(191, 21, 16, 5), rr(204, 16, 64, 15, 5)] };
-
-I.galil = { w: 248, s: [
-  poly(64, 17, 8, 21, 3, 23, 3, 44, 10, 46, 64, 34), hole(14, 27, 56, 23, 56, 30, 16, 39),
-  poly(64, 15, 150, 15, 150, 33, 64, 33), line(3.5, 104, 15, 108, 7, 136, 7, 140, 15),
-  pgrip(80, 33, 15, 23, 6), guard(95, 33, 15, 8),
-  poly(114, 33, 135, 33, 140, 45, 147, 59, 135, 63, 127, 47),
-  poly(150, 16, 198, 18, 198, 32, 150, 33), rhole(158, 22, 10, 4), rhole(172, 22, 10, 4),
-  rect(197, 21, 33, 5), poly(212, 21, 213, 11, 219, 11, 221, 21), rect(228, 19, 17, 9),
-] };
-
-I.famas = { w: 238, s: [
-  poly(3, 23, 12, 20, 60, 20, 150, 18, 178, 19, 178, 34, 132, 36, 112, 37, 60, 38, 20, 40, 4, 40),
-  line(5, 62, 20, 68, 8, 150, 8, 158, 19),
-  poly(70, 37, 90, 37, 90, 58, 71, 58),
-  pgrip(120, 37, 14, 20, 4), guard(134, 36, 14, 9),
-  rect(177, 22, 44, 5), rect(219, 20, 15, 9), line(3, 178, 31, 214, 31),
-] };
-
-I.aug = { w: 238, s: [
-  poly(3, 24, 12, 19, 108, 19, 120, 17, 178, 17, 178, 32, 122, 34, 106, 38, 70, 40, 20, 40, 6, 36),
-  poly(100, 17, 104, 9, 112, 5, 158, 5, 164, 9, 164, 17), rr(154, 3, 16, 14, 3),
-  poly(78, 39, 94, 39, 94, 58, 79, 58),
-  pgrip(124, 34, 14, 20, 4), line(3.4, 138, 36, 140, 52, 150, 52),
-  poly(150, 32, 162, 32, 160, 56, 149, 56),
-  rect(177, 21, 42, 5), rect(217, 19, 15, 9),
-] };
-
-I.sg553 = { w: 246, s: [
-  poly(66, 17, 10, 20, 4, 22, 4, 42, 10, 44, 66, 31), hole(14, 25, 58, 21, 58, 27, 16, 37),
-  poly(66, 15, 150, 15, 150, 33, 66, 33),
-  rect(88, 7, 50, 5), rr(80, 4, 13, 11, 2), rr(132, 2, 18, 13, 3), rect(96, 11, 6, 4), rect(124, 11, 6, 4),
-  pgrip(80, 33, 15, 23, 6), guard(95, 33, 15, 8),
-  poly(114, 33, 133, 33, 139, 47, 146, 60, 133, 63, 125, 45),
-  poly(150, 16, 196, 18, 196, 31, 150, 33), rhole(160, 21, 10, 4), rhole(174, 21, 10, 4),
-  rect(195, 21, 30, 5), rect(224, 19, 18, 9),
-] };
-
-I.ssg08 = { w: 262, s: [
-  poly(3, 46, 4, 24, 16, 20, 66, 20, 72, 22, 72, 32, 60, 34, 48, 44, 10, 48), hole(20, 30, 44, 26, 44, 34, 30, 40),
-  poly(72, 20, 142, 20, 142, 30, 72, 32),
-  rect(86, 8, 50, 5), rr(76, 5, 14, 11, 2), rr(132, 3, 18, 13, 3), rect(96, 12, 6, 8), rect(122, 12, 6, 8),
-  rect(106, 30, 14, 11), circ(95, 36, 4), line(3, 95, 30, 95, 35), guard(80, 32, 12, 8),
-  poly(142, 21, 246, 22, 246, 25, 142, 27), rect(244, 20, 14, 7),
-] };
-
-I.awp = { w: 280, s: [
-  poly(3, 48, 4, 22, 18, 18, 72, 18, 78, 20, 78, 34, 68, 34, 57, 48, 8, 52),
-  hole(24, 30, 50, 26, 56, 32, 42, 42, 26, 42),
-  poly(78, 18, 158, 18, 158, 31, 78, 33),
-  rect(90, 7, 56, 7), rr(78, 4, 16, 12, 2), rr(142, 1, 22, 16, 3), rect(102, 13, 7, 5), rect(128, 13, 7, 5),
-  line(3.2, 106, 31, 106, 37), circ(106, 38, 4.5),
-  rect(120, 31, 18, 13), guard(84, 33, 14, 9),
-  poly(158, 20, 258, 21.5, 258, 25.5, 158, 27), rect(256, 18, 20, 11),
-] };
-
-I.g3sg1 = { w: 260, s: [
-  poly(3, 46, 4, 20, 58, 18, 70, 20, 70, 34, 58, 34, 44, 46, 6, 50),
-  poly(70, 16, 170, 16, 170, 32, 70, 34),
-  rect(94, 7, 52, 5), rr(84, 4, 14, 11, 2), rr(140, 2, 18, 13, 3), rect(104, 11, 6, 5), rect(130, 11, 6, 5),
-  pgrip(88, 34, 14, 22, 5), guard(102, 34, 14, 8),
-  poly(126, 32, 142, 32, 144, 54, 128, 56),
-  poly(170, 18, 212, 19, 212, 31, 170, 32), rhole(178, 23, 10, 4), rhole(192, 23, 10, 4),
-  rect(211, 21, 30, 5), rect(240, 19, 16, 9),
-] };
-
-I.scar20 = { w: 262, s: [
-  poly(3, 44, 4, 18, 66, 16, 70, 18, 70, 34, 50, 36, 42, 46, 6, 48), hole(14, 24, 58, 22, 58, 30, 20, 38),
-  poly(70, 13, 178, 13, 178, 32, 70, 34),
-  rect(92, 5, 54, 5), rr(82, 2, 14, 11, 2), rr(140, 0, 18, 13, 3), rect(104, 9, 6, 4), rect(130, 9, 6, 4),
-  pgrip(86, 34, 14, 22, 5), guard(100, 34, 14, 8),
-  poly(122, 32, 140, 32, 140, 55, 122, 55),
-  rect(177, 21, 42, 5), rect(217, 18, 22, 11), line(3, 180, 30, 226, 34),
-] };
-
-// ---- SMGs / heavy ----------------------------------------------------------------------------
-I.mac10 = { w: 150, s: [
-  line(3.2, 40, 16, 10, 16, 8, 36, 40, 36),
-  poly(40, 10, 118, 10, 118, 32, 40, 32), circ(84, 9, 3.5),
-  poly(56, 32, 74, 32, 74, 62, 56, 62), guard(74, 32, 14, 8),
-  rect(117, 16, 16, 8), rect(132, 15, 12, 10),
-] };
-
-I.mp9 = { w: 172, s: [
-  poly(3, 14, 48, 14, 48, 20, 10, 20, 10, 36, 3, 36),
-  poly(46, 12, 132, 12, 138, 16, 138, 29, 46, 31), rect(52, 8, 78, 4),
-  poly(62, 30, 80, 30, 79, 62, 62, 62), guard(80, 30, 14, 8),
-  poly(112, 28, 124, 28, 122, 48, 112, 48),
-  rect(137, 18, 24, 7), rect(160, 17, 8, 9),
-] };
-
-I.mp7 = { w: 170, s: [
-  poly(3, 16, 44, 16, 44, 22, 10, 22, 10, 36, 3, 36),
-  poly(44, 12, 124, 12, 130, 16, 130, 30, 44, 31), rect(50, 7, 72, 5),
-  poly(62, 30, 78, 30, 77, 62, 62, 62), guard(78, 30, 12, 8),
-  poly(104, 30, 114, 30, 112, 46, 104, 46),
-  rect(129, 18, 24, 7), rect(152, 17, 10, 9),
-] };
-I.mp5sd = { w: 212, s: [
-  poly(58, 16, 10, 20, 4, 22, 4, 44, 10, 46, 58, 31),
-  poly(56, 14, 128, 14, 128, 30, 56, 32), circ(68, 12, 4.5),
-  pgrip(74, 32, 14, 22, 5), guard(88, 32, 12, 8),
-  poly(100, 30, 114, 30, 120, 45, 125, 58, 114, 61, 105, 44),
-  rr(127, 13, 80, 17, 6), rect(186, 8, 6, 6),
-] };
-
-I.ump45 = { w: 186, s: [
-  poly(58, 16, 8, 18, 4, 20, 4, 42, 10, 44, 58, 30), hole(14, 24, 52, 22, 52, 26, 16, 36),
-  poly(56, 12, 140, 12, 146, 16, 146, 30, 56, 32), rect(62, 8, 72, 4),
-  pgrip(76, 32, 14, 22, 5), guard(90, 32, 12, 8),
-  poly(104, 30, 121, 30, 125, 58, 108, 60),
-  rect(145, 18, 24, 7), rect(168, 16, 14, 10),
-] };
-
-I.p90 = { w: 178, s: [
-  poly(3, 36, 4, 26, 10, 18, 40, 16, 60, 13, 150, 13, 162, 17, 162, 31, 150, 35, 122, 37, 112, 52, 98, 53, 94, 38, 60, 39, 40, 45, 10, 43),
-  hole(68, 27, 90, 25, 94, 34, 72, 36),
-  rr(54, 5, 100, 8, 2),
-  rect(161, 20, 12, 6),
-] };
-
-I.nova = { w: 262, s: [
-  poly(3, 44, 4, 22, 18, 18, 70, 20, 76, 22, 76, 32, 62, 34, 50, 42, 8, 48),
-  poly(74, 17, 134, 17, 134, 31, 74, 32), guard(88, 31, 14, 8),
-  rect(133, 18, 118, 6), rect(133, 26, 100, 5), rr(152, 24, 52, 11, 3), rect(250, 17, 8, 8),
-] };
-
-I.xm1014 = { w: 252, s: [
-  poly(64, 18, 8, 20, 4, 22, 4, 42, 10, 44, 64, 32), hole(16, 26, 56, 24, 56, 28, 18, 36),
-  poly(62, 15, 140, 15, 140, 31, 62, 33),
-  pgrip(80, 33, 14, 22, 5), guard(94, 32, 14, 8),
-  rect(139, 17, 102, 6), rect(139, 25, 90, 6), rr(150, 23, 46, 12, 3), rect(240, 16, 8, 8),
-] };
-
-I.mag7 = { w: 172, s: [
-  poly(3, 16, 40, 16, 40, 22, 10, 22, 10, 40, 3, 40),
-  poly(38, 12, 120, 12, 120, 30, 38, 30),
-  poly(52, 30, 70, 30, 70, 62, 52, 62), guard(70, 30, 12, 8),
-  rr(86, 27, 38, 11, 3),
-  rect(119, 15, 40, 9), rect(158, 14, 8, 11),
-] };
-
-I.negev = { w: 266, s: [
-  poly(62, 16, 8, 18, 4, 20, 4, 42, 12, 44, 62, 32),
-  poly(60, 12, 150, 12, 150, 34, 60, 34), line(5, 128, 12, 132, 3, 168, 3, 172, 13),
-  poly(100, 34, 136, 34, 136, 58, 100, 58),
-  pgrip(72, 34, 14, 22, 5), guard(86, 34, 12, 8),
-  poly(150, 14, 202, 16, 202, 32, 150, 34), rhole(158, 20, 12, 4), rhole(174, 20, 12, 4),
-  rect(201, 20, 48, 6), rect(247, 18, 15, 10), line(3, 194, 32, 234, 40),
-] };
-
-I.m249 = { w: 266, s: [
-  poly(60, 16, 8, 18, 4, 20, 4, 44, 12, 46, 60, 34),
-  poly(58, 12, 146, 12, 150, 16, 150, 34, 58, 34),
-  poly(96, 34, 138, 34, 138, 61, 96, 61), rhole(102, 40, 30, 3),
-  pgrip(70, 34, 14, 22, 5), guard(84, 34, 10, 8),
-  poly(150, 16, 198, 18, 198, 32, 150, 34), line(4, 190, 18, 194, 7, 216, 7, 220, 18),
-  rect(197, 20, 50, 6), rect(245, 18, 16, 10), line(3, 206, 28, 242, 38),
-] };
-
-// ---- pistols ---------------------------------------------------------------------------------
-// grip rakes back ~20deg like a real pistol; slight flare at the magazine base
-const pistolGrip = (x, y, w = 26, h = 34, rake = 7) => {
-  const r = rake + 4;
-  return poly(x, y, x + w, y, x + w - 1, y + 7, x + w - r, y + h - 3, x + w - r + 1, y + h, x - r - 1, y + h, x - r - 2, y + h - 4, x + 1, y + 8);
+/** Polygon rectangle with 45° chamfers; c = [tl, tr, br, bl] chamfer sizes. */
+const chamf = (x, y, w, h, c = [3, 3, 3, 3]) => {
+  const [a, b, d, e] = typeof c === 'number' ? [c, c, c, c] : c;
+  return poly(x + a, y, x + w - b, y, x + w, y + b, x + w, y + h - d, x + w - d, y + h, x + e, y + h, x, y + h - e, x, y + a);
 };
-I.glock = { w: 106, s: [
-  poly(6, 11, 98, 11, 100, 13, 100, 26, 6, 26, 4, 24, 4, 13),
-  rhole(12, 14, 3, 8), rhole(18, 14, 3, 8), rhole(24, 14, 3, 8),
-  pistolGrip(10, 26, 28, 36, 7), poly(36, 26, 94, 26, 94, 32, 50, 33), guard(40, 32, 18, 9),
-] };
-I.usp = { w: 152, s: [
-  poly(6, 11, 88, 11, 90, 13, 90, 26, 6, 26, 4, 24, 4, 13), rr(88, 12, 60, 13, 4),
-  pistolGrip(10, 26, 28, 36, 7), poly(36, 26, 86, 26, 86, 32, 50, 33), guard(40, 32, 18, 9),
-] };
-I.hkp2000 = { w: 104, s: [
-  poly(6, 11, 94, 11, 96, 13, 96, 26, 6, 26, 4, 24, 4, 13),
-  pistolGrip(10, 26, 28, 36, 7), poly(36, 26, 90, 26, 90, 32, 50, 33), guard(40, 32, 18, 9),
-] };
-I.p250 = { w: 104, s: [
-  poly(6, 12, 92, 12, 98, 16, 98, 26, 6, 26, 4, 24, 4, 14),
-  rhole(12, 15, 3, 7), rhole(18, 15, 3, 7),
-  pistolGrip(11, 26, 27, 36, 6), poly(36, 26, 92, 26, 92, 32, 50, 33), guard(40, 32, 18, 9),
-] };
-I.cz75 = { w: 106, s: [
-  poly(6, 12, 90, 12, 96, 15, 98, 25, 6, 25, 4, 23, 4, 14), rhole(12, 15, 3, 7), rhole(18, 15, 3, 7), rhole(24, 15, 3, 7),
-  pistolGrip(11, 25, 27, 37, 7), poly(36, 25, 94, 25, 94, 31, 50, 32), guard(40, 31, 18, 9), rect(46, 31, 8, 5),
-] };
-I.fiveseven = { w: 104, s: [
-  poly(6, 12, 96, 12, 98, 14, 98, 25, 6, 25, 4, 23, 4, 14), rect(8, 9, 10, 3), rect(84, 9, 8, 3),
-  pistolGrip(10, 25, 27, 37, 9), poly(36, 25, 94, 25, 94, 31, 50, 32), guard(38, 31, 18, 9),
-] };
-I.deagle = { w: 120, s: [
-  poly(6, 10, 110, 10, 113, 12, 113, 27, 6, 27, 4, 25, 4, 12), rect(40, 7, 70, 3),
-  rhole(12, 14, 3, 9), rhole(18, 14, 3, 9), rhole(24, 14, 3, 9),
-  pistolGrip(10, 27, 29, 36, 7), poly(38, 27, 104, 27, 104, 33, 52, 34), guard(42, 33, 18, 9),
-] };
-I.tec9 = { w: 132, s: [
-  poly(24, 12, 112, 12, 112, 26, 24, 26),
-  poly(24, 26, 42, 26, 38, 56, 22, 56, 20, 50),
-  guard(42, 26, 18, 9), poly(64, 26, 80, 26, 84, 63, 68, 63),
-  rect(111, 14, 18, 10), rhole(114, 17, 3, 4), rhole(120, 17, 3, 4),
-] };
-const beretta = [
-  poly(6, 12, 92, 12, 94, 14, 94, 26, 6, 26, 4, 24, 4, 14), rhole(56, 15, 26, 3),
-  pistolGrip(10, 26, 27, 34, 7), poly(36, 26, 90, 26, 90, 31, 50, 32), guard(40, 31, 17, 8),
-];
-I.dualberettas = { w: 128, s: [group(0.55, beretta, 0, -6), group(1, beretta, 30, 4)] };
+const vents = (maker, x0, x1, y, h) => {
+  const out = [];
+  const n = Math.max(1, Math.floor((x1 - x0) / (maker === 'Atlas' ? 11 : 12)));
+  const step = (x1 - x0) / n;
+  for (let i = 0; i < n; i++) {
+    const cx = x0 + step * (i + 0.5);
+    if (maker === 'Atlas') out.push(chole(cx, y + h / 2, Math.min(2.4, h / 2.2)));
+    else if (maker === 'Ondra') out.push(rhole(cx - 2.2, y, 4.4, h));
+    else out.push(hole(cx - 3, y + h, cx + 1, y, cx + 4, y, cx, y + h)); // Kestrel / Ferro: slanted slot
+  }
+  return out;
+};
+const trigger = (x, y, w = 15) => line(3, x, y, x + 1, y + 8, x + w - 2, y + 8, x + w, y + 1);
+const rakedGrip = (x, y, w = 13, h = 22, rake = 6) => poly(x, y, x + w, y, x + w - rake, y + h, x - rake + 2, y + h, x - rake, y + h - 3);
 
-I.taser = { w: 108, s: [
-  poly(8, 14, 88, 10, 96, 12, 98, 16, 98, 26, 44, 29, 8, 28, 5, 22),
-  rect(96, 13, 6, 4), rect(96, 21, 6, 4),
-  pistolGrip(12, 27, 26, 34, 6), guard(40, 28, 16, 8),
+function stock(t, x, len, maker) {
+  const e = x + len;
+  switch (t) {
+    case 'skeleton': return [poly(x, 17, e, 17, e, 30, x + 10, 44, x, 44), hole(x + 7, 22, e - 5, 22, e - 5, 26, x + 9, 37, x + 7, 37)];
+    case 'slab': return [poly(x, 20, x + 6, 18, e, 17, e, 33, x + 8, 45, x, 46), rhole(x + 9, 25, len - 22, 4)];
+    case 'thumb': return [poly(x, 15, e, 16, e, 33, e - 12, 33, e - 18, 46, x, 47), hole(x + len * 0.45, 26, e - 8, 25, e - 13, 33, x + len * 0.45 + 2, 36)];
+    case 'wood': return [poly(x, 22, x + 4, 19, e, 17, e, 33, x + 14, 44, x + 2, 46, x, 44)];
+    case 'fold': return [rect(x + len - 24, 18, 24, 4), rect(x + len - 26, 18, 4, 18), rect(x + len - 26, 32, 12, 4)];
+    case 'stub': return [chamf(x, 18, len, 14, [2, 0, 0, 4])];
+    default: return [];
+  }
+}
+function mag(t, x, y) {
+  switch (t) {
+    case 'curved': return [poly(x, y, x + 15, y, x + 20, y + 12, x + 26, y + 25, x + 13, y + 30, x + 7, y + 15)];
+    case 'straight': return [poly(x, y, x + 14, y, x + 16, y + 25, x + 3, y + 26)];
+    case 'short': return [poly(x, y, x + 12, y, x + 12, y + 18, x + 1, y + 18)];
+    case 'box': return [chamf(x, y, 34, 24, [0, 0, 4, 4]), rhole(x + 5, y + 6, 24, 3)];
+    case 'drum': return [circ(x + 12, y + 13, 13), chole(x + 12, y + 13, 4)];
+    case 'pan': return [chamf(x, y - 26, 40, 9, 3)];
+    default: return [];
+  }
+}
+function muzzle(t, x) {
+  switch (t) {
+    case 'brake': return [chamf(x, 18.5, 13, 10, 2), rhole(x + 4, 20.5, 2, 6)];
+    case 'flash': return [chamf(x, 20, 9, 7, 1.5)];
+    case 'can': return [chamf(x, 16, 44, 15, 4)];
+    case 'shot': return [chamf(x, 19, 6, 8, 1.5)];
+    default: return [];
+  }
+}
+function optic(t, x, w) {
+  switch (t) {
+    case 'scope': return [chamf(x, 4, 14, 11, [3, 0, 0, 3]), rect(x + 13, 6.5, w - 30, 6), chamf(x + w - 18, 2, 18, 13, [0, 4, 4, 0]), rect(x + 16, 12, 5, 4), rect(x + w - 24, 12, 5, 4)];
+    case 'dot': return [chamf(x, 5, 20, 10, [3, 3, 0, 0]), rhole(x + 6, 7, 8, 4)];
+    case 'prism': return [poly(x, 15, x + 4, 5, x + 26, 5, x + 30, 15)];
+    case 'rail': return [rect(x, 12, w, 4), ...Array.from({ length: Math.floor(w / 8) }, (_, i) => rhole(x + 3 + i * 8, 12, 3, 1.6))];
+    default: return [];
+  }
+}
+
+/** Long gun from a spec. Returns { w, s }. */
+function longGun(o) {
+  const m = o.maker;
+  const S = [];
+  let x = 3;
+  const st = o.stock || 'skeleton', sl = o.stockLen ?? 52;
+  if (o.bullpup) {
+    // bullpup: receiver starts at the butt, grip forward, mag behind the grip
+    const rl = o.rec;
+    S.push(chamf(x, 16, rl, 22, [4, 0, 0, 8]), rhole(x + 6, 21, rl * 0.32, 2.4));
+    S.push(...mag(o.mag || 'straight', x + rl * 0.3, 37));
+    S.push(rakedGrip(x + rl * 0.62, 37, 13, 20, 5), trigger(x + rl * 0.62 + 12, 37, 13));
+    x += rl;
+  } else {
+    S.push(...stock(st, x, sl, m));
+    x += sl;
+    const rl = o.rec;
+    S.push(chamf(x, 15, rl, 18, [2, 2, 0, 0]));
+    S.push(rhole(x + 6, 23, rl - 30, 1.6)); // the machined cut line
+    S.push(rakedGrip(x + 10, 33, 13, 22, 6), trigger(x + 23, 33, 15));
+    S.push(...mag(o.mag || 'straight', x + rl - 30, 33));
+    x += rl;
+  }
+  const hl = o.hg ?? 52;
+  if (o.hgStyle === 'tube') {
+    S.push(rect(x, 17, hl, 6), rect(x, 25, hl - 8, 6), chamf(x + 6, 23, hl * 0.45, 12, 3));
+  } else if (hl > 0) {
+    S.push(chamf(x, 16, hl, 16, [0, 3, 4, 0]), ...vents(m, x + 5, x + hl - 6, 21, 5));
+  }
+  const top = o.optic ? x - (o.opticBack ?? 60) : 0;
+  x += hl;
+  if (o.bipod) S.push(line(3, x - 10, 31, x - 16, 47), line(3, x - 6, 31, x, 47));
+  const bl = o.bar ?? 30;
+  S.push(rect(x - 1, 21, bl + 1, 5));
+  if (o.frontPost) S.push(poly(x + bl - 10, 21, x + bl - 9, 12, x + bl - 4, 12, x + bl - 3, 21));
+  x += bl;
+  S.push(...muzzle(o.muz, x));
+  x += o.muz === 'can' ? 44 : o.muz === 'brake' ? 13 : o.muz === 'flash' ? 9 : o.muz === 'shot' ? 6 : 0;
+  if (o.optic) S.push(...optic(o.optic, top, o.opticLen ?? 62));
+  if (o.rearPost) S.push(poly(top + 4, 15, top + 6, 9, top + 12, 9, top + 14, 15));
+  if (o.carry) S.push(line(4, o.carry[0], 15, o.carry[0] + 4, 6, o.carry[1] - 4, 6, o.carry[1], 15));
+  if (o.pump) S.push(chamf(o.pump[0], 26, o.pump[1], 12, 3), ...vents(m, o.pump[0] + 4, o.pump[0] + o.pump[1] - 4, 29.5, 5));
+  return { w: Math.ceil(x + 3), s: S };
+}
+
+/** Handgun from a spec. */
+function handgun(o) {
+  const m = o.maker, L = o.len ?? 92, S = [];
+  const top = o.round
+    ? raw(`M6 ${13} L${L - 12} 11 C${L - 4} 11 ${L} 14 ${L} 18 L${L} 26 L6 26 L4 22 L4 16 Z`)
+    : chamf(4, 11, L, 15, [3, 6, 0, 2]);
+  S.push(top);
+  // slide serrations: maker motif
+  for (let i = 0; i < 3; i++) {
+    const x = 11 + i * 6;
+    if (m === 'Atlas') S.push(chole(x + 1.5, 18.5, 1.8));
+    else if (m === 'Ondra') S.push(rhole(x, 15, 3, 7));
+    else S.push(hole(x - 1, 22, x + 2, 15, x + 4.5, 15, x + 1.5, 22));
+  }
+  S.push(rhole(30, 20, L - 44, 1.4));
+  S.push(poly(8, 26, 36, 26, 34, 33, 31, 60, 29, 62, 7, 62, 4, 58, 9, 34)); // grip
+  if (m === 'Ferro') for (let i = 0; i < 3; i++) S.push(chole(19 - i * 0.8, 38 + i * 8, 2));
+  S.push(poly(34, 26, L - 4, 26, L - 4, 31, 48, 32), trigger(38, 31, 17));
+  if (o.can) S.push(chamf(L + 3, 12.5, o.can, 12, 3));
+  if (o.cyl) S.push(chamf(40, 8, 30, 8, 3)); // top rib
+  if (o.ext) S.push(poly(16, 62, 30, 62, 30, 66, 15, 66));
+  return { w: Math.ceil(L + 8 + (o.can || 0)), s: S };
+}
+
+// ---- rifles ----------------------------------------------------------------------------------
+I.ak47 = longGun({ maker: 'Atlas', stock: 'wood', stockLen: 58, rec: 76, mag: 'curved', hg: 50, bar: 34, muz: 'brake', frontPost: true, rearPost: false });
+I.galil = longGun({ maker: 'Atlas', stock: 'slab', stockLen: 54, rec: 72, mag: 'curved', hg: 46, bar: 30, muz: 'flash', carry: [150, 176] });
+I.sg553 = longGun({ maker: 'Atlas', stock: 'slab', stockLen: 52, rec: 74, mag: 'curved', hg: 44, bar: 28, muz: 'brake', optic: 'dot', opticBack: 70, opticLen: 20 });
+I.m4a4 = longGun({ maker: 'Kestrel', stock: 'skeleton', stockLen: 50, rec: 72, mag: 'straight', hg: 54, bar: 32, muz: 'flash', optic: 'rail', opticBack: 120, opticLen: 116, frontPost: true });
+I.m4a1s = longGun({ maker: 'Kestrel', stock: 'skeleton', stockLen: 50, rec: 72, mag: 'straight', hg: 50, bar: 10, muz: 'can', optic: 'rail', opticBack: 120, opticLen: 112 });
+I.famas = longGun({ maker: 'Kestrel', bullpup: true, rec: 96, mag: 'straight', hg: 46, bar: 30, muz: 'flash', carry: [40, 120] });
+I.aug = longGun({ maker: 'Kestrel', bullpup: true, rec: 92, mag: 'straight', hg: 44, bar: 32, muz: 'flash', optic: 'dot', opticBack: 52, opticLen: 20 });
+// ---- precision ------------------------------------------------------------------------------
+I.ssg08 = longGun({ maker: 'Ferro', stock: 'wood', stockLen: 62, rec: 64, mag: 'short', hg: 34, bar: 74, muz: 'shot', optic: 'scope', opticBack: 92, opticLen: 76 });
+I.awp = longGun({ maker: 'Ondra', stock: 'thumb', stockLen: 66, rec: 70, mag: 'short', hg: 44, bar: 72, muz: 'brake', optic: 'scope', opticBack: 108, opticLen: 86, bipod: true });
+I.g3sg1 = longGun({ maker: 'Atlas', stock: 'slab', stockLen: 58, rec: 80, mag: 'straight', hg: 50, bar: 34, muz: 'flash', optic: 'scope', opticBack: 120, opticLen: 70 });
+I.scar20 = longGun({ maker: 'Kestrel', stock: 'skeleton', stockLen: 56, rec: 80, mag: 'straight', hg: 56, bar: 30, muz: 'brake', optic: 'scope', opticBack: 124, opticLen: 72 });
+// ---- SMGs -----------------------------------------------------------------------------------
+I.mp9 = longGun({ maker: 'Kestrel', stock: 'fold', stockLen: 34, rec: 58, mag: 'straight', hg: 22, bar: 14, muz: 'flash', optic: 'rail', opticBack: 78, opticLen: 70 });
+I.mac10 = longGun({ maker: 'Atlas', stock: 'fold', stockLen: 30, rec: 62, mag: 'short', hg: 0, bar: 16, muz: 'brake' });
+I.mp5sd = longGun({ maker: 'Ondra', stock: 'stub', stockLen: 36, rec: 60, mag: 'curved', hg: 0, bar: 4, muz: 'can' });
+I.mp7 = longGun({ maker: 'Kestrel', stock: 'fold', stockLen: 30, rec: 56, mag: 'short', hg: 26, bar: 14, muz: 'flash', optic: 'dot', opticBack: 60, opticLen: 20 });
+I.ump45 = longGun({ maker: 'Ondra', stock: 'skeleton', stockLen: 44, rec: 60, mag: 'straight', hg: 34, bar: 16, muz: 'flash' });
+I.p90 = longGun({ maker: 'Kestrel', bullpup: true, rec: 84, mag: 'pan', hg: 26, bar: 12, muz: 'flash' });
+// ---- heavy ----------------------------------------------------------------------------------
+I.nova = longGun({ maker: 'Ferro', stock: 'wood', stockLen: 58, rec: 54, mag: 'none', hg: 92, hgStyle: 'tube', bar: 16, muz: 'shot', pump: [118, 46] });
+I.xm1014 = longGun({ maker: 'Ferro', stock: 'skeleton', stockLen: 50, rec: 60, mag: 'none', hg: 92, hgStyle: 'tube', bar: 14, muz: 'shot' });
+I.mag7 = longGun({ maker: 'Ferro', stock: 'stub', stockLen: 30, rec: 54, mag: 'short', hg: 40, bar: 14, muz: 'shot', pump: [90, 40] });
+I.negev = longGun({ maker: 'Atlas', stock: 'slab', stockLen: 52, rec: 82, mag: 'box', hg: 52, bar: 34, muz: 'brake', bipod: true, carry: [170, 194] });
+I.m249 = longGun({ maker: 'Ondra', stock: 'thumb', stockLen: 54, rec: 84, mag: 'drum', hg: 50, bar: 36, muz: 'flash', bipod: true, optic: 'rail', opticBack: 134, opticLen: 80 });
+
+// ---- pistols --------------------------------------------------------------------------------
+I.glock = handgun({ maker: 'Atlas', len: 90, ext: true });
+I.usp = handgun({ maker: 'Kestrel', len: 86, can: 46 });
+I.hkp2000 = handgun({ maker: 'Kestrel', len: 88 });
+I.p250 = handgun({ maker: 'Ondra', len: 88 });
+I.cz75 = handgun({ maker: 'Ondra', len: 92, ext: true });
+I.fiveseven = handgun({ maker: 'Kestrel', len: 96 });
+I.deagle = handgun({ maker: 'Ferro', len: 112, round: true, cyl: true });
+I.tec9 = { w: 136, s: [
+  chamf(20, 11, 92, 15, [2, 5, 0, 0]), rhole(28, 15, 3, 7), rhole(34, 15, 3, 7), rhole(40, 15, 3, 7), chole(70, 18.5, 2), chole(80, 18.5, 2),
+  poly(20, 26, 40, 26, 36, 56, 18, 56, 16, 50), trigger(40, 26, 17),
+  poly(62, 26, 78, 26, 82, 64, 68, 64), chamf(112, 13, 20, 11, 2),
+] };
+const pair = handgun({ maker: 'Ferro', len: 90, round: true });
+I.dualberettas = { w: pair.w + 30, s: [group(0.5, pair.s, 0, -7), group(1, pair.s, 30, 4)] };
+I.taser = { w: 104, s: [
+  chamf(5, 12, 86, 16, [6, 2, 0, 6]), chamf(90, 10, 10, 20, [0, 3, 3, 0]), rhole(93, 14, 4, 3), rhole(93, 23, 4, 3),
+  rhole(22, 18, 40, 2), poly(12, 28, 34, 28, 30, 60, 10, 60, 8, 56), trigger(36, 28, 15),
 ] };
 I.zeus = I.taser;
 
 I.knife = { w: 150, s: [
-  poly(3, 31, 8, 27, 50, 26, 56, 28, 56, 38, 50, 40, 8, 40, 3, 36),
-  rhole(14, 31, 4, 4), rhole(34, 31, 4, 4),
-  rr(55, 20, 7, 26, 2),
-  poly(61, 26, 118, 21, 147, 27, 132, 32, 112, 38, 61, 38), hole(70, 29, 108, 27, 108, 30, 70, 32),
+  chamf(3, 27, 52, 13, [3, 0, 0, 5]), rhole(12, 31, 30, 2), poly(55, 22, 62, 22, 62, 45, 55, 45),
+  poly(62, 27, 112, 25, 146, 29, 128, 36, 104, 40, 62, 39), hole(70, 31, 106, 29, 106, 31.5, 70, 33.5),
 ] };
 
-// ---- grenades / gear ------------------------------------------------------------------------
-const lever = (x, y, h) => poly(x, y, x + 8, y + 2, x + 8, y + h, x + 4, y + h + 2, x + 4, y + 6, x - 2, y + 6);
-const pin = (x, y) => [circ(x, y, 6.5), chole(x, y, 3.6)];
-I.hegrenade = { w: 64, s: [circ(30, 42, 20), rect(24, 13, 14, 10), lever(38, 12, 34), ...pin(17, 15), rhole(14, 40, 32, 3)] };
-I.flashbang = { w: 64, s: [rr(16, 20, 28, 42, 4), rect(22, 12, 16, 8), lever(38, 11, 36), ...pin(15, 14), rhole(16, 30, 28, 3), rhole(16, 50, 28, 3)] };
-I.smokegrenade = { w: 64, s: [rr(14, 19, 32, 43, 3), rect(21, 11, 18, 8), lever(39, 10, 38), ...pin(13, 13), rhole(20, 26, 20, 3), rhole(20, 33, 20, 3), rhole(20, 54, 20, 3)] };
-I.incgrenade = { w: 64, s: [poly(16, 62, 16, 28, 22, 20, 38, 20, 44, 28, 44, 62), rect(23, 12, 14, 8), lever(37, 11, 36), ...pin(15, 14), rhole(16, 40, 28, 4)] };
+// ---- grenades / gear (64-unit canvas) --------------------------------------------------------
+const spoon = (x, y, h) => poly(x, y, x + 9, y + 2, x + 9, y + h, x + 5, y + h + 3, x + 5, y + 7, x - 2, y + 6);
+const ring = (x, y) => [circ(x, y, 6.5), chole(x, y, 3.6)];
+I.hegrenade = { w: 64, s: [poly(18, 22, 42, 22, 50, 34, 50, 50, 42, 62, 18, 62, 10, 50, 10, 34), rect(24, 13, 14, 10), spoon(38, 12, 30), ...ring(17, 15), rhole(12, 40, 36, 2.5), rhole(14, 50, 32, 2.5)] };
+I.flashbang = { w: 64, s: [chamf(16, 20, 28, 42, 5), rect(22, 12, 16, 8), spoon(38, 11, 34), ...ring(15, 14), rhole(16, 34, 28, 6)] };
+I.smokegrenade = { w: 64, s: [chamf(14, 19, 32, 43, 3), rect(21, 11, 18, 8), spoon(39, 10, 36), ...ring(13, 13), chole(24, 28, 2.2), chole(36, 28, 2.2), chole(30, 36, 2.2), rhole(14, 52, 32, 3)] };
+I.incgrenade = { w: 64, s: [chamf(16, 20, 28, 42, [8, 8, 2, 2]), rect(23, 12, 14, 8), spoon(37, 11, 34), ...ring(15, 14), hole(24, 54, 30, 38, 33, 46, 36, 42, 36, 54)] };
 I.molotov = { w: 64, s: [
-  poly(18, 62, 18, 36, 25, 28, 27, 16, 37, 16, 39, 28, 46, 36, 46, 62), rhole(18, 46, 28, 3),
-  poly(27, 17, 23, 8, 29, 2, 32, 8, 36, 3, 40, 10, 37, 17),
+  poly(18, 62, 18, 38, 26, 30, 27, 18, 37, 18, 38, 30, 46, 38, 46, 62), rhole(18, 46, 28, 3),
+  poly(27, 19, 24, 10, 29, 3, 31, 9, 36, 4, 40, 11, 37, 19),
 ] };
-I.decoy = { w: 64, s: [rr(20, 28, 24, 34, 5), rect(25, 20, 14, 8), lever(38, 19, 28), ...pin(18, 22), line(2.5, 32, 20, 32, 6)] };
-
+I.decoy = { w: 64, s: [chamf(20, 28, 24, 34, 4), rect(25, 20, 14, 8), spoon(38, 19, 26), ...ring(18, 22), line(2.5, 32, 20, 32, 6), rhole(24, 40, 16, 2.5)] };
 I.kevlar = { w: 64, s: [
-  poly(14, 6, 24, 6, 32, 14, 40, 6, 50, 6, 58, 16, 56, 30, 58, 60, 6, 60, 8, 30, 6, 16),
-  rhole(12, 36, 40, 3), rhole(12, 46, 40, 3),
+  poly(12, 6, 22, 6, 32, 14, 42, 6, 52, 6, 58, 14, 56, 30, 58, 60, 6, 60, 8, 30, 6, 14),
+  rhole(14, 34, 36, 3), rhole(14, 46, 36, 3),
 ] };
-I.helmet = { w: 64, s: [raw('M6 44 C6 20 18 8 34 8 C50 8 60 20 60 38 L60 44 L44 44 L40 50 L6 50 Z')] };
+I.helmet = { w: 64, s: [raw('M6 46 L10 24 L20 12 L44 12 L56 24 L60 46 L44 46 L40 40 L24 40 L20 46 Z')] };
 I.kevlarhelmet = { w: 96, s: [
-  poly(10, 14, 20, 14, 28, 22, 36, 14, 46, 14, 54, 24, 52, 36, 54, 62, 2, 62, 4, 36, 2, 24),
-  rhole(8, 42, 40, 3), rhole(8, 51, 40, 3),
-  raw('M50 30 C50 12 60 4 74 4 C88 4 94 14 94 28 L94 32 L82 32 L78 38 L50 38 Z'),
+  poly(8, 14, 18, 14, 27, 22, 36, 14, 46, 14, 52, 22, 50, 36, 52, 62, 2, 62, 4, 36, 2, 22),
+  rhole(8, 40, 38, 3), raw('M50 38 L54 18 L62 8 L84 8 L92 18 L95 38 L82 38 L79 33 L64 33 L60 38 Z'),
 ] };
+// disarm kit: a pair of angled wire cutters over a small roll pouch
 I.defusekit = { w: 72, s: [
-  poly(4, 40, 30, 28, 36, 32, 10, 48), poly(8, 54, 32, 36, 38, 40, 14, 60),
-  poly(34, 26, 56, 10, 66, 8, 62, 16, 42, 34), poly(38, 36, 58, 22, 68, 22, 62, 30, 44, 40),
-  circ(38, 33, 5), chole(38, 33, 2),
+  chamf(6, 40, 60, 20, 4), rhole(12, 46, 48, 2.5),
+  poly(18, 38, 44, 10, 52, 8, 48, 16, 24, 40), poly(30, 40, 50, 16, 58, 16, 54, 22, 36, 42),
+  circ(46, 16, 4.5),
 ] };
-I.c4 = { w: 110, s: [
-  rr(4, 26, 102, 34, 4), rhole(10, 32, 26, 22), rhole(40, 32, 26, 22),
-  rr(62, 10, 40, 18, 2), rhole(66, 14, 22, 8), chole(95, 18, 3), line(2.5, 20, 26, 28, 14, 62, 14),
+// breach charge: the hex canister in side view (matches the world model)
+I.c4 = { w: 72, s: [
+  poly(10, 26, 62, 26, 64, 56, 8, 56), rhole(10, 34, 52, 3.5), rhole(9, 48, 54, 3.5),
+  chamf(20, 18, 32, 8, 2), line(2.5, 22, 18, 16, 4), poly(4, 56, 68, 56, 66, 60, 6, 60),
 ] };
 I.bomb = I.c4;
 
 // ---- HUD glyphs (64x64) -------------------------------------------------------------------
 const G = {};
-G.health = { w: 64, s: [poly(23, 5, 41, 5, 41, 23, 59, 23, 59, 41, 41, 41, 41, 59, 23, 59, 23, 41, 5, 41, 5, 23, 23, 23)] };
-G.armor = { w: 64, s: [raw('M32 3 L57 11 L57 30 C57 46 46 56 32 61 C18 56 7 46 7 30 L7 11 Z')] };
+G.health = { w: 64, s: [poly(20, 3, 44, 3, 61, 20, 61, 44, 44, 61, 20, 61, 3, 44, 3, 20), hole(27, 14, 37, 14, 37, 27, 50, 27, 50, 37, 37, 37, 37, 50, 27, 50, 27, 37, 14, 37, 14, 27, 27, 27)] };
+G.armor = { w: 64, s: [poly(14, 4, 50, 4, 58, 12, 58, 38, 32, 61, 6, 38, 6, 12)] };
 G.armorhelmet = { w: 64, s: [
-  raw('M32 3 L57 11 L57 30 C57 46 46 56 32 61 C18 56 7 46 7 30 L7 11 Z'),
+  poly(14, 4, 50, 4, 58, 12, 58, 38, 32, 61, 6, 38, 6, 12),
   hole(16, 41, 16, 30, 19, 23, 25, 18.5, 32, 17, 39, 18.5, 45, 23, 48, 30, 48, 37, 39, 37, 37, 41),
 ] };
 G.headshot = { w: 64, s: [
@@ -330,30 +270,55 @@ G.blind = { w: 64, s: [
   chole(32, 32, 14), circ(32, 32, 7), poly(8, 56, 54, 6, 58, 10, 12, 60),
 ] };
 G.bomb = { w: 64, s: [
-  rr(4, 18, 56, 36, 4), rhole(9, 24, 18, 24), rr(34, 8, 24, 16, 2), rhole(38, 12, 12, 6), chole(53, 15, 2.5),
-  line(2.5, 16, 18, 22, 8, 36, 8),
+  poly(8, 26, 56, 26, 58, 56, 6, 56), rhole(8, 34, 48, 3.5), rhole(7, 47, 50, 3.5),
+  chamf(18, 18, 28, 8, 2), line(2.5, 20, 18, 14, 4), poly(3, 56, 61, 56, 59, 61, 5, 61),
 ] };
 G.defuse = { w: 64, s: [
-  poly(4, 44, 28, 30, 33, 35, 9, 50), poly(8, 58, 31, 40, 35, 45, 13, 62),
-  poly(31, 28, 50, 12, 60, 10, 56, 18, 38, 34), poly(35, 38, 54, 24, 62, 24, 58, 32, 40, 42),
-  circ(34, 36, 5), chole(34, 36, 2),
+  poly(8, 46, 38, 14, 46, 10, 42, 20, 14, 52), poly(20, 54, 44, 26, 52, 26, 48, 33, 26, 58),
+  circ(44, 22, 5), rect(4, 52, 22, 8),
 ] };
 G.clock = { w: 64, s: [circ(32, 32, 27), chole(32, 32, 22), rect(30, 14, 4, 20), poly(30, 30, 46, 40, 44, 44, 30, 36)] };
-G.star = { w: 64, s: [poly(32, 3, 40, 23, 61, 24, 45, 37, 50, 58, 32, 46, 14, 58, 19, 37, 3, 24, 24, 23)] };
+G.star = { w: 64, s: [poly(32, 2, 37, 22, 53, 11, 42, 27, 62, 32, 42, 37, 53, 53, 37, 42, 32, 62, 27, 42, 11, 53, 22, 37, 2, 32, 22, 27, 11, 11, 27, 22)] };
 G.cart = { w: 64, s: [
   poly(2, 8, 14, 8, 18, 18, 60, 18, 54, 42, 22, 42, 24, 48, 56, 48, 56, 53, 20, 53, 10, 13, 2, 13),
   circ(24, 58, 5), circ(50, 58, 5), rhole(22, 24, 32, 3), rhole(24, 32, 28, 3),
 ] };
 G.person = { w: 64, s: [circ(32, 20, 13), raw('M8 62 C8 44 18 36 32 36 C46 36 56 44 56 62 Z')] };
-G.headT = { w: 64, s: [
-  raw('M32 4 C44 4 52 13 52 26 C52 34 49 40 45 44 L58 50 C61 52 62 56 62 62 L2 62 C2 56 3 52 6 50 L19 44 C15 40 12 34 12 26 C12 13 20 4 32 4 Z'),
-  rhole(20, 22, 24, 7),
+// team emblems: Raiders = crescent and dagger, Wardens = crenellated tower shield
+function crescent(cx, cy, R, ix, iy, r, n = 64) {
+  const inside = (x, y, ox, oy, rr) => (x - ox) ** 2 + (y - oy) ** 2 < rr * rr;
+  const outer = [], inner = [];
+  for (let k = 0; k < n; k++) {
+    const t = (k / n) * Math.PI * 2;
+    outer.push([cx + Math.cos(t) * R, cy + Math.sin(t) * R]);
+    inner.push([ix + Math.cos(t) * r, iy + Math.sin(t) * r]);
+  }
+  const run = (pts, test) => {
+    const ok = pts.map(([x, y]) => test(x, y));
+    let s0 = ok.findIndex((v, i) => v && !ok[(i - 1 + n) % n]);
+    if (s0 < 0) s0 = 0;
+    const out = [];
+    for (let k = 0; k < n; k++) { const i = (s0 + k) % n; if (!ok[i]) break; out.push(pts[i]); }
+    return out;
+  };
+  const o = run(outer, (x, y) => !inside(x, y, ix, iy, r));
+  const i = run(inner, (x, y) => inside(x, y, cx, cy, R)).reverse();
+  return poly(...[...o, ...i].flat());
+}
+G.emRaiders = { w: 64, s: [
+  group(1, [crescent(30, 34, 27, 41, 25, 22)]),
+  group(1, [poly(43, 12, 47, 5, 51, 12, 51, 36, 43, 36), rect(37, 36, 20, 4), rect(45, 40, 4, 12), circ(47, 55, 3.5)]),
 ] };
-G.headCT = { w: 64, s: [
-  raw('M32 3 C46 3 54 12 54 24 L54 30 L10 30 L10 24 C10 12 18 3 32 3 Z'),
-  raw('M14 32 L50 32 C50 40 46 46 41 48 L58 53 C61 55 62 58 62 62 L2 62 C2 58 3 55 6 53 L23 48 C18 46 14 40 14 32 Z'),
-  rhole(17, 25, 30, 3),
+G.emWardens = { w: 64, s: [
+  poly(6, 4, 16, 4, 16, 11, 26, 11, 26, 4, 38, 4, 38, 11, 48, 11, 48, 4, 58, 4, 58, 32, 54, 45, 44, 55, 32, 62, 20, 55, 10, 45, 6, 32),
+  hole(26, 50, 26, 33, 29, 27, 35, 27, 38, 33, 38, 50),
 ] };
+G.headT = G.emRaiders;
+G.headCT = G.emWardens;
+G.sun = { w: 64, s: [circ(32, 32, 13), ...Array.from({ length: 8 }, (_, k) => {
+  const t = (k / 8) * Math.PI * 2, c = Math.cos(t), s = Math.sin(t), px = -s, py = c;
+  return poly(32 + c * 17 + px * 4, 32 + s * 17 + py * 4, 32 + c * 30, 32 + s * 30, 32 + c * 17 - px * 4, 32 + s * 17 - py * 4);
+})] };
 G.x = { w: 64, s: [poly(12, 6, 32, 26, 52, 6, 58, 12, 38, 32, 58, 52, 52, 58, 32, 38, 12, 58, 6, 52, 26, 32, 6, 12)] };
 G.gear = { w: 64, s: [
   raw('M28 2 L36 2 L38 10 L44 13 L51 8 L57 14 L52 21 L55 27 L62 29 L62 36 L55 38 L52 44 L57 51 L51 57 L44 52 L38 55 L36 62 L28 62 L26 55 L20 52 L13 57 L7 51 L12 44 L9 38 L2 36 L2 29 L9 27 L12 21 L7 14 L13 8 L20 13 L26 10 Z'),

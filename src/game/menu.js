@@ -5,13 +5,15 @@ import { icon } from './icons.js';
 import { Settings, saveSettings, applySettings, resetSettings, CROSSHAIR_PRESETS, CROSSHAIR_COLORS } from './settings.js';
 import { drawCrosshair } from './crosshair.js';
 import { Scoreboard } from './scoreboard.js';
+import { GAME, TEAM } from './identity.js';
+import { nameOf } from './economy.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 const KEYS = [
   ['Move', 'W A S D'], ['Jump', 'Space'], ['Crouch', 'Ctrl'], ['Walk', 'Shift'],
-  ['Fire', 'Mouse 1'], ['Scope / alt-fire', 'Mouse 2'], ['Reload', 'R'], ['Use / defuse / plant', 'E'],
-  ['Primary', '1'], ['Secondary', '2'], ['Knife', '3'], ['Grenades', '4'], ['C4', '5'],
+  ['Fire', 'Mouse 1'], ['Scope / alt-fire', 'Mouse 2'], ['Reload', 'R'], ['Use / disarm / plant', 'E'],
+  ['Primary', '1'], ['Secondary', '2'], ['Knife', '3'], ['Grenades', '4'], ['Breach charge', '5'],
   ['Last weapon', 'Q'], ['Drop weapon', 'G'], ['Inspect', 'F'], ['Buy menu', 'B'], ['Scoreboard', 'Tab'],
   ['Team select', 'M'], ['Pause', 'Esc'], ['Debug panel', 'F1'],
 ];
@@ -49,28 +51,29 @@ export class Menus {
     this._set('main', `
       <div class="mm-shade"></div>
       <div class="mm-top">
-        <div class="mm-brand">${icon('bullets')}<span>DUST II</span></div>
+        <div class="mm-brand">${icon('sun')}<span>${GAME.title}</span></div>
         <nav class="mm-nav"><a data-act="play" class="on">Play</a><a data-act="settings">Settings</a><a data-act="controls">Controls</a></nav>
-        <div class="mm-profile"><span class="mm-av">${icon('person')}</span><span><b>${esc(Settings.name)}</b><small>Offline · vs Bots</small></span></div>
+        <div class="mm-profile"><span class="mm-av">${icon('person')}</span><span><b>${esc(Settings.name)}</b><small>Offline · vs bots</small></span></div>
       </div>
       <div class="mm-left">
-        <div class="mm-kicker">Competitive · Defusal</div>
-        <h1 class="mm-title">DUST<span>II</span></h1>
-        <div class="mm-sub">5v5 · first to 13 · MR12 with overtime</div>
+        <div class="mm-kicker"><i></i>${GAME.modeLong}</div>
+        <h1 class="mm-title" aria-label="${GAME.title}"><span class="mm-sun"></span><span class="mm-word">${GAME.title.split('').map((c) => `<b>${c}</b>`).join('')}</span><span class="mm-wind"></span></h1>
+        <div class="mm-sub">${GAME.tagline}</div>
         <div class="mm-buttons">
-          <button class="mm-btn primary" data-act="play">${icon('play')}<span>Play</span><em>vs bots</em></button>
+          <button class="mm-btn primary" data-act="play">${icon('play')}<span>Deploy</span><em>vs bots</em></button>
           <button class="mm-btn" data-act="settings">${icon('gear')}<span>Settings</span></button>
           <button class="mm-btn" data-act="controls">${icon('mouse')}<span>Controls</span></button>
         </div>
       </div>
       <div class="mm-card">
-        <div class="mm-card-h">Match settings</div>
-        <div class="mm-row"><span>Map</span><b>de_dust2</b></div>
-        <div class="mm-row"><span>Players</span><b>${Settings.teamSize}v${Settings.teamSize} · ${n} bots</b></div>
+        <div class="mm-card-h">Operation</div>
+        <div class="mm-row"><span>Map</span><b>${GAME.map}</b></div>
+        <div class="mm-row"><span>Mode</span><b>${GAME.mode} · first to 13</b></div>
+        <div class="mm-row"><span>Squads</span><b>${Settings.teamSize}v${Settings.teamSize} · ${n} bots</b></div>
         <div class="mm-row"><span>Bot difficulty</span><b>${DIFFS.find((d) => d[0] === Settings.difficulty)?.[1] || 'Normal'}</b></div>
         <div class="mm-row"><span>Economy</span><b>$800 start · $16000 max</b></div>
       </div>
-      <div class="mm-foot">A from-scratch browser recreation of the Dust II layout. No Valve assets.</div>`);
+      <div class="mm-foot">${GAME.title} · an original browser tactical shooter. Every mesh, texture and sound is generated in code.</div>`);
   }
 
   // ---- team select ---------------------------------------------------------------------
@@ -80,20 +83,22 @@ export class Menus {
     this._set('team', `
       <div class="ts-shade"></div>
       <div class="ts-wrap">
-        <div class="ts-h"><small>Choose your side</small><h2>Select Team</h2></div>
+        <div class="ts-h"><small>Choose your side</small><h2>Select squad</h2></div>
         <div class="ts-cards">
           <button class="ts-card t-T" data-team="T">
-            <div class="ts-emblem">${icon('headT')}</div>
-            <div class="ts-name">Terrorists</div>
-            <div class="ts-desc">Plant the C4 at bombsite A or B, or eliminate the enemy team.</div>
-            <div class="ts-kit">${icon('glock')}<span>Glock-18 · Knife</span></div>
+            <div class="ts-emblem">${icon('emRaiders')}</div>
+            <div class="ts-role">${TEAM.T.role}</div>
+            <div class="ts-name">${TEAM.T.name}</div>
+            <div class="ts-desc">Carry the breach charge into town and plant it at Objective A or B, or wipe out the Wardens.</div>
+            <div class="ts-kit">${icon('glock')}<span>${nameOf('glock')} · Knife</span></div>
             <kbd>1</kbd>
           </button>
           <button class="ts-card t-CT" data-team="CT">
-            <div class="ts-emblem">${icon('headCT')}</div>
-            <div class="ts-name">Counter-Terrorists</div>
-            <div class="ts-desc">Defend both bombsites, defuse the C4, or eliminate the enemy team.</div>
-            <div class="ts-kit">${icon('usp')}<span>USP-S · Knife</span></div>
+            <div class="ts-emblem">${icon('emWardens')}</div>
+            <div class="ts-role">${TEAM.CT.role}</div>
+            <div class="ts-name">${TEAM.CT.name}</div>
+            <div class="ts-desc">Hold both objectives until the clock runs out, disarm a planted charge, or wipe out the Raiders.</div>
+            <div class="ts-kit">${icon('usp')}<span>${nameOf('usp')} · Knife</span></div>
             <kbd>2</kbd>
           </button>
         </div>
@@ -166,12 +171,12 @@ export class Menus {
         <div class="st-group">Graphics</div>
         ${seg('quality', 'Quality preset', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']])}
         ${slider('fov', 'Field of view (4:3 horizontal)', 70, 110, 1, (v) => v + '°')}
-        <div class="st-note">CS uses a fixed 90° (4:3) FOV. Quality changes apply instantly.</div>`;
+        <div class="st-note">The default is 90° (4:3 horizontal). Quality changes apply instantly.</div>`;
       case 'audio': return `
         <div class="st-group">Volume</div>
         ${slider('volume', 'Master volume', 0, 1, 0.01, (v) => Math.round(v * 100) + '%')}`;
       case 'keys': return `<div class="kb-grid">${KEYS.map(([a, k]) => `<div class="kb-row"><span>${a}</span><span>${k.split(' ').length > 1 && k.length > 5 && !k.startsWith('Mouse') ? k.split(' ').map((x) => `<kbd>${x}</kbd>`).join('') : `<kbd>${k}</kbd>`}</span></div>`).join('')}</div>
-        <div class="st-note">Default Counter-Strike binds. Rebinding is not supported in this build.</div>`;
+        <div class="st-note">Default binds. Rebinding is not supported in this build.</div>`;
     }
     return '';
   }
@@ -214,7 +219,7 @@ export class Menus {
       <div class="st-panel narrow">
         <div class="st-head"><h2>Controls</h2></div>
         <div class="st-body"><div class="kb-grid">${KEYS.map(([a, k]) => `<div class="kb-row"><span>${a}</span><span><kbd>${k}</kbd></span></div>`).join('')}</div>
-        <div class="st-note">Click the game to capture the mouse. Buy during freeze time and the first 20 seconds of a round, inside your spawn's buy zone. Hold <kbd>E</kbd> on the planted C4 to defuse (5 s with a kit, 10 s without).</div></div>
+        <div class="st-note">Click the game to capture the mouse. Buy during freeze time and the first 20 seconds of a round, inside your spawn's buy zone. Hold <kbd>E</kbd> on a planted breach charge to disarm it (5 s with a disarm kit, 10 s without).</div></div>
         <div class="st-foot"><span></span><button class="btn" data-act="back">Done</button></div>
       </div>`);
   }
@@ -228,7 +233,7 @@ export class Menus {
       <div class="pz-panel">
         <div class="pz-h"><small>Match paused</small><h2>Paused</h2>${sc}</div>
         <button class="mm-btn primary" data-act="resume">${icon('play')}<span>Resume</span></button>
-        <button class="mm-btn" data-act="team">${icon('person')}<span>Change team</span></button>
+        <button class="mm-btn" data-act="team">${icon('person')}<span>Change squad</span></button>
         <button class="mm-btn" data-act="settings">${icon('gear')}<span>Settings</span></button>
         <button class="mm-btn" data-act="controls">${icon('mouse')}<span>Controls</span></button>
         <button class="mm-btn danger" data-act="leave">${icon('x')}<span>Leave match</span></button>
@@ -246,7 +251,7 @@ export class Menus {
     this._set('matchend', `
       <div class="me-shade ${won ? 'win' : 'loss'}"></div>
       <div class="me-wrap">
-        <div class="me-kicker">Match complete · de_dust2</div>
+        <div class="me-kicker">Match complete · ${GAME.map}</div>
         <div class="me-result ${won ? 'win' : 'loss'}">${won ? 'Victory' : 'Defeat'}</div>
         <div class="me-score"><span class="${won ? 'w' : ''}">${mine}</span><em>–</em><span class="${won ? '' : 'w'}">${theirs}</span></div>
         ${best ? `<div class="me-mvp">${icon('star')}<span>Match MVP</span><b class="t-${best.e.team}">${esc(best.e.name)}</b><em>${best.s.kills} kills · ${best.s.mvps} MVPs · ${Math.round(M.adr(best.e))} ADR</em></div>` : ''}

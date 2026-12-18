@@ -1,11 +1,11 @@
-// Tab scoreboard (also shown at halftime / match end). CS2 layout: map + round header,
+// Tab scoreboard (also shown at halftime / match end): map + round header,
 // two team blocks with big scores, per-player K/A/D/ADR/HS%/MVP/score/money/ping, and the
 // round-history strip between the teams.
 import { icon } from './icons.js';
+import { teamName, teamEmblem } from './identity.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const REASON_ICON = { elimination: 'skull', bomb_exploded: 'exploded', bomb_defused: 'defuse', time: 'clock' };
-const TEAM_NAME = { CT: 'Counter-Terrorists', T: 'Terrorists' };
 
 export class Scoreboard {
   constructor(parent) {
@@ -39,7 +39,7 @@ export class Scoreboard {
           (e.defuser && mine && !dead ? `<span class="sb-tag">${icon('defuse')}</span>` : '');
         rows += `<div class="sb-row${e.isLocal ? ' sb-me' : ''}${dead ? ' sb-dead' : ''}">
           <span class="sb-ping">${e.isBot ? 'BOT' : '0'}</span>
-          <span class="sb-av t-${side}">${icon(side === 'CT' ? 'headCT' : 'headT')}</span>
+          <span class="sb-av t-${side}">${icon(teamEmblem(side))}</span>
           <span class="sb-name">${esc(e.name)}${dead ? `<span class="sb-skull">${icon('skull')}</span>` : ''}${extra}</span>
           <span class="sb-money">${mine ? '$' + (e.money | 0) : ''}</span>
           <span class="sb-n">${s.kills | 0}</span><span class="sb-n">${s.assists | 0}</span><span class="sb-n">${s.deaths | 0}</span>
@@ -52,7 +52,7 @@ export class Scoreboard {
       return `<div class="sb-team sb-${side}">
         <div class="sb-thead">
           <div class="sb-big">${d.score[side] | 0}</div>
-          <div class="sb-tname"><b>${TEAM_NAME[side]}</b><small>${alive} / ${players.length} alive</small></div>
+          <div class="sb-tname"><b>${teamName(side)}</b><small>${alive} / ${players.length} alive</small></div>
         </div>
         <div class="sb-row sb-colh"><span>Ping</span><span></span><span>Player</span><span>${mine ? 'Money' : ''}</span><span>K</span><span>A</span><span>D</span><span>ADR</span><span>HS%</span><span>MVP</span><span>Score</span></div>
         ${rows}

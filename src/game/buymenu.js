@@ -1,8 +1,9 @@
-// CS2-style buy menu: five categories (Gear, Pistols, Mid-Tier [SMGs | Heavy], Rifles,
+// Armory (buy menu): five categories (Gear, Pistols, Mid-Tier [SMGs | Heavy], Rifles,
 // Grenades) as a grid of cards with silhouettes, price and kill award. Number keys pick a
 // category then an item; click buys. Unaffordable / restricted items grey out.
 import { World } from '../core/world.js';
 import { icon } from './icons.js';
+import { makerOf, teamName } from './identity.js';
 import { BUY_LAYOUT, item, canBuy, grenadeCounts, keyOf, owns, effectivePrice } from './economy.js';
 
 const REASON_TEXT = {
@@ -44,10 +45,10 @@ export class BuyMenu {
     const cols = BUY_LAYOUT[team] || BUY_LAYOUT.T;
     // shared gradient for the silhouettes (defined once; the cards reference it by id)
     let html = `<svg class="bm-defs" width="0" height="0" aria-hidden="true"><defs>
-      <linearGradient id="bm-metal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#e2e3e0"/><stop offset="1" stop-color="#a9adb1"/></linearGradient>
+      <linearGradient id="bm-metal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff7e6"/><stop offset=".55" stop-color="#eadbbd"/><stop offset="1" stop-color="#b59d78"/></linearGradient>
     </defs></svg><div class="bm-panel t-${team}">
       <div class="bm-top">
-        <div class="bm-title">${icon('cart')}<span>Buy Menu</span></div>
+        <div class="bm-title">${icon('cart')}<span>Armory</span><em class="t-${team}">${teamName(team)}</em></div>
         <div class="bm-money"><small>Money</small><b class="bm-m"></b></div>
         <div class="bm-time"><small>Buy time</small><b class="bm-t"></b></div>
         <div class="bm-close"><kbd>B</kbd><kbd>Esc</kbd><span>Close</span></div>
@@ -200,7 +201,7 @@ export class BuyMenu {
     if (!it) { this.$detail.innerHTML = '<span class="bm-hint">Press a category number, then an item number — or click a card.</span>'; return; }
     const stat = (label, v, max) => v == null ? '' :
       `<div class="bm-stat"><span>${label}</span><i><b style="width:${Math.min(100, (v / max) * 100).toFixed(0)}%"></b></i><em>${v}</em></div>`;
-    this.$detail.innerHTML = `<div class="bm-dname">${it.name}</div>
+    this.$detail.innerHTML = `<div class="bm-dname">${it.name}<small>${makerOf(it.name)}</small></div>
       <div class="bm-dgrid">
         ${stat('Damage', it.dmg, 120)}${stat('Fire rate', it.rpm, 1000)}${stat('Armor pen.', it.pen, 100)}
         ${it.mag ? `<div class="bm-stat"><span>Magazine</span><em>${it.mag} / ${it.reserve ?? ''}</em></div>` : ''}

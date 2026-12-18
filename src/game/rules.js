@@ -779,8 +779,8 @@ export class MatchController {
 
     // MVP
     let mvp = null, mvpReason = '';
-    if (reason === 'bomb_exploded' && hero && hero.team === winner) { mvp = hero; mvpReason = 'planting the bomb'; }
-    else if (reason === 'bomb_defused' && hero) { mvp = hero; mvpReason = 'defusing the bomb'; }
+    if (reason === 'bomb_exploded' && hero && hero.team === winner) { mvp = hero; mvpReason = 'planting the charge'; }
+    else if (reason === 'bomb_defused' && hero) { mvp = hero; mvpReason = 'disarming the charge'; }
     else {
       let best = null;
       for (const e of this.players()) {

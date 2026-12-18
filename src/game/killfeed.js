@@ -1,4 +1,4 @@
-// Kill feed (top-right). Newest entry at the bottom, like CS. Entries involving the local
+// Kill feed (top-right). Newest entry at the bottom. Entries involving the local
 // player get the red outline (your kill) or red fill (your death).
 import { icon, hasIcon } from './icons.js';
 import { keyOf } from './economy.js';

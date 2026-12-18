@@ -1,4 +1,6 @@
-// Procedural C4 world model (dropped / planted) with a blinking LED synced to the beep.
+// Procedural breach charge world model (dropped / planted): a squat hexagonal shaped-charge
+// canister on a three-leg standoff plate, olive drab with sand-tan straps, a brass arming
+// collar, a round timer face and a ring LED synced to the beep. Original design.
 import * as THREE from 'three';
 import { World } from '../core/world.js';
 
@@ -7,30 +9,32 @@ function buildProto() {
   const g = new THREE.Group();
   const mat = (color, rough = 0.8, metal = 0, emissive = 0x000000, ei = 0) =>
     new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, emissive, emissiveIntensity: ei });
-  const body = mat(0x6d6649, 0.85);
-  const tape = mat(0x23221f, 0.6);
-  const panel = mat(0x2d2f2c, 0.45, 0.3);
-  const screen = mat(0x0f1a10, 0.3, 0, 0x6dff8a, 0.9);
-  const wireR = mat(0x9b1c16, 0.5), wireB = mat(0x1c3d86, 0.5), wireY = mat(0xb89a24, 0.5);
-  const add = (geo, m, x, y, z, ry = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.y = ry; o.castShadow = true; o.receiveShadow = true; g.add(o); return o; };
-  // three charge blocks side by side
-  for (let i = -1; i <= 1; i++) add(new THREE.BoxGeometry(11, 2.4, 2.1), body, 0, 1.2, i * 2.2);
-  // tape wraps
-  for (const x of [-3.6, 3.6]) add(new THREE.BoxGeometry(1.1, 2.6, 6.9), tape, x, 1.25, 0);
-  // control panel + keypad + LCD
-  add(new THREE.BoxGeometry(5.2, 0.9, 4.2), panel, 0.6, 2.75, 0);
-  add(new THREE.BoxGeometry(2.6, 0.12, 1.1), screen, 0.9, 3.25, -0.9);
-  const keyMat = mat(0x8a8d86, 0.6, 0.2);
-  const keyGeo = new THREE.BoxGeometry(0.55, 0.18, 0.5);
-  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) add(keyGeo, keyMat, -0.3 + c * 0.8, 3.27, 0.35 + r * 0.62);
-  // wires
-  const wire = (m, x0, z0, x1, z1) => {
-    const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(x0, 2.7, z0), new THREE.Vector3((x0 + x1) / 2, 3.6, (z0 + z1) / 2), new THREE.Vector3(x1, 2.3, z1)]);
-    add(new THREE.TubeGeometry(curve, 8, 0.14, 5), m, 0, 0, 0);
+  const shell = mat(0x55583f, 0.7, 0.15);
+  const strap = mat(0xb39a6e, 0.9);
+  const steel = mat(0x3a3a38, 0.45, 0.7);
+  const brass = mat(0xb48a3c, 0.38, 0.85);
+  const face = mat(0x141612, 0.35, 0.1, 0xffb347, 0.35);
+  const add = (geo, m, x, y, z, rx = 0, ry = 0, rz = 0) => {
+    const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz);
+    o.castShadow = true; o.receiveShadow = true; g.add(o); return o;
   };
-  wire(wireR, -1.8, -1.2, -4.8, -1.8); wire(wireB, -1.8, 0.2, -4.6, 0.9); wire(wireY, -1.8, 1.4, -4.4, 2.6);
-  // LED
-  const led = add(new THREE.SphereGeometry(0.28, 10, 8), mat(0x300000, 0.3, 0, 0xff2010, 0), 2.7, 3.3, 1.4);
+  // standoff plate + three splayed legs
+  add(new THREE.CylinderGeometry(4.6, 4.9, 0.5, 6), steel, 0, 0.25, 0);
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2 + Math.PI / 6;
+    add(new THREE.BoxGeometry(0.7, 1.6, 0.7), steel, Math.cos(a) * 4.1, 0.8, Math.sin(a) * 4.1, 0, -a, 0.35);
+  }
+  // hexagonal canister body (slight taper) with two straps
+  add(new THREE.CylinderGeometry(3.4, 3.9, 4.4, 6), shell, 0, 2.7, 0);
+  for (const y of [1.6, 3.6]) add(new THREE.CylinderGeometry(3.75 + (y < 2 ? 0.1 : -0.15), 3.85 + (y < 2 ? 0.1 : -0.15), 0.55, 6), strap, 0, y, 0);
+  // brass arming collar + dark timer face
+  add(new THREE.CylinderGeometry(2.3, 2.6, 0.6, 18), brass, 0, 5.2, 0);
+  add(new THREE.CylinderGeometry(2.0, 2.0, 0.16, 24), face, 0, 5.55, 0);
+  // arming lever and a short whip antenna
+  add(new THREE.BoxGeometry(2.6, 0.35, 0.55), steel, 1.6, 5.75, -1.4, 0, 0.5, 0);
+  add(new THREE.CylinderGeometry(0.09, 0.14, 5.5, 5), steel, -1.9, 7.6, 1.1, 0.12, 0, 0.18);
+  // ring LED around the face
+  const led = add(new THREE.TorusGeometry(2.05, 0.16, 6, 24), mat(0x300000, 0.3, 0, 0xff3a10, 0), 0, 5.66, 0, Math.PI / 2);
   led.castShadow = false;
   g.userData.ledIndex = g.children.indexOf(led);
   proto = g;
