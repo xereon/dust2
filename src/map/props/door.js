@@ -233,11 +233,11 @@ export function windowShutters(w = 40, h = 60, open = 1, color = 'green') {
     for (const [a, b] of [[0, rl], [h * 0.5 - rl / 2, h * 0.5 + rl / 2], [h - rl, h]]) board(pb, W, R(st, a, sw - st, b), 0, T, M, { chamfer: 0.3 });
     // louvres: thin slats tilted 45° between the rails
     for (const [a, b] of [[rl, h * 0.5 - rl / 2], [h * 0.5 + rl / 2, h - rl]]) {
-      const n = Math.floor((b - a) / 1.7);
+      const n = Math.floor((b - a) / 2.5);
       for (let i = 0; i < n; i++) {
         const y = a + (i + 0.5) * ((b - a) / n);
         const Ms = M.clone().multiply(mat(0, y, T / 2, -0.75, 0, 0));
-        board(pb, W, R(st - 0.2, -1.2, sw - st + 0.2, 1.2), -0.15, 0.3, Ms, { chamfer: 0.08, vary: 0.04 });
+        board(pb, W, R(st - 0.2, -1.6, sw - st + 0.2, 1.6), -0.15, 0.3, Ms, { chamfer: 0, vary: 0.04 });
       }
     }
     // pintle hinges

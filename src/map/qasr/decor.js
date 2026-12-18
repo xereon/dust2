@@ -44,6 +44,10 @@ export function decorate(K, walls) {
     const used = [];
     const free = (d, half) => used.every(([a, b]) => d + half < a || d - half > b);
     const take = (d, half) => used.push([d - half, d + half]);
+    // upper-wall occupancy, separate from the street level: [d0, d1, z0, z1]
+    const upper = [];
+    const freeUp = (d, half, z0, z1) => upper.every(([a, b, c, e]) => d + half < a || d - half > b || z1 < c || z0 > e);
+    const takeUp = (d, half, z0, z1) => upper.push([d - half, d + half, z0, z1]);
 
     // ---- street door (one per longer wall, sometimes)
     if (L > 220 && H > 150 && r() < 0.42) {
@@ -76,6 +80,7 @@ export function decorate(K, walls) {
         const z = zf + zr;
         if (z + wh > w.top - 24) continue;
         window_(K, w, at(d), ux, uy, mx, my, z, ww, wh, yaw, r() < 0.7 ? style : null, r, false, w.R.o.windows === 'arched');
+        takeUp(d, ww / 2 + 8, z - 30, z + wh + 30);
         nWin++;
         if (zr > 300 || r() > 0.62) continue;
         // small balcony: stone slab on two corbels with an iron railing
@@ -119,7 +124,7 @@ export function decorate(K, walls) {
     // ---- satellite dish on a wall bracket high up
     if (H > 260 && L > 140 && r() < 0.22) {
       const d = 40 + r() * (L - 80);
-      if (free(d, 20)) { const [px, py] = at(d); K.prop('satelliteDish', [], [px, py, w.top - 60 - r() * 40], yaw); take(d, 20); }
+      if (free(d, 20)) { const [px, py] = at(d); K.prop('satelliteDish', [], [px, py, w.top - 60 - r() * 40], yaw); take(d, 20); takeUp(d, 30, w.top - 120, w.top); }
     }
     if (L > 120 && r() < 0.3) {
       const d = 40 + r() * (L - 80);
@@ -131,7 +136,7 @@ export function decorate(K, walls) {
     }
     if (L > 140 && H > 230 && r() < 0.4) {
       const d = 50 + r() * (L - 100);
-      if (free(d, 24)) { const [px, py] = at(d); K.prop('acUnit', [], [px, py, zf + 190 + r() * 40], yaw); take(d, 24); }
+      if (free(d, 24)) { const [px, py] = at(d); K.prop('acUnit', [], [px, py, zf + 190 + r() * 40], yaw); take(d, 24); takeUp(d, 24, zf + 180, zf + 260); }
     }
     // ---- timber roof beams (vigas) poking out under the coping
     if (H > 200 && L > 120 && r() < 0.22) {
@@ -178,7 +183,7 @@ export function decorate(K, walls) {
         const ok = (d, hw) => occ.every(([a2, b2]) => d + hw < a2 || d - hw > b2);
         for (let d = 36; d < L - 36; d += 30) {
           if (d - last < 110 + r() * 40) continue;
-          if (row.kind !== 'street' && !free(d, 24)) continue;
+          if (row.kind !== 'street' && !freeUp(d, 26, row.z - 20, row.z + 80)) continue;
           if (row.kind === 'street' && !free(d, 10)) continue;
           if (!ok(d, 24)) continue;
           const k = r();
@@ -187,13 +192,13 @@ export function decorate(K, walls) {
             if (k < 0.66) { window_(K, w, at(d), ux, uy, mx, my, row.z, 34 + (r() < 0.5 ? 4 : 0), 52, yaw, r() < 0.4 ? style : null, r, r() < 0.12); nWin++; }
             else if (k < 0.76) { const [px, py] = at(d); K.prop('acUnit', [], [px, py, row.z + 8], yaw); }
             else vent(K, at, d, row.z + 20, mx, my);
-            take(d, 22);
+            takeUp(d, 22, row.z - 20, row.z + 80);
           } else {
             const zz = floorAt(d);
-            if (k < 0.3) { const [px, py] = at(d, 3); K.prop('pipe', [[px, zz, -py], [px, Math.min(w.top - 8, zz + 260), -py], 1.6], [0, 0, 0], 0); }
+            if (k < 0.3) downpipe(K, at(d, 3), zz, Math.min(w.top - 8, zz + 260), 1.8);
             else if (k < 0.55) vent(K, at, d, zz + 18 + r() * 40, mx, my);
             else if (k < 0.75) { const [px, py] = at(d); K.prop('meterBox', [], [px, py, zz + 44], yaw); }
-            else { const [px, py] = at(d, 1.2); K.prop('pipe', [[px, zz + 50, -py], [px, Math.min(w.top - 30, zz + 300), -py], 0.6], [0, 0, 0], 0); }
+            else downpipe(K, at(d, 1.2), zz + 50, Math.min(w.top - 30, zz + 300), 0.7);
             take(d, 8);
           }
           occ.push([d - 24, d + 24]);
@@ -204,7 +209,7 @@ export function decorate(K, walls) {
       if (H > 200 && L > 200 && r() < 0.6) {
         const zc = w.top - 40 - r() * 30;
         const [ax, ay] = at(10, 1.5), [bx, by] = at(L - 10, 1.5);
-        K.prop('pipe', [[ax, zc, -ay], [bx, zc, -by], 0.5], [0, 0, 0], 0);
+        K.slab([ax, ay], [bx, by], zc, zc + 1.2, 1.2, 'metal_beam', { col: false, color: 0.25 });
       }
     }
     // ---- sand drifted against the wall foot, stones and litter (outdoor street walls only)
@@ -445,4 +450,10 @@ function litter(K, x, y, z, r) {
   const col = k < 0.4 ? [0.95, 0.93, 0.88] : k < 0.8 ? [0.62, 0.48, 0.32] : [0.6, 0.15, 0.12];
   if (k >= 0.8) { K.box([x - 2, y - 3.5, z], [x + 2, y + 3.5, z + 3], 'metal_beam', { col: false, color: 0.8 }); return; }
   K.poly('plaster_white#decal', orientUp([[x - ca, y - sa, z + 0.3], [x + sa, y - ca, z + 0.3], [x + ca, y + sa, z + 0.3], [x - sa, y + ca, z + 0.3]]), { col, normal: [0, 0, 1] });
+}
+
+/** Square downpipe / cable conduit on a wall (cheap kit box, no collision). */
+function downpipe(K, [x, y], z0, z1, r) {
+  K.box([x - r, y - r, z0], [x + r, y + r, z1], 'metal_beam', { col: false, color: 0.62 });
+  for (let z = z0 + 40; z < z1 - 10; z += 90) K.box([x - r * 1.5, y - r * 1.5, z], [x + r * 1.5, y + r * 1.5, z + 2], 'metal_beam', { col: false, color: 0.45 });
 }

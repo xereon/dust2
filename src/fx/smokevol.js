@@ -225,6 +225,8 @@ export class SmokeVolumeRenderer {
         rp.ambientAt(pos, _n.set(0, -1, 0), _c); outDn.set(_c.r, _c.g, _c.b);
         // GI probes give irradiance directly (measured on Qasr: ~0.8 up vs 3.3 sun)
         outUp.multiplyScalar(k); outDn.multiplyScalar(k);
+        // keep half the probe tint: full GI colour turned grey smoke brown indoors
+        for (const o of [outUp, outDn]) { const l = (o.x + o.y + o.z) / 3; o.x = (o.x + l) * 0.5; o.y = (o.y + l) * 0.5; o.z = (o.z + l) * 0.5; }
         if (outUp.x + outUp.y + outUp.z > 1e-3) return;
       } catch { /* fall through */ }
     }
