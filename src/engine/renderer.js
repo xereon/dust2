@@ -35,7 +35,7 @@ import { VelocityPass } from './post/velocity.js';
 import { makeRT } from './post/common.js';
 
 const CV = {
-  exposure: [0.95, 0.05, 8, 'scene exposure (pre-tonemap multiplier)'],
+  exposure: [1.08, 0.05, 8, 'scene exposure (pre-tonemap multiplier)'],
   bloom_strength: [0.04, 0, 1, 'bloom mix'],
   bloom_threshold: [3.2, 0, 20, 'bloom luminance threshold (exposed HDR)'],
   ao_intensity: [2.2, 0, 4, 'GTAO power (0 = off)'],
@@ -46,7 +46,7 @@ const CV = {
   bounce_intensity: [1.56, 0, 3, 'bounce light (x) — rebakes GI'],
   saturation: [0.54, 0, 2, 'grade saturation'],
   contrast: [1.24, 0.3, 2, 'grade S-curve (1 = neutral)'],
-  highlights: [0.16, 0, 0.5, 'grade highlight stretch'],
+  highlights: [0.22, 0, 0.5, 'grade highlight stretch'],
   grain: [0.15, 0, 3, 'film grain amount'],
   vignette: [0.22, 0, 1, 'vignette strength'],
   shadow_bias: [1.0, 0, 5, 'shadow bias (x)'],
@@ -81,6 +81,7 @@ const CV = {
   r_contactshadows: [1, 0, 1, 'screen-space contact shadows toward the sun'],
   cs_length: [9, 1, 60, 'contact shadow ray length (units)'],
   r_motionblur: [0.3, 0, 1, 'camera motion blur shutter (0 = off, 0.5 = 180 degrees)'],
+  white_knee: [0.86, 0.5, 1, 'grade: display level where highlights start rolling off toward white (1 = hard clip)'],
   ao_direct: [0, 0, 1, 'AO share applied to direct light (contact darkening in sun)'],
   ae_overshoot: [0.55, 0.3, 1.5, 'eye adaptation damping (<1 overshoots briefly, 1 = none)'],
   sky_saturation: [1.15, 0.5, 2, 'sky saturation'],
@@ -663,7 +664,7 @@ export class RenderPipeline {
       if (this.map) { this.env.update(); this._giDirty = true; }
     } else if (name === 'bounce_intensity') this._giDirty = true;
     else if (name === 'r_gi') lightUniforms.rpGIOn.value = World.cvar.r_gi > 0 && this.gi.ready ? 1 : 0;
-    else if (name === 'saturation' || name === 'contrast' || name === 'highlights') this._buildLUT();
+    else if (name === 'saturation' || name === 'contrast' || name === 'highlights' || name === 'white_knee') this._buildLUT();
     else if (name === 'shadow_bias') this.shadows.setBias(World.cvar.shadow_bias);
     else if (name === 'fov') { this._camera.fov = vfov(World.cvar.fov); this._camera.updateProjectionMatrix(); }
     else if (name === 'r_volumetric') this._sizeVol();
@@ -742,7 +743,7 @@ export class RenderPipeline {
     const lut = buildGradeLUT({
       contrast: c.contrast, saturation: c.saturation,
       shadowTint: [-0.010, 0.0, 0.012], highlightTint: [0.028, 0.012, -0.028],
-      lift: 0.004, gain: 1.0, highlights: c.highlights,
+      lift: 0.004, gain: 1.0, highlights: c.highlights, shoulder: c.white_knee,
     });
     this.tonemap.setLUT(lut, 32);
   }

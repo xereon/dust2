@@ -116,6 +116,13 @@ export function buildGradeLUT(p, size = 32) {
     R += hl * R * sm(0.45, 0.9, R); G += hl * G * sm(0.45, 0.9, G); B += hl * B * sm(0.45, 0.9, B);
     // lift / gain
     R = p.lift + R * (p.gain - p.lift); G = p.lift + G * (p.gain - p.lift); B = p.lift + B * (p.gain - p.lift);
+    // white-point shoulder: values above the knee roll off exponentially toward 1, so sunlit
+    // plaster sits at ~235-245 and only genuinely hot pixels (sun, glints) reach 255
+    const kn = p.shoulder ?? 1;
+    if (kn < 1) {
+      const sh = (x) => (x <= kn ? x : kn + (1 - kn) * (1 - Math.exp(-(x - kn) / (1 - kn))));
+      R = sh(R); G = sh(G); B = sh(B);
+    }
     data[i++] = toH(Math.min(1, Math.max(0, R)));
     data[i++] = toH(Math.min(1, Math.max(0, G)));
     data[i++] = toH(Math.min(1, Math.max(0, B)));

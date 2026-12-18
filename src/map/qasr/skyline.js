@@ -151,6 +151,9 @@ export function build(K) {
   // ---- ground: the plain the town stands on, out to the foot of the hills. Without it the
   // fringe blocks of the far town stood over nothing and read as floating.
   const GROUND = -160;
+  // hills use a non-parallax ground material: POM on a 1400u tile sinks the apparent surface
+  // by tens of units, which made everything standing on the slopes look like it floated
+  const HILL = 'sand_blend#hill';
   {
     const n = 64, ring = [];
     for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; ring.push([cx + 6620 * Math.cos(a), cy + 6620 * Math.sin(a), GROUND - 0.5]); }
@@ -202,8 +205,8 @@ export function build(K) {
     for (let k = 0; k < RAD.length - 1; k++) {
       const A = P(i, k), B = P(i + 1, k), C = P(i + 1, k + 1), D = P(i, k + 1);
       const col = (p) => tint(p, k);
-      K.poly('adobe', orient([A, B, C], [0, 0, 1]), { uv, col });
-      K.poly('adobe', orient([A, C, D], [0, 0, 1]), { uv, col });
+      K.poly(HILL, orient([A, B, C], [0, 0, 1]), { uv, col });
+      K.poly(HILL, orient([A, C, D], [0, 0, 1]), { uv, col });
     }
   }
   /** Box standing on the hills: base sunk 50u below the lowest terrain point under it. */
