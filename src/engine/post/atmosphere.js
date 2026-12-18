@@ -139,7 +139,7 @@ void main() {
     if (rpGBufValid(g)) {
       vec4 s = texture(tSSR, vUv);
       if (s.a > 0.002 && !bad(s.rgb)) {
-        float rough = g.b, metal = clamp((g.a - 0.5) * 4.0, 0.0, 1.0);
+        float rough = rpGBRough(g), metal = rpGBMetal(g);
         vec3 N = rpOctDecode(g.rg);
         float NoV = clamp(dot(N, -rdw), 0.0, 1.0);
         vec3 F0 = mix(vec3(0.04), clamp(alb * 1.9, 0.0, 1.0), metal);
@@ -148,13 +148,13 @@ void main() {
         float a004 = min(r.x * r.x, exp2(-9.28 * NoV)) * r.x + r.y;
         vec2 AB = vec2(-1.04, 1.04) * a004 + r.zw;
         vec3 spec = F0 * AB.x + AB.y;
-        // what the material already reflects from the sky probe (occluded by sky visibility)
+        // replace what the material already reflected from the sky probe (its luminance is in
+        // the G-buffer; the hue comes from the sky in the reflected direction)
         vec3 refl = reflect(rdw, N);
         refl.y = max(refl.y, 0.02);
-        vec3 wpS = uCamPos + rdw * length(vp);
-        float sv = rpGIOn > 0.5 ? clamp(texture(rpGI3, (wpS - rpGIMin) * rpGIInvSize).r, 0.0, 1.0) : 1.0;
-        vec3 envEst = uSSR.y * rpSkyRadiance(normalize(refl), 0.0) * sv * sv * (1.0 - rough * rough * 0.85);
-        vec3 add = s.a * spec * (s.rgb - envEst);
+        vec3 sky = rpSkyRadiance(normalize(refl), 0.0);
+        vec3 envMat = sky / max(dot(sky, vec3(0.2126, 0.7152, 0.0722)), 1e-4) * (g.a - 1.0);
+        vec3 add = s.a * (spec * s.rgb - envMat);
         if (uDebug > 4.5) { gl_FragColor = vec4(s.rgb * s.a * spec * 3.0, 1.0); return; }
         base = max(base + add, base * 0.25);
       }

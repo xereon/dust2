@@ -21,7 +21,9 @@ vec3 rpOctDecode(vec2 e) {
   n.y += n.y >= 0.0 ? -t : t;
   return normalize(n);
 }
-bool rpGBufValid(vec4 g) { return g.a > 0.49 && g.a < 0.76; }
+bool rpGBufValid(vec4 g) { return g.a > 0.99; }
+float rpGBMetal(vec4 g) { return g.b >= 0.5 ? 1.0 : 0.0; }
+float rpGBRough(vec4 g) { return (g.b - 0.5 * rpGBMetal(g)) * 2.0; }
 `;
 
 const FS = REPROJ_GLSL + NOISE_GLSL + GBUF_GLSL + /* glsl */`
@@ -37,13 +39,14 @@ float sceneZ(vec2 uv) { float d = texture(tDepth, uv).r; return d >= 1.0 ? 1e7 :
 void main() {
   float d = texture(tDepth, vUv).r;
   vec4 g = texture(tGB, vUv);
-  if (d >= 1.0 || !rpGBufValid(g) || g.b > uMaxRough) { gl_FragColor = vec4(0.0); return; }
+  if (d >= 1.0 || !rpGBufValid(g) || rpGBRough(g) > uMaxRough) { gl_FragColor = vec4(0.0); return; }
   float z = rpLinearDepth(d);
   vec3 P = vposAt(vUv, z);
   vec3 N = normalize((uView * vec4(rpOctDecode(g.rg), 0.0)).xyz);
   vec3 V = normalize(P);
   // roughness cone: perturb the normal toward a random tangent direction
-  float a = g.b * g.b;
+  float rough = rpGBRough(g);
+  float a = rough * rough;
   float r1 = rpIGN(gl_FragCoord.xy + uFrame * 5.588), r2 = rpIGN(gl_FragCoord.xy * 1.31 + 19.0 + uFrame * 2.37);
   vec3 T = normalize(abs(N.y) < 0.99 ? cross(N, vec3(0.0, 1.0, 0.0)) : cross(N, vec3(1.0, 0.0, 0.0)));
   vec3 B = cross(N, T);
@@ -56,7 +59,7 @@ void main() {
   if (facing <= 0.0) { gl_FragColor = vec4(0.0); return; }
 
   // clip the ray to the near plane
-  float L = uMaxDist * (0.4 + z / 1500.0);
+  float L = uMaxDist * (0.5 + z / 1500.0);
   if (P.z + R.z * L > -2.0) L = (-2.0 - P.z) / R.z;
   vec3 E = P + R * L;
   vec4 c0 = uProj * vec4(P, 1.0), c1 = uProj * vec4(E, 1.0);
@@ -105,7 +108,7 @@ void main() {
   vec3 col = texture(tColor, cuv).rgb;
   if (any(isnan(col)) || any(isinf(col))) { gl_FragColor = vec4(0.0); return; }
   vec2 e = smoothstep(0.0, 0.08, huv) * smoothstep(0.0, 0.08, 1.0 - huv);
-  float conf = e.x * e.y * facing * (1.0 - smoothstep(0.65, 0.95, hi)) * (1.0 - smoothstep(uMaxRough * 0.6, uMaxRough, g.b));
+  float conf = e.x * e.y * facing * (1.0 - smoothstep(0.65, 0.95, hi)) * (1.0 - smoothstep(uMaxRough * 0.6, uMaxRough, rough));
   gl_FragColor = vec4(min(col, vec3(64.0)), conf);
 }`;
 

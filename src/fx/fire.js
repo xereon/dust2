@@ -116,6 +116,9 @@ export class FireVolume {
     }
     _p.copy(this.center).setY(this.center.y + 40);
     this.light = fx.lights.spawn(now, _p, 0xff7a30, 2.2e4, 620, FIRE.LIFE + 0.5, { prio: 2, flicker: 0.45, attack: 0.25, hold: FIRE.LIFE - 1.2, owner: this });
+    // dark smoke column, raymarched with the grenade smoke (billboards when volumetrics are off)
+    this.column = fx.cvar('fx_fire_column', 1) > 0 ? fx.smokes.spawnColumn(this.center, now, FIRE.LIFE) : null;
+    this.hazeAcc = 0;
     return this;
   }
 
@@ -123,6 +126,7 @@ export class FireVolume {
   stop(now = this.sys.fx.now) {
     if (!this.active || this.extT >= 0) return;
     if (this.tEnd > now + 0.8) this.tEnd = now + 0.8;
+    this.column?.stop();
   }
 
   extinguish(now = this.sys.fx.now) {
@@ -131,6 +135,7 @@ export class FireVolume {
     this.tEnd = now + 0.6;
     const fx = this.sys.fx;
     fx.lights.release(this);
+    this.column?.stop();
     // steam / white smoke burst
     const S = fx.pool.spec, R = this.rand;
     for (let i = 0; i < Math.min(this.n, 14); i++) {
@@ -152,7 +157,7 @@ export class FireVolume {
 
   update(dt, now) {
     if (!this.active) return;
-    if (now > this.tEnd + 0.1) { this.active = false; this.sys.fx.lights.release(this); return; }
+    if (now > this.tEnd + 0.1) { this.active = false; this.sys.fx.lights.release(this); this.column?.stop(); this.column = null; return; }
     const fx = this.sys.fx, S = fx.pool.spec, R = this.rand, pool = fx.pool;
     const rate = 0.21 / Math.max(0.35, fx.scale);
     for (let i = 0; i < this.n; i++) {
@@ -167,8 +172,8 @@ export class FireVolume {
       while (this.acc[i] > rate) {
         this.acc[i] -= rate;
         S.reset();
-        const sz = (28 + R() * 18) * (0.6 + 0.4 * intensity);
-        S.pos.set(this.cells[o] + (R() - 0.5) * 22, this.cells[o + 1] + sz * 0.62, this.cells[o + 2] + (R() - 0.5) * 22);
+        const sz = (36 + R() * 24) * (0.6 + 0.4 * intensity);
+        S.pos.set(this.cells[o] + (R() - 0.5) * 26, this.cells[o + 1] + sz * 0.6, this.cells[o + 2] + (R() - 0.5) * 26);
         S.vel.set((R() - 0.5) * 10, 18 + R() * 30, (R() - 0.5) * 10);
         S.gravity = -0.06; S.drag = 0.6;
         S.life = 0.5 + R() * 0.45;
@@ -199,10 +204,22 @@ export class FireVolume {
       pool.emit(S, now);
     }
     if (this.extT >= 0) return;
-    // smoke column
+    // heat shimmer over the flames
+    if (fx.distort) {
+      this.hazeAcc += dt;
+      while (this.hazeAcc > 0.11) {
+        this.hazeAcc -= 0.11;
+        const j = (R() * this.n) | 0;
+        if (!this.cellBurning(j, now)) continue;
+        _p.set(this.cells[j * 4] + (R() - 0.5) * 20, this.cells[j * 4 + 1] + 45 + R() * 20, this.cells[j * 4 + 2] + (R() - 0.5) * 20);
+        fx.distort.emit(now, _p, 0.8 + R() * 0.4, 26, 48 + R() * 16, 0.9, (R() - 0.5) * 10, 60 + R() * 30, (R() - 0.5) * 10, 0);
+      }
+    }
+    // smoke column (sparse when the raymarched column carries it)
+    const smokeRate = this.column?.active ? 0.45 : 0.1;
     this.smokeAcc += dt;
-    while (this.smokeAcc > 0.1) {
-      this.smokeAcc -= 0.1;
+    while (this.smokeAcc > smokeRate) {
+      this.smokeAcc -= smokeRate;
       const j = (R() * this.n) | 0;
       if (!this.cellBurning(j, now)) continue;
       S.reset();
@@ -250,5 +267,5 @@ export class FireSystem {
     return f.start(pos, now, rand);
   }
   update(dt, now) { for (const f of this.fires) f.update(dt, now); }
-  clear() { for (const f of this.fires) { f.active = false; this.fx.lights.release(f); } }
+  clear() { for (const f of this.fires) { f.active = false; f.column = null; this.fx.lights.release(f); } }
 }

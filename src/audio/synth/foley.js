@@ -17,6 +17,14 @@ function grain(lo, hi, ping = 0, dur = 0.0006) {
   };
 }
 
+/** Water droplet / bubble: a short rising sine (Minnaert resonance). */
+function drop(o, s, t, amp, f0) {
+  const sr = s.sr, n = s.n(0.04), b = new Float32Array(n), tau = s.rand(0.004, 0.01);
+  let ph = 0;
+  for (let i = 0; i < n; i++) { const tt = i / sr; ph += TAU * f0 * (1 + 12 * tt) / sr; b[i] = Math.sin(ph) * Math.exp(-tt / tau) * Math.min(1, i / 6); }
+  mix(o, b, amp, s.n(t));
+}
+
 // One foot contact on a surface; `w` = weight (1 heel, ~0.6 toe)
 function contact(o, s, t, surf, w) {
   const sr = s.sr, at = s.n(t);
@@ -77,15 +85,85 @@ function contact(o, s, t, surf, w) {
       }
       break;
     }
+    case 'stone': {
+      // worn limestone flags: a duller, lower slap than concrete with sand grit rolling under the sole
+      thud(o, s, t, { amp: 0.2 * w, f0: 130, f1: 68, dec: 0.013, noise: 1, lp: 750 });
+      burst(o, s, t, { dur: 0.011, amp: 0.85 * w, bp: 1350, q: 0.7, decay: 0.0024 });
+      burst(o, s, t, { dur: 0.004, amp: 0.35 * w, bp: 3000, q: 1, decay: 0.0007 });
+      scatter(o, s, Math.round(40 * w), t, t + 0.05, grain(2200, 7500, 0.25, 0.0005), (u) => (1 - u) * 0.45 * w);
+      scrape(o, s, t + 0.005, 0.04, { amp: 0.11 * w, f0: 2300, f1: 1900, rough: 0.95, hp: 1000 });
+      break;
+    }
+    case 'stone_polished': {
+      // honed stone: a tight bright click, no grit; rubber soles sometimes squeak
+      thud(o, s, t, { amp: 0.15 * w, f0: 150, f1: 80, dec: 0.01, noise: 0.7, lp: 900 });
+      burst(o, s, t, { dur: 0.008, amp: 0.95 * w, bp: 2100, q: 0.8, decay: 0.0015 });
+      burst(o, s, t, { dur: 0.003, amp: 0.7 * w, bp: 5200, q: 1.2, decay: 0.0005 });
+      if (s.r() < 0.3 * w) {
+        const n = s.n(s.rand(0.025, 0.06)), sq = new Float32Array(n), f = s.rand(1500, 2800);
+        let ph = 0;
+        for (let i = 0; i < n; i++) { const u = i / n; ph += TAU * f * (1 + 0.15 * u + 0.03 * Math.sin(TAU * 90 * i / sr)) / sr; sq[i] = (Math.sin(ph) + 0.35 * Math.sin(2 * ph)) * Math.sin(Math.PI * u); }
+        mix(o, sq, 0.18 * w, at + s.n(0.012));
+      }
+      break;
+    }
+    case 'zellige': {
+      // glazed mosaic: glassy ticks from many small tiles, sometimes a hollow loose one
+      thud(o, s, t, { amp: 0.15 * w, f0: 150, f1: 78, dec: 0.01, noise: 0.8, lp: 800 });
+      burst(o, s, t, { dur: 0.007, amp: 0.8 * w, bp: 2500, q: 0.8, decay: 0.0013 });
+      for (let k = 0; k < 5; k++) modal(o, sr, at + s.n(s.rand(0, 0.004)), [[s.rand(2800, 7200), 0.1 * w, s.rand(0.006, 0.014)]], 1);
+      if (s.r() < 0.2) modal(o, sr, at, [[s.rand(620, 760), 0.25 * w, 0.02], [s.rand(1500, 1700), 0.12 * w, 0.012]], 1);
+      scatter(o, s, Math.round(8 * w), t, t + 0.02, grain(4000, 9000, 0, 0.0003), () => 0.25 * w);
+      break;
+    }
+    case 'stone_wet': {
+      // wet flags: the stone slap is damped, a sticky smack and a thin film of water
+      thud(o, s, t, { amp: 0.2 * w, f0: 130, f1: 70, dec: 0.012, noise: 1, lp: 700 });
+      burst(o, s, t, { dur: 0.014, amp: 0.7 * w, bp: 1100, q: 0.6, decay: 0.003 });
+      const sm = white(s.n(0.05), s.r); envAD(sm, sr, 0.001, 0.009); svf(sm, sr, 'bp', 2400, 0.8); mix(o, sm, 0.35 * w, at);
+      for (let k = 0; k < 4; k++) drop(o, s, t + s.rand(0.003, 0.05), 0.06 * w * s.rand(0.5, 1), s.rand(1800, 3800));
+      break;
+    }
+    case 'puddle': {
+      // a foot into standing water: splash body, bubbles, spray falling back
+      thud(o, s, t, { amp: 0.15 * w, f0: 120, f1: 65, dec: 0.015, noise: 1, lp: 600 });
+      const sp = white(s.n(0.16), s.r); envAD(sp, sr, 0.004, 0.035); svf(sp, sr, 'bp', 1500, 0.6); mix(o, sp, 0.55 * w, at);
+      for (let k = 0; k < 8; k++) drop(o, s, t + s.rand(0.005, 0.07), 0.16 * w * s.rand(0.4, 1), s.rand(600, 2200));
+      for (let k = 0; k < 10; k++) drop(o, s, t + s.rand(0.06, 0.2), 0.05 * w * s.rand(0.4, 1), s.rand(2200, 5000));
+      break;
+    }
+    case 'rug': {
+      // pile rug over stone: soft, low, fibres rubbing; the floor is felt more than heard
+      thud(o, s, t, { amp: 0.22 * w, f0: 125, f1: 70, dec: 0.016, noise: 1, lp: 380 });
+      // pile compressing + the sole brushing the fibres: a soft, airy swish rather than grit
+      const p = pink(s.n(0.12), s.r); envAD(p, sr, 0.008, 0.03); svf(p, sr, 'bp', 1900, 0.6); mix(o, unit(p), 0.35 * w, at);
+      cloth(o, s, t + 0.005, 0.07, { amp: 0.3 * w, f: 2300, rate: 30 });
+      break;
+    }
+    case 'cedar': {
+      // cedar boards: warmer, lower and longer than crate wood, an occasional board creak
+      thud(o, s, t, { amp: 0.24 * w, f0: 140, f1: 78, dec: 0.018, noise: 0.8, lp: 850 });
+      modal(o, sr, at, [[s.rand(175, 195), 0.32 * w, 0.03], [s.rand(300, 330), 0.3 * w, 0.025], [s.rand(460, 500), 0.24 * w, 0.02], [s.rand(700, 760), 0.16 * w, 0.014], [s.rand(1050, 1150), 0.1 * w, 0.01]], 1, 0.001);
+      burst(o, s, t, { dur: 0.006, amp: 0.55 * w, bp: 1400, q: 0.8, decay: 0.0018 });
+      if (s.r() < 0.25 * w) {
+        const n = s.n(s.rand(0.08, 0.16)), cr = new Float32Array(n), f = s.rand(320, 560);
+        for (let i = 0; i < n; i += Math.max(1, Math.round(sr / (f * s.rand(0.8, 1.2))))) cr[i] = s.rand(0.5, 1);
+        svf(cr, sr, 'bp', f * 2.3, 4); mix(o, unit(cr), 0.08 * w, at + s.n(0.03));
+      }
+      break;
+    }
     default: contact(o, s, t, 'concrete', w);
   }
 }
 
-export const FOOT_SURFACES = ['sand', 'gravel', 'concrete', 'plaster', 'wood', 'metal', 'metalgrate', 'tile', 'dirt'];
+export const FOOT_SURFACES = ['sand', 'gravel', 'concrete', 'plaster', 'wood', 'metal', 'metalgrate', 'tile', 'dirt', 'stone', 'stone_polished', 'zellige'];
+// rarer SIROCCO surfaces: rendered after the boot set (tier 1)
+export const FOOT_SURFACES_LATE = ['stone_wet', 'puddle', 'rug', 'cedar'];
 
-const HARD = new Set(['concrete', 'plaster', 'tile', 'wood', 'metal', 'metalgrate']);
+const HARD = new Set(['concrete', 'plaster', 'tile', 'wood', 'metal', 'metalgrate', 'stone', 'stone_polished', 'zellige', 'cedar']);
 const SCUFF = { concrete: [2400, 0.1], plaster: [2000, 0.11], tile: [3200, 0.08], wood: [1700, 0.08], metal: [2600, 0.06], metalgrate: [3000, 0.05],
-  sand: [3600, 0.14], gravel: [2800, 0.12], dirt: [1800, 0.12] };
+  sand: [3600, 0.14], gravel: [2800, 0.12], dirt: [1800, 0.12], stone: [2300, 0.12], stone_polished: [3000, 0.05], zellige: [3400, 0.06],
+  stone_wet: [1600, 0.06], puddle: [1200, 0.04], rug: [1500, 0.05], cedar: [1600, 0.08] };
 
 export function footstep(s, surf) {
   const ring = surf === 'metal' ? 0.4 : surf === 'metalgrate' ? 0.3 : 0.12;
@@ -102,7 +180,7 @@ export function footstep(s, surf) {
   contact(o, s, toe, surf, s.rand(0.45, 0.75));
   // toe push-off scuff on some steps
   if (s.r() < 0.4) scrape(o, s, toe + s.rand(0.01, 0.03), s.rand(0.025, 0.05), { amp: sa * s.rand(0.6, 1.1), f0: sf * 1.1, f1: sf * 0.7, rough: 0.9, hp: 1000 });
-  // kit + cloth (the "tactical" layer of CS footsteps)
+  // kit + cloth: the loadout moving with every step
   if (s.r() < 0.7) rattle(o, s, s.rand(0, 0.03), 0.06, { amp: 0.035, count: 3, f: 3600 });
   cloth(o, s, 0, 0.12, { amp: 0.035, f: 2600 });
   // per-take colour: boot, stance and mic angle never repeat exactly
@@ -176,7 +254,7 @@ export function deathFall(s) {
 }
 
 // ---- bullet impacts --------------------------------------------------------------------------
-export const IMPACT_SURFACES = ['concrete', 'plaster', 'tile', 'wood', 'metal', 'metaldoor', 'sand', 'dirt', 'flesh', 'glass', 'cloth'];
+export const IMPACT_SURFACES = ['concrete', 'plaster', 'tile', 'wood', 'metal', 'metaldoor', 'sand', 'dirt', 'flesh', 'glass', 'cloth', 'water'];
 
 function ricochet(o, s, t) {
   const n = s.n(0.35);
@@ -249,6 +327,14 @@ export function impact(s, surf, variant = 0) {
     case 'cloth': {
       thud(o, s, 0, { amp: 0.6, f0: 160, f1: 80, dec: 0.018, noise: 1.2, lp: 700 });
       const h = pink(s.n(0.12), s.r); envAD(h, sr, 0.002, 0.03); svf(h, sr, 'bp', 2200, 0.7); mix(o, unit(h), 0.3);
+      break;
+    }
+    case 'water': {
+      // bullet into water: a sharp slap, a column of bubbles, spray raining back down
+      burst(o, s, 0, { dur: 0.004, amp: 0.9, hp: 1800, decay: 0.001 });
+      const sl = white(s.n(0.12), s.r); envAD(sl, sr, 0.002, 0.025); svf(sl, sr, 'bp', 1800, 0.6); mix(o, unit(sl), 0.6);
+      for (let k = 0; k < 10; k++) drop(o, s, s.rand(0.003, 0.06), s.rand(0.1, 0.3), s.rand(500, 2000));
+      for (let k = 0; k < 18; k++) drop(o, s, s.rand(0.08, 0.35), s.rand(0.03, 0.1), s.rand(2000, 5500));
       break;
     }
     default: return impact(s, 'concrete', variant);

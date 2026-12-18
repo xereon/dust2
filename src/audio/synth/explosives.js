@@ -1,4 +1,4 @@
-// Grenades, explosions, fire and the C4.
+// Grenades, explosions and fire. (The breach charge has its own set in charge.js.)
 import { white, pink, brown, svf, mix, modal, softclip, dcblock, fadeOut, fadeIn, envAD, TAU, tick, scatter, sweepSine, wander, scale, peak, copy, compress } from './dsp.js';
 import { clack, scrape, cloth, rattle, whoosh, burst, tock, thud, beep } from './mech.js';
 
@@ -217,70 +217,3 @@ export function decoyPop(s) {
   return fin(o, s);
 }
 
-// ---- C4 --------------------------------------------------------------------------------------
-const KEYS = [1336, 1209, 1477, 1336, 1633, 1209, 1477];
-export function bombKey(s, i = 0) {
-  const o = new Float32Array(s.n(0.2));
-  clack(o, s, 0, { amp: 0.25, f: 3800, ring: 0.004, body: 0.2, bodyF: 900 }); // rubber-dome click
-  beep(o, s, 0.004, 0.075, { amp: 0.5, f: KEYS[i % KEYS.length], harm: 0.5, buzz: 0.05 });
-  return fin(o, s, 60, 0.01);
-}
-export function bombPlant(s) {
-  // arming sequence while planting (~3 s): seven keypad presses at human rhythm
-  const o = new Float32Array(s.n(3.3));
-  let t = 0.1;
-  for (let i = 0; i < 7; i++) {
-    clack(o, s, t, { amp: 0.22, f: 3800, ring: 0.004, body: 0.2, bodyF: 900 });
-    beep(o, s, t + 0.004, 0.07, { amp: 0.5, f: KEYS[i] * s.rand(0.995, 1.005), harm: 0.5, buzz: 0.05 });
-    t += s.rand(0.3, 0.42);
-  }
-  cloth(o, s, 0, 0.4, { amp: 0.15 });
-  return fin(o, s, 60, 0.02);
-}
-export function bombArm(s) {
-  const o = new Float32Array(s.n(0.6));
-  tock(o, s, 0, { amp: 0.5, f: 520, dec: 0.02 });
-  thud(o, s, 0, { amp: 0.4, f0: 160, f1: 90, dec: 0.02 });
-  clack(o, s, 0.02, { amp: 0.4, f: 2600, ring: 0.015, body: 0.5 });
-  beep(o, s, 0.18, 0.06, { amp: 0.45, f: 1760, harm: 0.4 });
-  beep(o, s, 0.28, 0.12, { amp: 0.5, f: 2350, harm: 0.4 });
-  return fin(o, s, 60, 0.02);
-}
-export function bombBeep(s) {
-  const o = new Float32Array(s.n(0.22));
-  beep(o, s, 0, 0.11, { amp: 0.8, f: 2210, harm: 0.55, buzz: 0.08, attack: 0.001, release: 0.012 });
-  return fin(o, s, 80, 0.01);
-}
-export function bombFinal(s) {
-  // last second: beeps accelerate into a rising whine
-  const sr = s.sr, o = new Float32Array(s.n(1.25));
-  let t = 0, gap = 0.16;
-  while (t < 0.85) { beep(o, s, t, Math.min(0.05, gap * 0.5), { amp: 0.6, f: 2210, harm: 0.55 }); t += gap; gap = Math.max(0.04, gap * 0.8); }
-  const n = s.n(1.2), w = new Float32Array(n);
-  let ph = 0;
-  for (let i = 0; i < n; i++) { const u = i / n; ph += TAU * (900 + 2400 * u * u) / sr; w[i] = (Math.sin(ph) + 0.3 * Math.sin(3 * ph)) * Math.pow(u, 1.5) * (u > 0.95 ? (1 - u) / 0.05 : 1); }
-  mix(o, w, 0.35);
-  return fin(o, s, 80, 0.01);
-}
-export function bombDefusing(s) {
-  // kit opens, wire tinkering: ratchet ticks, snips, probe clicks (loops ~2.4 s)
-  const o = new Float32Array(s.n(2.5));
-  for (let i = 0; i < 16; i++) {
-    const t = s.rand(0.05, 2.3);
-    const kind = s.r();
-    if (kind < 0.4) rattle(o, s, t, 0.08, { amp: 0.2, count: 5, f: 3000 });
-    else if (kind < 0.7) clack(o, s, t, { amp: 0.3, f: s.rand(2500, 4200), ring: 0.008, body: 0.2 });
-    else scrape(o, s, t, 0.06, { amp: 0.12, f0: 3000, f1: 4500, rough: 0.9 });
-  }
-  cloth(o, s, 0, 0.5, { amp: 0.15 });
-  return fin(o, s, 60, 0.02);
-}
-export function bombDefused(s) {
-  const sr = s.sr, o = new Float32Array(s.n(1.0));
-  clack(o, s, 0, { amp: 0.6, f: 3400, ring: 0.01, body: 0.2 }); // snip
-  const n = s.n(0.6), w = new Float32Array(n);
-  let ph = 0;
-  for (let i = 0; i < n; i++) { const u = i / n; ph += TAU * (2400 * Math.pow(0.35, u)) / sr; w[i] = (Math.sin(ph) + 0.35 * Math.sin(3 * ph)) * Math.min(1, u * 40) * (1 - u); }
-  mix(o, w, 0.3, s.n(0.08));
-  return fin(o, s, 80, 0.02);
-}

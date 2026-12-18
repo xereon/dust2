@@ -10,6 +10,93 @@ const _c = new THREE.Color(), _d = new THREE.Vector3(), _p = new THREE.Vector3()
 const _up = new THREE.Vector3(0, 1, 0), _r = new THREE.Vector3();
 
 const HARD = { concrete: 1, brick: 1, rock: 1, tile: 1, default: 1, plaster: 1 };
+const _scls = new Map();
+/** Map any surface key (incl. ones the map / material agents add later) to an impact recipe. */
+export function surfaceClass(surface) {
+  let c = _scls.get(surface);
+  if (c) return c;
+  const k = String(surface || 'default');
+  if (k === 'water' || /puddle|water|pool/.test(k)) c = 'water';
+  else if (/wet|mud|damp/.test(k)) c = 'wet';
+  else if (k === 'sand' || k === 'dirt' || k === 'gravel' || /sand|dirt|soil|earth|gravel|dust/.test(k)) c = 'sandy';
+  else if (/metal|steel|iron|tin|grate|copper|brass/.test(k)) c = 'metal';
+  else if (/wood|crate|cedar|plank|shutter|beam/.test(k)) c = 'wood';
+  else if (/glass|window/.test(k)) c = 'glass';
+  else if (k === 'plaster' || /plaster|stucco|whitewash|render|adobe|lime_wash/.test(k)) c = 'plaster';
+  else if (k === 'rock' || /stone|lime|marble|cobble|granite|rock|slab|flag/.test(k)) c = 'stone';
+  else if (k === 'cloth' || /cloth|fabric|canvas|awning|carpet|rug/.test(k)) c = 'cloth';
+  else if (k === 'flesh') c = 'flesh';
+  else c = 'mineral';
+  _scls.set(surface, c);
+  return c;
+}
+
+/** Water crown + droplets + ripple rings on the surface plane. */
+function splash(fx, P, N, sun, big) {
+  const S = fx.pool.spec, R = fx.rand, k = fx.scale;
+  for (let i = 0; i < Math.round(14 * big * k); i++) {
+    S.reset();
+    S.pos.copy(P).addScaledVector(N, 0.5);
+    randCone(N, 0.16 + 0.1 * R(), R, _d);
+    S.vel.copy(_d).multiplyScalar((110 + R() * 230) * Math.sqrt(big));
+    S.gravity = 1; S.drag = 0.6;
+    S.life = 0.45 + R() * 0.45;
+    S.size0 = 0.35 + R() * 0.3; S.size1 = S.size0 * 1.4;
+    S.c0.set(0.75, 0.8, 0.82, 0.85); S.c1.set(0.75, 0.8, 0.82, 0.3);
+    S.sprite = SPR.DROP; S.flags = PF.LIT | PF.STRETCH | PF.BOUNCE; S.stretch = 0.018;
+    S.floorY = P.y - 0.5; S.restitution = 0;
+    S.sun = sun; S.fadeIn = 0; S.fadeOut = 0.7;
+    fx.pool.emit(S, fx.now);
+  }
+  // central jet + crown sheet
+  S.reset();
+  S.pos.copy(P);
+  S.vel.copy(N);
+  S.life = 0.32; S.size0 = 1.2 * big; S.size1 = 2.6 * big; S.stretch = 7 * big;
+  S.c0.set(0.85, 0.9, 0.92, 0.75); S.c1.set(0.85, 0.9, 0.92, 0);
+  S.sprite = SPR.STREAK; S.flags = PF.LIT | PF.AXIS; S.sun = sun; S.fadeIn = 0; S.fadeOut = 0.4;
+  fx.pool.emit(S, fx.now);
+  S.reset();
+  S.pos.copy(P).addScaledVector(N, 2);
+  S.vel.copy(N).multiplyScalar(30);
+  S.drag = 4; S.life = 0.7 + R() * 0.3; S.size0 = 2 * big; S.size1 = 12 * big;
+  S.rot = R() * 6.283;
+  S.c0.set(0.85, 0.88, 0.9, 0.35); S.c1.set(0.85, 0.88, 0.9, 0);
+  S.sprite = SPR.MIST0; S.flags = PF.LIT | PF.SOFT; S.sun = sun; S.fadeIn = 0; S.fadeOut = 0.3;
+  fx.pool.emit(S, fx.now);
+  // ripples: two rings spreading on the water plane
+  for (let i = 0; i < 2; i++) {
+    S.reset();
+    S.pos.copy(P).addScaledVector(N, 0.3);
+    S.vel.copy(N);
+    S.delay = i * 0.12;
+    S.life = 0.9 + i * 0.3; S.size0 = 1.5; S.size1 = (18 + i * 10) * big; S.sizePow = 2;
+    S.rot = R() * 6.283;
+    S.c0.set(0.9, 0.95, 1.0, 0.45); S.c1.set(0.9, 0.95, 1.0, 0);
+    S.sprite = SPR.RING; S.flags = PF.LIT | PF.FLAT; S.sun = sun; S.fadeIn = 0.05; S.fadeOut = 0.2;
+    fx.pool.emit(S, fx.now);
+  }
+}
+
+/** Fine grit thrown off hard stone: fast, tiny, stretched. */
+function grit(fx, P, N, col, count, floorY, sun) {
+  const S = fx.pool.spec, R = fx.rand;
+  for (let i = 0; i < count; i++) {
+    S.reset();
+    S.pos.copy(P).addScaledVector(N, 0.6);
+    randCone(N, 0.5, R, _d);
+    S.vel.copy(_d).multiplyScalar(250 + R() * 380);
+    S.gravity = 1; S.drag = 1.4;
+    S.life = 0.35 + R() * 0.4;
+    S.size0 = S.size1 = 0.12 + R() * 0.12;
+    const sh = 0.7 + R() * 0.4;
+    S.c0.set(col.r * sh, col.g * sh, col.b * sh, 1); S.c1.copy(S.c0);
+    S.sprite = SPR.GRAINS; S.flags = PF.LIT | PF.STRETCH | PF.BOUNCE | PF.MINPX; S.stretch = 0.01;
+    S.floorY = floorY; S.restitution = 0.3;
+    S.sun = sun; S.fadeIn = 0; S.fadeOut = 0.6;
+    fx.pool.emit(S, fx.now);
+  }
+}
 const SANDY = { sand: 1, dirt: 1, gravel: 1 };
 const METAL = { metal: 1, metalgrate: 1, metaldoor: 1 };
 const WOOD = { wood: 1, crate: 1 };
@@ -27,12 +114,14 @@ function dustPuffs(fx, P, N, col, count, big, floorY, sun) {
     S.drag = 2.4 + R() * 1.2;
     S.gravity = -0.01 + R() * 0.035;
     S.life = 1.4 + R() * 1.6 * big;
-    S.size0 = 3 + R() * 3;
-    S.size1 = (14 + R() * 14) * (0.7 + 0.5 * big);
+    S.size0 = 2 + R() * 3;
+    S.size1 = (16 + R() * 16) * (0.7 + 0.5 * big);
+    S.sizePow = 3;
     S.rot = R() * 6.283; S.rotVel = (R() - 0.5) * 0.8;
-    S.c0.set(col.r, col.g, col.b, 0.55 + R() * 0.2);
-    S.c1.set(col.r, col.g, col.b, 0.25);
-    S.sprite = SPR.SMOKE0 + 5; S.frames = 11;
+    // thin and wispy: eroded flipbook frames, low opacity (dense round puffs read as cotton)
+    S.c0.set(col.r * 0.88, col.g * 0.88, col.b * 0.88, 0.2 + R() * 0.12);
+    S.c1.set(col.r * 0.88, col.g * 0.88, col.b * 0.88, 0.06);
+    S.sprite = SPR.SMOKE0 + 7; S.frames = 9;
     S.flags = PF.LIT | PF.SOFT | PF.TURB;
     S.fadeIn = 0.03; S.fadeOut = 0.2;
     S.floorY = floorY; S.sun = sun; S.seed = R();
@@ -48,7 +137,7 @@ function dustPuffs(fx, P, N, col, count, big, floorY, sun) {
     S.life = 0.45 + R() * 0.35;
     S.size0 = 1.2; S.size1 = 6 + 5 * big;
     S.rot = R() * 6.283;
-    S.c0.set(col.r, col.g, col.b, 0.75); S.c1.set(col.r, col.g, col.b, 0.05);
+    S.c0.set(col.r * 0.9, col.g * 0.9, col.b * 0.9, 0.55); S.c1.set(col.r, col.g, col.b, 0.03);
     S.sprite = SPR.PUFF; S.frames = 1;
     S.flags = PF.LIT | PF.SOFT;
     S.fadeIn = 0.0; S.fadeOut = 0.25;
@@ -128,8 +217,14 @@ export function impactFx(fx, point, normal, surface) {
   const floorY = floorBelow(_r.copy(P).addScaledVector(N, 2));
   const sun = sunVisibility(_r.copy(P).addScaledVector(N, 6));
   const amt = sd.dustAmount;
+  const cls = surfaceClass(surface);
 
-  if (SANDY[surface]) {
+  if (cls === 'water') {
+    splash(fx, P, N, sun, 1);
+  } else if (cls === 'wet') {
+    splash(fx, P, N, sun, 0.55);
+    chips(fx, P, N, _c.multiplyScalar(0.7), Math.round(4 * k), floorY, sun, SPR.CHIP0, 3, 0.2, 0.5, 300);
+  } else if (cls === 'sandy') {
     dustPuffs(fx, P, N, _c, Math.round((2 + 2 * amt) * k), 1.3, floorY, sun);
     // sand spray: streaks thrown up that fall back
     const S = fx.pool.spec;
@@ -149,15 +244,15 @@ export function impactFx(fx, point, normal, surface) {
       fx.pool.emit(S, fx.now);
     }
     chips(fx, P, N, _c, Math.round(4 * k), floorY, sun, SPR.CHIP0 + 3, 1, 0.15, 0.3, 260);
-  } else if (METAL[surface]) {
+  } else if (cls === 'metal') {
     sparks(fx, P, N, Math.round((16 + R() * 10) * k), 650, floorY, { size: 0.55 });
     glint(fx, P, N, 5 + R() * 2, 6, 4.2, 1.8, 0.06);
-    dustPuffs(fx, P, N, _c.setRGB(0.35, 0.35, 0.35), Math.round(2 * k), 0.5, floorY, sun);
-  } else if (WOOD[surface]) {
+    dustPuffs(fx, P, N, _c.setRGB(0.3, 0.29, 0.28), 1, 0.35, floorY, sun);
+  } else if (cls === 'wood') {
     dustPuffs(fx, P, N, _c, Math.round((1 + 2 * amt) * k), 0.7, floorY, sun);
     _c.setHex(sd.dustColor).multiplyScalar(1.5);
     chips(fx, P, N, _c, Math.round((5 + R() * 4) * k), floorY, sun, SPR.SPLINTER, 1, 0.45, 1.1, 320);
-  } else if (surface === 'glass') {
+  } else if (cls === 'glass') {
     const S = fx.pool.spec;
     for (let i = 0; i < Math.round(9 * k); i++) {
       S.reset();
@@ -178,21 +273,18 @@ export function impactFx(fx, point, normal, surface) {
     }
     glint(fx, P, N, 2.5, 3, 3.2, 3.4, 0.05);
     dustPuffs(fx, P, N, _c, 1, 0.3, floorY, sun);
-  } else if (surface === 'water') {
-    const S = fx.pool.spec;
-    for (let i = 0; i < Math.round(10 * k); i++) {
-      S.reset();
-      S.pos.copy(P);
-      randCone(_up, 0.25, R, _d);
-      S.vel.copy(_d).multiplyScalar(120 + R() * 200);
-      S.gravity = 1; S.drag = 0.5;
-      S.life = 0.5 + R() * 0.4;
-      S.size0 = 0.4; S.size1 = 1.2;
-      S.c0.set(0.6, 0.7, 0.75, 0.7); S.c1.set(0.6, 0.7, 0.75, 0);
-      S.sprite = SPR.DROP; S.flags = PF.LIT | PF.STRETCH; S.stretch = 0.02;
-      S.sun = sun;
-      fx.pool.emit(S, fx.now);
-    }
+  } else if (cls === 'cloth') {
+    dustPuffs(fx, P, N, _c, Math.round(1 * k) || 1, 0.4, floorY, sun);
+  } else if (cls === 'plaster') {
+    // soft lime plaster: big, slow, drifting chalky puffs + white flakes
+    dustPuffs(fx, P, N, _c, Math.round((3 + 1.5 * amt) * k), 1.6, floorY, sun);
+    chips(fx, P, N, _c.multiplyScalar(1.05), Math.round((5 + R() * 4) * k), floorY, sun, SPR.CHIP0, 3, 0.25, 0.6, 300);
+  } else if (cls === 'stone') {
+    // hard limestone: fine grit, sharp chips, a small dust puff, occasional sparks
+    grit(fx, P, N, _c, Math.round(16 * k), floorY, sun);
+    chips(fx, P, N, _c, Math.round((6 + R() * 5) * k), floorY, sun, SPR.CHIP0, 3, 0.2, 0.55, 420);
+    dustPuffs(fx, P, N, _c, Math.round((1 + amt) * k), 0.6, floorY, sun);
+    if (R() < 0.45) sparks(fx, P, N, 3, 420, floorY, { life: 0.22, size: 0.16, hot: 0.7 });
   } else {
     // mineral: concrete / plaster / brick / tile / rock / default
     const big = surface === 'plaster' ? 1.1 : surface === 'tile' ? 0.6 : 0.85;
@@ -204,7 +296,7 @@ export function impactFx(fx, point, normal, surface) {
     }
   }
   // decal
-  if (sd.decal && fx.cvar('fx_decals', 1) > 0) {
+  if (sd.decal && cls !== 'water' && cls !== 'cloth' && fx.cvar('fx_decals', 1) > 0) {
     const T = fx.decals;
     T.add(point, N, sd.decal, 0, R() * Math.PI * 2, surface, 1, (R() * 3) | 0);
   }

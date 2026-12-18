@@ -709,7 +709,7 @@ function raiderGear(mb, R, H) {
   for (const [bone, y0, tilt] of [[BONE.tog_head1, 69.2, 0.5], [BONE.tog_head2, 66.75, 0.12]]) {
     const pts = [];
     for (let k = 0; k <= 12; k++) {
-      const th = 1.05 + (k / 12) * (Math.PI * 2 - 2.1);
+      const th = 0.62 + (k / 12) * (Math.PI * 2 - 1.24);
       pts.push(V(0.95 + Math.cos(th) * 4.95, y0 - tilt * Math.cos(th) * 1.4 + (Math.cos(th) < 0 ? -0.4 : 0), -Math.sin(th) * 4.5));
     }
     mb.tube(pts, 0, 4, [[bone, 1]], { rect: [0.07, 0.4], n: 8, smooth: 2 });
@@ -833,8 +833,8 @@ export const STYLE = {
     pantsBag: 0.85,
     pants: faded(R_TROUSER, { wrinkle: trouserDetail, dust: 1.1, dustTop: 22 }),
     shirt: faded(R_TUNIC, { detail: tunicDetail, dust: 0.5, dustTop: 30, fadeAmt: 0.25 }),
-    neck: facePaint({ skin: 0x8c6650, stubble: 0.7, iris: 0x3a2818 }),
-    head: facePaint({ skin: 0x8c6650, stubble: 0.7, iris: 0x3a2818 }),
+    neck: facePaint({ skin: 0x86644f, stubble: 0.7, iris: 0x3a2818 }),
+    head: facePaint({ skin: 0x86644f, stubble: 0.7, iris: 0x3a2818 }),
     skin: leather({ color: 0x5a3c26, rough: 0.7 }),
     wrap: scarfPaint(0xc7b597, { line: 0x6b5a44, band: false, dust: 0.25 }),
     scarf: scarfPaint(R_SCARF, { line: 0x6a4e36, band: 0x7a3524, dust: 0.2 }),
@@ -857,8 +857,8 @@ export const STYLE = {
     pantsBag: 0.18,
     pants: cloth({ color: 0x4b5763, wrinkle: trouserStripe, dust: 0.55, dustTop: 13, mottle: 0.08 }),
     shirt: cloth({ color: 0x5b6a78, detail: uniformDetail, mottle: 0.07 }),
-    neck: facePaint({ skin: 0xa47f6c, stubble: 0.3, iris: 0x4a5a5e, hair: 0x2a2018 }),
-    head: facePaint({ skin: 0xa47f6c, stubble: 0.3, iris: 0x4a5a5e, hair: 0x2a2018 }),
+    neck: facePaint({ skin: 0x9a7d6c, stubble: 0.3, iris: 0x4a5a5e, hair: 0x2a2018 }),
+    head: facePaint({ skin: 0x9a7d6c, stubble: 0.3, iris: 0x4a5a5e, hair: 0x2a2018 }),
     skin: leather({ color: 0x242628, rough: 0.6 }),
     glove: glovePaint(0x2a2c2e, { pad: 0x3a3c3e }),
     boot: bootPaint(0x1e1e20, { dust: 0.35, lace: 0x111111, rough: 0.4, toeCap: 0x151517 }),
@@ -889,9 +889,9 @@ export const STYLE = {
  */
 export const VARIANTS = {
   T: [
-    { name: 'raider_indigo', tint: { '^scarf': [0.26, 0.36, 0.72], '^(shirt|sleeve|skirt)': [1.0, 0.86, 0.66], '^(hips|leg|cargo)': [0.98, 0.88, 0.72], '^sash': [0.88, 0.22, 0.16], '^wrap': [0.62, 0.66, 0.82] }, hide: ['tog_head2', 'tog_kneeL', 'tog_kneeR'] },
-    { name: 'raider_rust', tint: { '^scarf': [1.0, 0.92, 0.8], '^(shirt|sleeve|skirt)': [0.88, 0.5, 0.32], '^(hips|leg|cargo)': [0.86, 0.78, 0.64], '^sash': [0.2, 0.62, 0.62], '^wrap': [0.95, 0.82, 0.66] }, hide: ['tog_head1'] },
-    { name: 'raider_ochre', tint: { '^scarf': [0.98, 0.72, 0.36], '^(shirt|sleeve|skirt)': [0.98, 0.9, 0.74], '^(hips|leg|cargo)': [0.5, 0.55, 0.72], '^sash': [0.95, 0.66, 0.1], '^wrap': [0.78, 0.6, 0.42], '^(head|neck)$': [0.86, 0.8, 0.76] }, hide: ['tog_head1', 'tog_head2', 'tog_kneeL', 'tog_kneeR'] },
+    { name: 'raider_indigo', tint: { '^scarf': [0.2, 0.28, 0.7], '^(shirt|sleeve|skirt)': [1.0, 0.84, 0.6], '^(hips|leg|cargo)': [0.98, 0.88, 0.72], '^sash': [0.9, 0.12, 0.08], '^wrap': [0.62, 0.66, 0.82] }, hide: ['tog_head2', 'tog_kneeL', 'tog_kneeR'] },
+    { name: 'raider_rust', tint: { '^scarf': [1.0, 0.92, 0.8], '^(shirt|sleeve|skirt)': [0.82, 0.36, 0.2], '^(hips|leg|cargo)': [0.86, 0.78, 0.64], '^sash': [0.1, 0.6, 0.62], '^wrap': [0.95, 0.82, 0.66] }, hide: ['tog_head1'] },
+    { name: 'raider_ochre', tint: { '^scarf': [1.0, 0.6, 0.18], '^(shirt|sleeve|skirt)': [0.98, 0.9, 0.74], '^(hips|leg|cargo)': [0.38, 0.44, 0.7], '^sash': [0.95, 0.66, 0.1], '^wrap': [0.78, 0.6, 0.42], '^(head|neck)$': [0.86, 0.8, 0.76] }, hide: ['tog_head1', 'tog_head2', 'tog_kneeL', 'tog_kneeR'] },
   ],
   CT: [
     { name: 'warden_patrol', tint: {}, hide: ['tog_head2'] },

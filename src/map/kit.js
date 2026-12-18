@@ -62,7 +62,8 @@ const SURF_OF = {
   window_frame: 'wood', glass: 'glass', poster: 'plaster', crate_label: 'crate',
   plaster_white: 'plaster', plaster_band_ochre: 'plaster', plaster_band_teal: 'plaster', cobblestone: 'rock',
   paving_setts: 'rock', asphalt: 'concrete', curb_redwhite: 'concrete', flagstone: 'rock', adobe: 'plaster',
-  wood_shutter: 'wood',
+  wood_shutter: 'wood', shutter_blue: 'wood', shutter_green: 'wood', cedar: 'wood', zellige: 'tile', brass: 'metal',
+  polished_stone: 'tile', wet_stone: 'water', rug: 'cloth', canvas_stripe: 'cloth', limewash: 'plaster', ochre_plaster: 'plaster',
 };
 const FALLBACK_COL = {
   sand_floor: 0xcbb285, sand_blend: 0xc4a97a, gravel: 0xa99a82, concrete_floor: 0xa89c88, plaster_wall: 0xe2d6bf,
@@ -76,7 +77,7 @@ export const surfOf = (mat) => SURF_OF[String(mat).split('#')[0]] || 'default';
 
 // ---- geometry buckets (one per material spec) ----------------------------------------------
 class Bucket {
-  constructor(spec) { this.spec = spec; this.pos = []; this.nrm = []; this.uv = []; this.col = []; this.idx = []; this.n = 0; }
+  constructor(spec, painter = null) { this.spec = spec; this.pos = []; this.nrm = []; this.uv = []; this.col = []; this.idx = []; this.n = 0; this.painter = painter; this.paint = painter ? [] : null; }
   // Source-space vertex in, Three-space out.
   v(x, y, z, nx, ny, nz, u, v, c) {
     // never emit a zero/NaN normal or a NaN position/uv (degenerate faces poison HDR + bloom)
@@ -85,6 +86,8 @@ class Bucket {
     if (!Number.isFinite(x)) x = 0; if (!Number.isFinite(y)) y = 0; if (!Number.isFinite(z)) z = 0;
     if (!Number.isFinite(u)) u = 0; if (!Number.isFinite(v)) v = 0;
     this.pos.push(x, z, -y); this.nrm.push(nx, nz, -ny); this.uv.push(u, v);
+    // optional surface-layer paint (vec4: layer reveal, dust, grime, wet), see TextureLib opts.paint
+    if (this.paint) { const q = this.painter(x, y, z, nx, ny, nz, this.spec); this.paint.push(q[0], q[1], q[2], q[3]); }
     if (typeof c === 'number') { if (!Number.isFinite(c)) c = 1; this.col.push(c, c, c); }
     else { const f = (v) => (Number.isFinite(v) ? v : 1); this.col.push(f(c[0]), f(c[1]), f(c[2])); }
     return this.n++;
@@ -124,13 +127,26 @@ export class Kit {
   }
 
   // ---------------------------------------------------------------------------- materials
+  /** Per-vertex surface paint function for a material spec (null = no paint attribute). Maps
+   *  may set K.painter = (x, y, z, nx, ny, nz, spec) -> [r, g, b, a] and K.matOpts. */
+  paintFor(spec) {
+    if (!this.painter) return null;
+    const o = this.optsFor(spec);
+    return o && o.paint ? this.painter : null;
+  }
+  /** Extra TextureLib options for a spec: K.matOpts[spec] ?? K.matOpts[baseKey]. */
+  optsFor(spec) {
+    const M = this.matOpts; if (!M) return null;
+    return M[spec] ?? M[String(spec).split('#')[0]] ?? null;
+  }
   texWorld(spec) {
     const key = String(spec).split('#')[0];
+    if (this.texWorldOver?.[key]) return this.texWorldOver[key];
     return this.T?.info?.(key)?.world || TEX_WORLD[key] || 256;
   }
   bucket(spec) {
     let b = this.buckets.get(spec);
-    if (!b) { b = new Bucket(spec); this.buckets.set(spec, b); }
+    if (!b) { b = new Bucket(spec, this.paintFor(spec)); this.buckets.set(spec, b); }
     return b;
   }
   material(spec) {
@@ -145,7 +161,8 @@ export class Kit {
       return g;
     }
     let m = null;
-    try { m = T?.material?.(key, { tint }) || null; } catch { m = null; }
+    const extra = this.optsFor(spec);
+    try { m = T?.material?.(key, extra ? { ...extra, tint } : { tint }) || null; } catch { m = null; }
     if (!m) {
       m = new THREE.MeshStandardMaterial({ color: FALLBACK_COL[key] ?? 0xc8b48a, roughness: 0.9 });
       if (variant && PAINT[variant] != null) m.color.multiply(new THREE.Color(PAINT[variant]));
@@ -632,8 +649,9 @@ export class Kit {
       }
       if (h.lattice !== false) {
         const step = h.step ?? 18, w = h.bar ?? 3, zt = z1 - 2, zb = zt - (h.depth ?? 6);
-        for (let x = h.x0 + step; x < h.x1 - step / 3; x += step) this.box([x - w / 2, h.y0, zb], [x + w / 2, h.y1, zt], 'wood_planks', { col: false, color: 0.55 });
-        for (let y = h.y0 + step; y < h.y1 - step / 3; y += step) this.box([h.x0, y - w / 2, zb + 0.5], [h.x1, y + w / 2, zt - 0.5], 'wood_planks', { col: false, color: 0.55 });
+        const lm = (o.latticeMat ?? 'wood_planks') + '#lattice';
+        for (let x = h.x0 + step; x < h.x1 - step / 3; x += step) this.box([x - w / 2, h.y0, zb], [x + w / 2, h.y1, zt], lm, { col: false, color: 0.55 });
+        for (let y = h.y0 + step; y < h.y1 - step / 3; y += step) this.box([h.x0, y - w / 2, zb + 0.5], [h.x1, y + w / 2, zt - 0.5], lm, { col: false, color: 0.55 });
         // frame
         this.box([h.x0 - 4, h.y0 - 4, zt], [h.x1 + 4, h.y0, zt + 5], 'wood_planks', { col: false, color: 0.6 });
         this.box([h.x0 - 4, h.y1, zt], [h.x1 + 4, h.y1 + 4, zt + 5], 'wood_planks', { col: false, color: 0.6 });
@@ -1277,6 +1295,7 @@ export class Kit {
       g.setAttribute('uv', new THREE.Float32BufferAttribute(B.uv, 2));
       g.setAttribute('uv1', new THREE.Float32BufferAttribute(B.uv, 2));
       g.setAttribute('color', new THREE.Float32BufferAttribute(B.col, 3));
+      if (B.paint && B.paint.length === B.n * 4) g.setAttribute('paint', new THREE.Float32BufferAttribute(B.paint, 4));
       g.setIndex(B.n > 65535 ? new THREE.Uint32BufferAttribute(B.idx, 1) : new THREE.Uint16BufferAttribute(B.idx, 1));
       g.computeBoundingBox(); g.computeBoundingSphere();
       const m = new THREE.Mesh(g, this.material(spec));
@@ -1284,6 +1303,9 @@ export class Kit {
       m.castShadow = !spec.endsWith('#decal'); m.receiveShadow = true;
       m.matrixAutoUpdate = false; m.updateMatrix();
       m.userData.static = true;
+      // thin see-through dressing (lattices, shade cloths) must not seal the GI voxel grid,
+      // or the sky-visibility mask kills the sun patches they are meant to cast
+      if (/#lattice|#shade/.test(spec)) m.userData.noGI = true;
       root.add(m); meshes.push(m);
     }
     const props = mergeStatic(this.propRoot);
@@ -1347,6 +1369,8 @@ function spanAt(pts, v, axis) {
 
 /** Decals (stencil labels) and lamp bulbs never cast shadows. */
 const NO_SHADOW = /label|bulb/i;
+/** Thin, gappy prop materials (foliage, cloth, rope) stay out of the GI occupancy voxels. */
+const THIN_GI = /leaf|frond|canvas|awning|rug|rope|foliage/i;
 
 /** Bake a prop hierarchy into one mesh per material (static props never move). */
 export function mergeStatic(group) {
@@ -1373,6 +1397,7 @@ export function mergeStatic(group) {
     const m = new THREE.Mesh(g, b.mat);
     m.castShadow = cast; m.receiveShadow = true;
     m.matrixAutoUpdate = false; m.updateMatrix();
+    if (THIN_GI.test(b.mat?.name || '')) m.userData.noGI = true;
     out.add(m);
   }
   for (const o of keep) {

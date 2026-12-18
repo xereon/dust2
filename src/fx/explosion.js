@@ -10,6 +10,7 @@ import { randCone, floorBelow, sunVisibility } from './util.js';
 
 const _d = new THREE.Vector3(), _p = new THREE.Vector3(), _e = new THREE.Vector3(), _c = new THREE.Color();
 const _up = new THREE.Vector3(0, 1, 0);
+const SMOKE_WISPY = SPR.SMOKE0 + 5;
 
 export function explosionFx(fx, pos, opts = {}) {
   const R = fx.rand, S = fx.pool.spec, pool = fx.pool, now = fx.now;
@@ -55,7 +56,7 @@ export function explosionFx(fx, pos, opts = {}) {
       S.size0 = (i === 0 ? 48 : 26 + R() * 12) * sc; S.size1 = (i === 0 ? 120 : 70 + R() * 30) * sc;
       S.sizePow = 6;
       S.rot = (R() - 0.5) * 0.5; S.rotVel = (R() - 0.5) * 0.3;
-      S.c0.set(1.25, 2.4, 0, 1); S.c1.set(0.085, 0.075, 0.068, 0.85);
+      S.c0.set(1.0, 1.35, 0, 1); S.c1.set(0.085, 0.075, 0.068, 0.85);
       S.sprite = 64; S.frames = 16;
       S.flags = PF.LIT | PF.SOFT;
       S.fadeIn = 0.0; S.fadeOut = 0.7; S.sun = sun; S.floorY = floorY; S.seed = R();
@@ -121,23 +122,23 @@ export function explosionFx(fx, pos, opts = {}) {
     pool.emit(S, now);
   }
   if (ground) {
-    // shockwave: ground-hugging dust ring racing outward
-    const n = Math.round(26 * k * sc);
+    // shockwave: a flat, ground-hugging dust sheet racing outward (wide, thin, low)
+    const n = Math.round(34 * k * sc);
     for (let i = 0; i < n; i++) {
       S.reset();
-      const a = (i / n) * 6.283 + R() * 0.2;
+      const a = (i / n) * 6.283 + R() * 0.25;
       _d.set(Math.cos(a), 0, Math.sin(a));
-      S.pos.set(pos.x + _d.x * 16, floorY + 6 + R() * 6, pos.z + _d.z * 16);
-      S.vel.copy(_d).multiplyScalar((520 + R() * 380) * sc);
-      S.vel.y = 20 + R() * 40;
-      S.drag = 3.4; S.gravity = -0.02;
-      S.life = 2.2 + R() * 1.4;
-      S.size0 = 10 * sc; S.size1 = (44 + R() * 24) * sc; S.sizePow = 4;
-      S.rot = R() * 6.283; S.rotVel = (R() - 0.5) * 0.8;
-      S.c0.set(_c.r, _c.g, _c.b, 0.7); S.c1.set(_c.r, _c.g, _c.b, 0.3);
-      S.sprite = SPR.SMOKE0 + 2; S.frames = 14;
+      S.pos.set(pos.x + _d.x * 20, floorY + 3 + R() * 4, pos.z + _d.z * 20);
+      S.vel.copy(_d).multiplyScalar((620 + R() * 420) * sc);
+      S.vel.y = 4 + R() * 10;
+      S.drag = 3.2; S.gravity = -0.004;
+      S.life = 1.8 + R() * 1.4;
+      S.size0 = 8 * sc; S.size1 = (40 + R() * 26) * sc; S.sizePow = 3;
+      S.rot = R() * 6.283; S.rotVel = (R() - 0.5) * 0.6;
+      S.c0.set(_c.r, _c.g, _c.b, 0.42); S.c1.set(_c.r, _c.g, _c.b, 0.12);
+      S.sprite = SMOKE_WISPY + ((R() * 3) | 0); S.frames = 8;
       S.flags = PF.LIT | PF.SOFT | PF.TURB;
-      S.fadeIn = 0.02; S.fadeOut = 0.35; S.sun = sun; S.floorY = floorY; S.seed = R();
+      S.fadeIn = 0.0; S.fadeOut = 0.3; S.sun = sun; S.floorY = floorY - 6; S.seed = R();
       pool.emit(S, now);
     }
     // thick dust kicked up at the centre

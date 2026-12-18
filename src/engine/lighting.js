@@ -126,20 +126,39 @@ const LFB_VM = buildLightsBegin(true);
 const LFM = BASE_LFM.replace('iblIrradiance += getIBLIrradiance( geometryNormal );', '') + /* glsl */`
 #if defined( RE_IndirectSpecular ) && defined( STANDARD )
   {
-    float rpSO = clamp(dot(irradiance, vec3(0.2126, 0.7152, 0.0722)) / rpSpecRef, 0.0, 1.0);
     float rpR2 = clamp(material.roughness * material.roughness, 0.0, 1.0);
+    float rpSO = clamp(dot(irradiance, vec3(0.2126, 0.7152, 0.0722)) / rpSpecRef, 0.0, 1.0);
+    // smooth surfaces mirror the sky they can actually see: occlude by baked sky visibility
+    // rather than by (sun-bounce-dominated) irradiance, so polished stone / puddles / metal in
+    // the open read glossy; SSR (post) replaces this where the screen has the real reflection
+    rpSO = mix(rpSO, max(rpSO, smoothstep(0.04, 0.5, rpSkyVis)), 1.0 - rpR2);
     radiance = mix(radiance * rpSO * rpSO, irradiance * RECIPROCAL_PI, rpR2 * 0.85);
   }
 #endif
 `;
 
 // World materials also write a G-buffer attachment (location 1) for screen-space reflections:
-//   RG = octahedral world normal (after normal maps), B = roughness, A = 0.5 + 0.25 * metalness
-//   (A in [0.5, 0.75] marks "written by a lit opaque surface"; cleared to 0 elsewhere).
+//   RG = octahedral world normal (after normal maps)
+//   B  = roughness * 0.5 (+ 0.5 if metallic)
+//   A  = 1 + luminance of the environment-probe specular the material already shaded, so SSR can
+//        replace exactly that (A >= 1 marks "written by a lit opaque surface"; cleared to 0).
 // Transparent world materials write vec4(0): with normal blending (src alpha 0) that leaves the
 // opaque surface's G-buffer behind them untouched.
+// WebGL rejects a draw into the MRT world target if any active draw buffer lacks a fragment
+// output, so EVERY built-in material gets a location-1 output that defaults to 0 ("no G-buffer";
+// with normal blending, alpha 0 also keeps what is underneath). Declared in a fragment-only chunk,
+// written at the top of main(); lit world materials overwrite it below (GBUF_OUT). Extra outputs
+// are harmless when rendering to single-attachment targets.
+{
+  const C = THREE.ShaderChunk;
+  if (C.clipping_planes_pars_fragment && !C.clipping_planes_pars_fragment.includes('rpGBuf')) {
+    C.clipping_planes_pars_fragment = 'layout(location = 1) out highp vec4 rpGBuf;\n' + C.clipping_planes_pars_fragment;
+    C.clipping_planes_fragment = 'rpGBuf = vec4(0.0);\n' + C.clipping_planes_fragment;
+  }
+}
+export const GBUF_DECL_GLSL = 'layout(location = 1) out highp vec4 rpGBuf;\n';
+
 const GBUF_PARS = /* glsl */`
-layout(location = 1) out highp vec4 rpGBuf;
 vec2 rpOctWrap(vec2 v) { return (1.0 - abs(v.yx)) * vec2(v.x >= 0.0 ? 1.0 : -1.0, v.y >= 0.0 ? 1.0 : -1.0); }
 vec2 rpOctEncode(vec3 n) {
   n /= (abs(n.x) + abs(n.y) + abs(n.z));
@@ -157,7 +176,9 @@ const GBUF_OUT = /* glsl */`
     float rpRough = 1.0, rpMetal = 0.0;
   #endif
     vec3 rpWNo = rpSafeN((vec4(normal, 0.0) * viewMatrix).xyz, rpGN);
-    rpGBuf = vec4(rpOctEncode(rpWNo), rpRough, 0.5 + 0.25 * rpMetal);
+    float rpISL = dot(reflectedLight.indirectSpecular, vec3(0.2126, 0.7152, 0.0722));
+    rpISL = (isnan(rpISL) || isinf(rpISL)) ? 0.0 : clamp(rpISL, 0.0, 1000.0);
+    rpGBuf = vec4(rpOctEncode(rpWNo), rpRough * 0.499 + (rpMetal > 0.5 ? 0.5 : 0.0), 1.0 + rpISL);
   }
 #else
   rpGBuf = vec4(0.0);

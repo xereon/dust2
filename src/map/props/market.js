@@ -59,7 +59,7 @@ function limb(pb, key, a, b, r0, r1, rr, tint, segs = 6) {
  *  dappling canopy (alpha leaf cards). Collider = trunk only. */
 export function shadeTree(h = 330, spread = 210, seed = 1) {
   const pb = new PropBuilder('shadeTree', `${h}:${spread}:${seed}`), r = pb.rand;
-  const bark = [0.62, 0.58, 0.52];
+  const bark = [0.46, 0.42, 0.37];
   // buttressed trunk splitting into 3-4 leaders
   const fork = [r.f(-6, 6), h * 0.36, r.f(-6, 6)];
   limb(pb, 'stone:white', [0, -4, 0], fork, 17, 12, r, bark, 8);
@@ -82,12 +82,20 @@ export function shadeTree(h = 330, spread = 210, seed = 1) {
     }
   }
   // canopy: an oblate dome of leaf clusters, denser at the rim, open-ish underneath
-  const N = 120;
-  for (let i = 0; i < N; i++) {
-    const a = r.f(0, Math.PI * 2), rr = Math.sqrt(r.f(0.05, 1)) * spread * 0.55;
-    const y = h * 0.72 + (1 - (rr / (spread * 0.55)) ** 2) * h * 0.24 + r.f(-20, 20);
-    const c = new THREE.Vector3(Math.cos(a) * rr, y, Math.sin(a) * rr);
-    pb.add('leaf:broad', cluster(c, r.f(52, 78), r, from, 0.75), null, [r.f(0.85, 1.05), r.f(0.9, 1.05), r.f(0.85, 1)]);
+  // canopy: lobes of smaller clusters (gaps between lobes let sun flecks through)
+  const lobes = [];
+  for (let k = 0; k < 9; k++) {
+    const a = (k / 9) * Math.PI * 2 + r.f(-0.3, 0.3), rr = spread * r.f(0.15, 0.48);
+    lobes.push(new THREE.Vector3(Math.cos(a) * rr, h * r.f(0.74, 0.92), Math.sin(a) * rr));
+  }
+  lobes.push(new THREE.Vector3(0, h * 0.98, 0));
+  for (const L of lobes) {
+    const n = 24;
+    for (let i = 0; i < n; i++) {
+      const d = new THREE.Vector3(r.f(-1, 1), r.f(-0.45, 0.6), r.f(-1, 1));
+      const c = L.clone().addScaledVector(d, spread * 0.17);
+      pb.add('leaf:broad', cluster(c, r.f(34, 52), r, from, 0.75), null, [r.f(0.82, 1.05), r.f(0.88, 1.06), r.f(0.82, 1)]);
+    }
   }
   for (const t of tips) pb.add('leaf:broad', cluster(new THREE.Vector3(...t), r.f(50, 64), r, from), null, [0.9, 0.95, 0.9]);
   // exposed roots ring
@@ -100,7 +108,7 @@ export function shadeTree(h = 330, spread = 210, seed = 1) {
 /** oliveTree(h = 190): gnarled, twisted trunk and a loose silver-green crown. */
 export function oliveTree(h = 190, seed = 1) {
   const pb = new PropBuilder('oliveTree', `${h}:${seed}`), r = pb.rand;
-  const bark = [0.5, 0.47, 0.42];
+  const bark = [0.42, 0.4, 0.36];
   const top = [r.f(-10, 10), h * 0.42, r.f(-10, 10)];
   // two intertwined trunk strands
   for (const s of [-1, 1]) limb(pb, 'stone:white', [s * 6, -3, 0], [top[0] + s * 4, top[1], top[2]], 9, 6, r, bark, 8);
@@ -129,15 +137,18 @@ export function bougainvillea(w = 110, h = 150, seed = 1) {
     const x1 = r.f(-w / 2, w / 2), y1 = h * r.f(0.55, 1);
     limb(pb, 'stone:white', [r.f(-4, 4), 0, 3], [x1, y1, 4], 1.8, 0.7, r, [0.45, 0.38, 0.3], 5);
   }
-  const N = Math.round(w * h / 380);
+  // sparse, irregular clusters: denser along the stems' fan, thinning to a ragged edge
+  const N = Math.round(w * h / 520);
   for (let i = 0; i < N; i++) {
-    const x = r.f(-w / 2, w / 2) * (0.45 + 0.55 * r.f(0, 1));
-    const y = h * Math.pow(r.f(0.12, 1), 0.7);
-    const c = new THREE.Vector3(x, y, r.f(5, 14));
-    pb.add('leaf:bloom', cluster(c, r.f(30, 46), r, from, 0.85), null, [1, 1, 1]);
+    const t = Math.pow(r.f(0.1, 1), 0.8);
+    const spread = w / 2 * (0.35 + 0.65 * t);
+    const x = r.f(-1, 1) * spread * (r.f(0, 1) < 0.25 ? 1.15 : 0.85);
+    const y = h * t + r.f(-12, 12);
+    const c = new THREE.Vector3(x, y, r.f(4, 16));
+    pb.add('leaf:bloom', cluster(c, r.f(18, 32), r, from, 0.9), null, [r.f(0.85, 1.05), r.f(0.9, 1.1), r.f(0.85, 1.05)]);
   }
-  // a cascade spilling over the top
-  for (let i = 0; i < N / 4; i++) pb.add('leaf:bloom', cluster(new THREE.Vector3(r.f(-w / 2, w / 2), h + r.f(-8, 14), r.f(4, 18)), r.f(28, 40), r, from), null, [1, 1, 1]);
+  // a few sprays spilling over the top and drooping tendrils
+  for (let i = 0; i < N / 6; i++) pb.add('leaf:bloom', cluster(new THREE.Vector3(r.f(-w / 2, w / 2) * 0.8, h + r.f(-6, 18), r.f(4, 18)), r.f(18, 28), r, from), null, [1, 1, 1]);
   return pb.finish();
 }
 

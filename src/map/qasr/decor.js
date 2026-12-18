@@ -51,7 +51,7 @@ export function decorate(K, walls) {
       const wd = r() < 0.5 ? 64 : 80, hd = 104;
       const z = floorAt(d);
       if (Math.abs(w.zfB - w.zfA) / L < 0.08 && !blocked(K, [at(d, 30), at(d, 56), at(d - wd / 2, 40), at(d + wd / 2, 40)], z + 40)) {
-        const [px, py] = at(d);
+        const [px, py] = at(d, 3);   // leaves sit at the frame's centre plane: keep them proud of the wall face
         K.prop('doubleDoor', [wd, hd, 0, { depth: 12, paint: DOORPAINT[seed % DOORPAINT.length], seed: seed % 7 }], [px, py, z], yaw);
         // worn stone doorstep
         K.slab(at(d - wd / 2 - 6, 9), at(d + wd / 2 + 6, 9), z - 2, z + 5, 18, 'stone_block', { col: false, color: 0.9 });

@@ -39,7 +39,10 @@ void main() {
     if (den < 0.003) continue;
     // temperature: hot core that shrinks and cools; turbulent hot pockets early on
     float core = clamp(1.0 - r / (R * (0.55 + 0.4 * nd)), 0.0, 1.0);
-    float temp = core * pow(1.0 - t, 1.6) * (0.55 + 0.75 * nd) + (1.0 - t) * (1.0 - t) * 0.35 * smoothstep(0.55, 0.9, nb);
+    // early: the whole ball is incandescent; soot patches spread over the lumps as it cools
+    float heat = pow(1.0 - t, 1.25);
+    float soot = smoothstep(0.78 - 0.7 * t, 0.98 - 0.55 * t, nd * 0.6 + nb * 0.4);
+    float temp = heat * (0.62 + 0.55 * nd) * (1.0 - soot) + core * heat * 0.45;
     // self shadow toward the light (4 taps)
     float tau = 0.0;
     for (int k = 1; k <= 4; k++) {
@@ -49,7 +52,7 @@ void main() {
       tau += smoothstep(0.0, 0.15, R * (0.62 + 0.55 * n3(qs) + 0.18 * n3(qs * 2.7 + 0.31)) - rs);
     }
     float sh = exp(-tau * 1.1);
-    float a = 1.0 - exp(-den * dz * 9.0);
+    float a = 1.0 - exp(-den * dz * 6.5);
     em += T * a * clamp(temp, 0.0, 1.0);
     lit += T * a * (0.15 + 0.85 * sh);
     rim += T * a * (1.0 - den);

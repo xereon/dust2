@@ -6,6 +6,7 @@
 //   node tools/audiotest.mjs --no-browser     skip the Playwright part
 //   node tools/audiotest.mjs --out /tmp/audio
 //   node tools/audiotest.mjs --only xyz --no-browser --game   boot the real game with ?harness&audio and fire events
+//   ... --game --map qasr                                       same on Qasr (+ emitters, souk reverb, puddle steps)
 //
 // Node renders the synthesis directly (the same modules the Worker runs; checked bit-identical
 // against an in-browser render). The Playwright page (tools/audiolab.html) then boots the real
@@ -18,6 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { stats, spectrogramPNG, montagePNG, writeWav, truePeak, loudness, mono } from './audio_analyze.mjs';
 import { soundNames, soundDef, renderSound } from '../src/audio/synth/catalog.js';
+import { siroccoChecks } from './audio_sirocco.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -38,8 +40,11 @@ const KEY = [
   'weapon_ak47_fire', 'weapon_ak47_fire_2d', 'weapon_ak47_fire_far', 'weapon_m4a4_fire', 'weapon_m4a1s_fire', 'weapon_usp_fire',
   'weapon_awp_fire', 'weapon_awp_fire_far', 'weapon_deagle_fire', 'weapon_glock_fire', 'weapon_nova_fire', 'weapon_negev_fire',
   'footstep_sand', 'footstep_metal', 'footstep_concrete', 'footstep_metalgrate', 'footstep_wood',
-  'hit_head_helmet', 'hit_head', 'hit_body', 'impact_concrete', 'impact_metal', 'bomb_beep', 'bomb_plant', 'he_explode', 'flash_pop',
-  'tinnitus', 'smoke_pop', 'molotov_break', 'stinger_ct_win', 'stinger_t_win', 'stinger_mvp', 'stinger_bomb10', 'radio_go', 'amb_wind',
+  'footstep_stone', 'footstep_stone_polished', 'footstep_zellige', 'footstep_stone_wet', 'footstep_puddle', 'footstep_rug', 'footstep_cedar',
+  'hit_head_helmet', 'hit_head', 'hit_body', 'impact_concrete', 'impact_metal', 'impact_water', 'he_explode', 'flash_pop',
+  'charge_plant', 'charge_arm', 'charge_pulse', 'charge_pulse_hot', 'charge_final', 'charge_disarm', 'charge_disarmed',
+  'tinnitus', 'smoke_pop', 'molotov_break', 'music_round_start', 'music_win_raiders', 'music_win_wardens', 'music_mvp', 'music_charge10', 'music_menu',
+  'radio_go', 'amb_wind', 'amb_gust', 'amb_market', 'amb_room_souk', 'amb_drip', 'amb_awning', 'amb_generator', 'amb_pigeon', 'amb_swifts',
   'knife_slash', 'deploy_knife', 'wpn_magin_ak', 'wpn_boltfwd_rifle', 'shell_rifle_hard',
 ];
 const only = opt.only ? String(opt.only).split(',') : null;
@@ -67,10 +72,11 @@ for (const n of names) {
   }
   table[n] = st;
   if (KEY.includes(n) || (only && !n.endsWith('_2d'))) {
-    const maxDur = n.startsWith('stinger') || n === 'amb_wind' ? null : Math.min(st.dur, n.includes('_far') || n.includes('awp') || n.includes('explode') ? 3 : 1.6);
+    const maxDur = n.startsWith('music_') || n.startsWith('amb_') ? (n === 'music_menu' ? null : 20) : Math.min(st.dur, n.includes('_far') || n.includes('awp') || n.includes('explode') ? 3 : 1.6);
     spectrogramPNG(chs, r.sr, path.join(OUT, 'png', `${n}.png`), `${n}  peak ${st.peakDb} dB  crest ${st.crestDb} dB  centroid ${st.centroidHz} Hz (150ms: ${st.centroid150Hz})`, { maxDur });
     if (/_fire$/.test(n) || /_fire_(2d|far)$/.test(n)) spectrogramPNG(chs.map((c) => c.slice(0, Math.round(0.12 * r.sr))), r.sr, path.join(OUT, 'png', `${n}_zoom.png`), `${n} first 120 ms`);
     writeWav(path.join(OUT, `${n}.wav`), n === 'amb_wind' ? chs.map((c) => c.slice(0, r.sr * 12)) : chs, r.sr);
+    if (n === 'music_menu') spectrogramPNG(chs.map((c) => c.slice(0, r.sr * 20)), r.sr, path.join(OUT, 'png', 'music_menu_first20s.png'), 'music_menu: bars 1-7 (drone, taqsim, strings enter)', { w: 1400 });
   }
 }
 fs.writeFileSync(path.join(OUT, 'stats.json'), JSON.stringify(table, null, 1));
@@ -83,7 +89,7 @@ const sheet = (list, file) => {
 if (!only) {
   const reel = ['weapon_ak47_fire_2d', 'weapon_ak47_fire', 'weapon_ak47_fire_far', 'weapon_m4a4_fire', 'weapon_m4a1s_fire', 'weapon_usp_fire', 'weapon_glock_fire',
     'weapon_deagle_fire', 'weapon_awp_fire', 'weapon_nova_fire', 'footstep_sand', 'footstep_concrete', 'footstep_metal', 'footstep_wood', 'hit_head_helmet', 'hit_head',
-    'hit_body', 'impact_concrete', 'impact_metal', 'bomb_beep', 'he_explode', 'flash_pop', 'knife_slash', 'wpn_magout_ak', 'wpn_magin_ak', 'wpn_boltfwd_ak', 'stinger_ct_win'];
+    'hit_body', 'impact_concrete', 'impact_metal', 'charge_pulse', 'he_explode', 'flash_pop', 'knife_slash', 'wpn_magout_ak', 'wpn_magin_ak', 'wpn_boltfwd_ak', 'music_win_raiders'];
   const SR = 48000, gap = Math.round(0.35 * SR);
   const parts = reel.filter((n) => soundDef(n)).map((n) => renderSound(n));
   const up = (c, sr) => { if (sr === SR) return c; const o = new Float32Array(Math.round(c.length * SR / sr)); for (let i = 0; i < o.length; i++) { const x = i * sr / SR, k = Math.floor(x), f = x - k; o[i] = (c[k] || 0) * (1 - f) + (c[k + 1] || 0) * f; } return o; };
@@ -101,7 +107,10 @@ if (!only) {
 }
 if (!only) {
   sheet([['weapon_ak47_fire', 1.2], ['weapon_m4a4_fire', 1.2], ['weapon_m4a1s_fire', 0.6], ['weapon_awp_fire', 2.4], ['weapon_glock_fire', 0.8], ['weapon_deagle_fire', 1.2], ['weapon_ak47_fire_far', 1.8], ['weapon_nova_fire', 1.4]], 'sheet_guns.png');
-  sheet([['footstep_sand', 0.3], ['footstep_metal', 0.5], ['footstep_concrete', 0.3], ['footstep_wood', 0.3], ['hit_head_helmet', 0.5], ['hit_head', 0.35], ['bomb_beep', 0.15], ['he_explode', 2.8]], 'sheet_foley.png');
+  sheet([['footstep_sand', 0.3], ['footstep_metal', 0.5], ['footstep_concrete', 0.3], ['footstep_wood', 0.3], ['hit_head_helmet', 0.5], ['hit_head', 0.35], ['charge_pulse', 0.3], ['he_explode', 2.8]], 'sheet_foley.png');
+  sheet([['footstep_stone', 0.3], ['footstep_stone_polished', 0.3], ['footstep_zellige', 0.3], ['footstep_stone_wet', 0.3], ['footstep_puddle', 0.4], ['footstep_rug', 0.3], ['footstep_cedar', 0.4], ['impact_water', 0.5]], 'sheet_qasr_steps.png');
+  sheet([['charge_plant', 3.3], ['charge_arm', 1.5], ['charge_pulse', 0.3], ['charge_pulse_hot', 0.22], ['charge_final', 1.12], ['charge_disarm', 2.6], ['charge_disarmed', 1.5], ['music_charge10', 10.3]], 'sheet_charge.png');
+  sheet([['amb_gust', 14], ['amb_market', 20], ['amb_room_souk', 16], ['amb_drip', 11], ['amb_awning', 10], ['amb_generator', 6], ['amb_pigeon', 1.5], ['amb_swifts', 2.8]], 'sheet_qasr_ambience.png');
 }
 console.log(`rendered in ${(totMs / 1000).toFixed(2)} s CPU (by tier ms: ${JSON.stringify(Object.fromEntries(Object.entries(tierMs).map(([k, v]) => [k, Math.round(v)])))}), ${(totBytes / 1e6).toFixed(1)} MB PCM`);
 const row = (n) => { const s = table[n]; if (!s) return; console.log(`  ${n.padEnd(28)} ${String(s.dur).padStart(5)}s pk ${String(s.peakDb).padStart(5)} rms50 ${String(s.rms50Db).padStart(6)} crest ${String(s.crestDb).padStart(5)} cen ${String(s.centroidHz).padStart(5)} cen150 ${String(s.centroid150Hz).padStart(5)} bands ${JSON.stringify(s.bands)}`); };
@@ -127,9 +136,11 @@ if (!only) {
   check(T.footstep_sand.centroidHz > 2000 && T.footstep_concrete.centroidHz > 900, `sand crunches high (${T.footstep_sand.centroidHz} Hz), concrete clicks (${T.footstep_concrete.centroidHz} Hz)`);
   check(T.hit_body.bands.sub < 45, `body hit is a thud, not sub rumble (sub ${T.hit_body.bands.sub}%)`);
   check(T.hit_head_helmet.decay40Ms > T.hit_head.decay40Ms && T.hit_head_helmet.centroidHz > 2500, `helmet tink: narrow high partial (${T.hit_head_helmet.centroidHz} Hz) that rings longer than the no-helmet dink`);
-  check(T.bomb_beep.dur < 0.3 && T.bomb_beep.centroidHz > 1500, 'C4 beep short and high');
+  check(T.charge_pulse.dur < 0.4 && T.charge_pulse.centroidHz > 700, `charge pulse short and carries mid/high energy for localisation (${T.charge_pulse.centroidHz} Hz)`);
   check(T.he_explode.dur > 2 && T.he_explode.bands.sub + T.he_explode.bands.low > 50, 'HE: long, low-heavy');
   check(T.tinnitus.dur > 3 && Math.abs(T.tinnitus.centroidHz - 3500) < 800, 'tinnitus ~3.5 kHz tone, multi-second');
+  // SIROCCO identity: music, charge, makers, surfaces, ambience (tools/audio_sirocco.mjs)
+  siroccoChecks({ table: T, check, OUT });
 }
 
 // ---- 3. browser: runtime graph checks via Playwright -----------------------------------------
@@ -158,7 +169,7 @@ if (!opt['no-browser'] && !only && !opt['game-only']) {
     const dec = (b64) => { const b = Buffer.from(b64, 'base64'); return new Float32Array(b.buffer, b.byteOffset, b.length / 4); };
 
     console.log('\n== browser synthesis == node synthesis ==');
-    const probe = ['weapon_ak47_fire', 'footstep_sand', 'hit_head_helmet', 'bomb_beep'];
+    const probe = ['weapon_ak47_fire', 'footstep_sand', 'hit_head_helmet', 'charge_pulse'];
     const cs = await page.evaluate((n) => window.__lab.checksums(n), probe);
     for (const n of probe) {
       const r = renderSound(n);
@@ -273,14 +284,15 @@ if (opt.game) {
     const page = await browser.newPage({ viewport: { width: 640, height: 360 } });
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
     page.on('pageerror', (e) => errors.push(e.message));
-    await page.goto(`http://127.0.0.1:${server.address().port}/index.html?harness=1&audio=1&pose=t_spawn`);
+    const mapQ = opt.map ? `&map=${opt.map}` : '';
+    await page.goto(`http://127.0.0.1:${server.address().port}/index.html?harness=1&audio=1${mapQ}${opt.map ? '' : '&pose=t_spawn'}`);
     await page.waitForFunction(() => window.__READY || window.__BOOT_ERROR, null, { timeout: 300000, polling: 500 });
     const r = await page.evaluate(async () => {
       const W = window.World, A = W.audio;
       const out = { hasAudio: !!A, enabled: A?.enabled };
       if (!A?.enabled) return out;
       await A.ready;
-      const want = ['weapon_ak47_fire', 'weapon_ak47_fire_far', 'weapon_glock_fire_2d', 'footstep_sand', 'impact_concrete', 'hit_head_helmet', 'he_explode', 'bomb_beep', 'bomb_arm', 'radio_go', 'amb_wind', 'ir_open'];
+      const want = ['weapon_ak47_fire', 'weapon_ak47_fire_far', 'weapon_glock_fire_2d', 'footstep_sand', 'impact_concrete', 'hit_head_helmet', 'he_explode', 'charge_pulse', 'charge_arm', 'music_round_start', 'radio_go', 'amb_wind', 'ir_open', 'ir_souk', 'amb_room_souk', 'footstep_puddle', 'footstep_stone'];
       A.preload(want);
       const t0 = performance.now();
       while (want.some((n) => !A.bank.has(n)) && performance.now() - t0 < 120000) await new Promise((r) => setTimeout(r, 200));
@@ -298,13 +310,43 @@ if (opt.game) {
       W.emit('bomb_planted', { site: 'A', pos: new THREE_V(cam.x + 300, cam.y - 60, cam.z), timer: 40 });
       await new Promise((r) => setTimeout(r, 2500));
       const st = A.stats();
+      const charge = !!A.bomb;
       W.emit('bomb_defused', { site: 'A' });
-      return { ...out, playedDuring: st.played - before, stats: st, ctx: A.ctx.state, listener: [A.listenerPos.x, A.listenerPos.y, A.listenerPos.z].map(Math.round) };
+      // Qasr: emitters, the souk reverb + room tone, puddle footsteps near the broken pipe
+      let qasr = null;
+      const zones = W.map?.callouts;
+      if (zones?.souk) {
+        A.ambient._buildEmitters();
+        const types = {};
+        for (const e of A.ambient.emitters) types[e.type + (e.fallback ? '*' : '')] = (types[e.type + (e.fallback ? '*' : '')] || 0) + 1;
+        const z = zones.souk;
+        const saveOv = W.cameraOverride;
+        W.cameraOverride = { eye: new THREE_V((z.min.x + z.max.x) / 2, z.min.y + 64, (z.min.z + z.max.z) / 2), pitch: 0, yaw: 0 };
+        await new Promise((r) => setTimeout(r, 2500));
+        const zone = A.reverb.zone, w = { ...A.reverb.w }, soukBed = !!A.ambient.souk?.alive;
+        const drip = A.ambient.emitters.find((e) => e.type === 'amb_drip');
+        const puddle = drip ? A.ambient.inPuddle(drip.pos.clone().setY(drip.pos.y - 30)) : false;
+        W.cameraOverride = saveOv;
+        qasr = { emitterTypes: types, spawners: A.ambient.spawners.length, zone, souk: +w.souk.toFixed(2), soukBed, puddle };
+      }
+      return { ...out, playedDuring: st.played - before, charge, stats: st, ctx: A.ctx.state, listener: [A.listenerPos.x, A.listenerPos.y, A.listenerPos.z].map(Math.round), qasr };
     });
     console.log('  ', JSON.stringify(r));
     check(r.enabled, 'audio runs inside the game with ?audio');
     check(r.playedDuring >= 7, `game events produced sounds (${r.playedDuring} voices started)`);
     check(r.ctx === 'running', `context running (${r.ctx})`);
+    check(r.charge, 'bomb_planted starts the breach-charge cadence');
+    if (opt.map === 'qasr') {
+      check(!!r.qasr, 'Qasr callouts visible to audio');
+      if (r.qasr) {
+        const ty = Object.keys(r.qasr.emitterTypes).map((k) => k.replace('*', ''));
+        for (const need of ['amb_market', 'amb_drip', 'amb_gust', 'amb_awning', 'amb_generator']) check(ty.includes(need), `Qasr has a ${need} emitter (${JSON.stringify(r.qasr.emitterTypes)}; * = zone fallback)`);
+        check(r.qasr.spawners > 0, `pigeon roosts placed (${r.qasr.spawners})`);
+        check(r.qasr.zone === 'souk' && r.qasr.souk > 0.6, `inside the covered souk the souk reverb takes over (zone ${r.qasr.zone}, weight ${r.qasr.souk})`);
+        check(r.qasr.soukBed, 'souk room tone bed fades in inside the souk');
+        check(r.qasr.puddle, 'footsteps by the broken pipe land in puddles');
+      }
+    }
   } catch (err) { failures.push(String(err.stack || err)); console.error(err); }
   finally { await browser.close(); server.close(); }
   for (const e of [...new Set(errors)]) check(false, `game console error: ${e}`);

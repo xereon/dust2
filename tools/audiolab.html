@@ -115,8 +115,8 @@ async function buildUI() {
     ['Handling', (n) => /^(deploy_|wpn_|knife_)/.test(n)],
     ['Shells', (n) => /^shell_/.test(n)],
     ['Grenades', (n) => /^(nade_|he_|flash_|tinnitus|smoke_|molotov|fire_|decoy)/.test(n)],
-    ['Bomb', (n) => /^bomb_/.test(n)],
-    ['UI & music', (n) => /^(ui_|radio_|stinger_)/.test(n)],
+    ['Breach charge', (n) => /^(charge_|bomb_)/.test(n)],
+    ['UI & music', (n) => /^(ui_|radio_|music_)/.test(n)],
     ['Ambience', (n) => /^amb_/.test(n)],
   ];
   for (const [title, test] of groups) {
@@ -131,7 +131,7 @@ async function buildUI() {
         const a = await ensureAudio();
         a.bank.bump([n]);
         const go = () => {
-          if (/_loop$|^amb_(wind|powerbox|tarp)$/.test(n)) { const h = a.startLoop(n, a.profileOf(n).spatial ? new THREE.Vector3(200, 64, -200) : null); setTimeout(() => h?.stop(0.5), 6000); }
+          if (catalog?.soundDef(n)?.loop || n === 'charge_disarm') { const h = a.startLoop(n, a.profileOf(n).spatial ? new THREE.Vector3(200, 64, -200) : null); setTimeout(() => h?.stop(0.5), 6000); }
           else if (a.profileOf(n).spatial) a.playAt(n, new THREE.Vector3(0, 64, -Math.min(300, a.profileOf(n).ref)), { occlude: false });
           else a.play(n);
         };
@@ -141,7 +141,7 @@ async function buildUI() {
     }
     $('groups').appendChild(sec);
     const opt = document.createElement('optgroup'); opt.label = title;
-    for (const n of names.filter(test)) if (!/_2d$|^(ui_|radio_|stinger_|tinnitus|amb_wind)/.test(n)) { const o = document.createElement('option'); o.value = o.textContent = n; opt.appendChild(o); }
+    for (const n of names.filter(test)) if (!/_2d$|^(ui_|radio_|music_|tinnitus|amb_wind|amb_room_)/.test(n)) { const o = document.createElement('option'); o.value = o.textContent = n; opt.appendChild(o); }
     if (opt.children.length) $('padSound').appendChild(opt);
   }
   $('padSound').value = 'weapon_ak47_fire';
@@ -329,10 +329,10 @@ const SCRIPTS = {
     needs: (o) => [o.name, o.name + '_far'].filter((n) => catalogHas(n)),
     run(a, o, at) { at(0.1, () => a.playAt(o.name, V(...o.pos), { occlude: o.occlude !== false, jitter: 0, variant: 0 })); },
   },
-  // reference mix: local AK spray, far AWP, suppressed M4, enemy footsteps, HE, headshot, bomb beeps, wind, UI, stinger
+  // reference mix: local AK spray, far AWP, suppressed M4, enemy footsteps, HE, headshot, charge pulses, wind, UI, stinger
   mix: {
     needs: ['weapon_ak47_fire_2d', 'weapon_ak47_fire', 'weapon_awp_fire', 'weapon_awp_fire_far', 'weapon_m4a1s_fire', 'footstep_concrete',
-      'footstep_sand', 'he_explode', 'he_explode_far', 'hit_head_helmet', 'bomb_beep', 'amb_wind', 'ui_click', 'stinger_ct_win',
+      'footstep_sand', 'he_explode', 'he_explode_far', 'hit_head_helmet', 'charge_pulse', 'amb_wind', 'ui_click', 'music_win_wardens',
       'impact_concrete', 'ir_open', 'ir_room', 'ir_tunnel', 'shell_rifle_hard'],
     run(a, o, at) {
       at(0.02, () => a.ambient._tryWind());
@@ -343,9 +343,9 @@ const SCRIPTS = {
       for (let i = 0; i < 8; i++) at(4.6 + i * 0.33, () => a.playAt(i < 4 ? 'footstep_sand' : 'footstep_concrete', V(400 - i * 30, 2, -300 + i * 20)));
       at(7.0, () => a.playAt('he_explode', V(-600, 20, -500)));
       at(8.2, () => a.playAt('hit_head_helmet', V(300, 64, -300)));
-      for (let i = 0; i < 6; i++) at(8.6 + i * 0.5, () => a.playAt('bomb_beep', V(500, 10, 200), { jitter: 0 }));
+      for (let i = 0; i < 6; i++) at(8.6 + i * 0.5, () => a.playAt('charge_pulse', V(500, 10, 200), { jitter: 0, variant: i & 1 }));
       at(9.0, () => a.play('ui_click'));
-      at(9.4, () => a.play('stinger_ct_win', { jitter: 0 }));
+      at(9.4, () => a.play('music_win_wardens', { jitter: 0 }));
     },
   },
 };

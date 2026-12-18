@@ -8,6 +8,8 @@ import * as F from './foley.js';
 import * as X from './explosives.js';
 import * as M from './music.js';
 import * as A from './ambience.js';
+import * as CH from './charge.js';
+import * as Z from './sirocco.js';
 
 export const SR = 48000;
 export const WEAPON_KEYS = ['knife', 'glock', 'usp', 'p250', 'deagle', 'tec9', 'fiveseven', 'dualberettas', 'cz75a', 'mp9', 'mac10', 'mp5sd',
@@ -33,6 +35,8 @@ function def(name, gen, { vars = 1, sr = SR, tier = 2, loop = false, norm = 0.89
 def('ir_open', (s) => A.irOpen(s), { tier: 0, raw: true });
 def('ir_room', (s) => A.irRoom(s), { tier: 0, raw: true });
 def('ir_tunnel', (s) => A.irTunnel(s), { tier: 0, raw: true });
+def('ir_souk', (s) => A.irSouk(s), { tier: 1, raw: true });
+def('ir_court', (s) => A.irCourt(s), { tier: 1, raw: true });
 
 // --- guns
 for (const k of Object.keys(GUN_DEFS)) {
@@ -85,6 +89,7 @@ def('decoy_pop', (s) => X.decoyPop(s), { tier: 2 });
 
 // --- foley
 for (const surf of F.FOOT_SURFACES) def(`footstep_${surf}`, (s) => F.footstep(s, surf), { vars: 6, tier: 0 });
+for (const surf of F.FOOT_SURFACES_LATE) def(`footstep_${surf}`, (s) => F.footstep(s, surf), { vars: 6, tier: 1 });
 def('jump', (s) => F.jump(s), { vars: 3, tier: 1 });
 def('land', (s) => F.land(s), { vars: 3, tier: 1 });
 def('crouch', (s) => F.crouch(s), { vars: 2, tier: 2 });
@@ -96,14 +101,14 @@ def('hit_head', (s) => F.hitHead(s), { vars: 3, tier: 0 });
 def('hit_body', (s) => F.hitBody(s), { vars: 3, tier: 0 });
 def('hit_kevlar', (s) => F.hitKevlar(s), { vars: 3, tier: 0 });
 
-// --- bomb
-def('bomb_key', (s, v) => X.bombKey(s, v), { vars: 7, tier: 2 });
-def('bomb_plant', (s) => X.bombPlant(s), { vars: 2, tier: 2 });
-def('bomb_arm', (s) => X.bombArm(s), { tier: 2 });
-def('bomb_beep', (s) => X.bombBeep(s), { tier: 2 });
-def('bomb_final', (s) => X.bombFinal(s), { tier: 3 });
-def('bomb_defusing', (s) => X.bombDefusing(s), { vars: 2, tier: 2 });
-def('bomb_defused', (s) => X.bombDefused(s), { tier: 2 });
+// --- the breach charge (internal key c4): SIROCCO's own set, see charge.js
+def('charge_plant', (s) => CH.plant(s), { vars: 2, tier: 2 });
+def('charge_arm', (s) => CH.arm(s), { tier: 2 });
+def('charge_pulse', (s, v) => CH.pulse(s, v), { vars: 2, tier: 2 });   // variant 0 lub, 1 dub
+def('charge_pulse_hot', (s) => CH.pulseHot(s), { vars: 2, tier: 2 });
+def('charge_final', (s) => CH.final(s), { tier: 3 });
+def('charge_disarm', (s) => CH.disarm(s), { tier: 2 });
+def('charge_disarmed', (s) => CH.disarmed(s), { tier: 2 });
 def('bomb_explode', (s) => X.explosion(s, 1.7, false), { vars: 2, tier: 3 });
 def('bomb_explode_far', (s) => X.explosion(s, 1.7, true), { sr: 16000, tier: 3 });
 
@@ -114,17 +119,30 @@ def('ui_buy', (s) => M.uiBuy(s), { vars: 2, tier: 1 });
 def('ui_deny', (s) => M.uiDeny(s), { tier: 1 });
 def('radio_go', (s) => M.radioGo(s), { vars: 2, tier: 1 });
 def('radio_chirp', (s) => M.radioChirp(s), { vars: 3, tier: 1 });
-def('stinger_ct_win', (s) => M.stingerCT(s), { tier: 3 }); // on demand: requested when a round goes live
-def('stinger_t_win', (s) => M.stingerT(s), { tier: 3 });
-def('stinger_mvp', (s) => M.stingerMVP(s), { tier: 3 });
-def('stinger_bomb10', (s) => M.stingerBomb10(s), { tier: 3 });
+// SIROCCO music (sirocco.js): rendered on demand — the stingers once a match starts, the menu
+// theme as soon as the menu is on screen
+def('music_round_start', (s) => Z.roundStart(s), { tier: 3 });
+def('music_win_raiders', (s) => Z.winRaiders(s), { tier: 3 });
+def('music_win_wardens', (s) => Z.winWardens(s), { tier: 3 });
+def('music_mvp', (s) => Z.mvp(s), { tier: 3 });
+def('music_charge10', (s) => Z.charge10(s), { tier: 3 });
+def('music_menu', (s) => Z.menuTheme(s), { tier: 3, loop: true, sr: 32000 });
 
 // --- ambience
 def('amb_wind', (s) => A.windBed(s), { tier: 1, loop: true, sr: 24000, norm: 0.89 });
-def('amb_bird', (s) => A.bird(s), { vars: 5, tier: 2, sr: 32000 });
+def('amb_pigeon', (s, v) => A.pigeon(s, v % 3), { vars: 3, tier: 2, sr: 32000 });
+def('amb_wings', (s) => A.pigeon(s, 3), { vars: 2, tier: 2, sr: 32000 });
+def('amb_swifts', (s) => A.swifts(s), { vars: 3, tier: 2, sr: 32000 });
 def('amb_rattle', (s) => A.farRattle(s), { vars: 4, tier: 2, sr: 32000 });
 def('amb_powerbox', (s) => A.powerHum(s), { tier: 2, loop: true, sr: 24000 });
 def('amb_tarp', (s) => A.tarpFlap(s), { tier: 2, loop: true, sr: 32000 });
+// Qasr soundscape
+def('amb_gust', (s) => A.streetGust(s), { tier: 2, loop: true, sr: 24000 });
+def('amb_awning', (s) => A.awning(s), { tier: 2, loop: true, sr: 32000 });
+def('amb_drip', (s) => A.drip(s), { tier: 2, loop: true, sr: 32000 });
+def('amb_market', (s) => A.marketBabble(s), { tier: 2, loop: true, sr: 16000 });
+def('amb_generator', (s) => A.generator(s), { tier: 2, loop: true, sr: 16000 });
+def('amb_room_souk', (s) => A.soukTone(s), { tier: 2, loop: true, sr: 24000 });
 
 export const catalog = C;
 export const soundNames = () => [...C.keys()];

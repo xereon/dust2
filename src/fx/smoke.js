@@ -85,7 +85,9 @@ export class SmokeVolume {
     this.anchor = new Int32Array(NCELL);
     this.coarse = new Uint8Array(NCOARSE);
     this.heap = new Heap(NCELL);
-    this.filled = new Int32Array(SMOKE.BUDGET + 8);
+    this.filled = new Int32Array(NCELL);
+    this.occf = new Float32Array(NCELL);   // per-voxel occupancy (columns are fractional)
+    this.life = SMOKE.LIFE;
     this.pslots = new Int32Array(SMOKE.PER);
     this.pcell = new Int32Array(SMOKE.PER);
     this.pos = new THREE.Vector3();
@@ -112,10 +114,10 @@ export class SmokeVolume {
   stop() {
     if (!this.active) return;
     const now = this.sys.now;
-    if (now < this.t0 + SMOKE.HOLD) this.t0 = now - SMOKE.HOLD;
+    if (now < this.t0 + this.hold) this.t0 = now - this.hold;
     if (this.done) this.relight();
   }
-  get endTime() { return this.t0 + SMOKE.LIFE; }
+  get endTime() { return this.t0 + this.life; }
 
   start(pos, now, rand) {
     this.active = true; this.done = false; this.lit = false;
@@ -125,6 +127,8 @@ export class SmokeVolume {
     this.wsun.fill(-1); this.wsky.fill(-1); this.touched.fill(0); this.nn = 0;
     this.bmin[0] = this.bmin[1] = this.bmin[2] = 1e9; this.bmax[0] = this.bmax[1] = this.bmax[2] = -1e9;
     this.relightT = -1; this.lightFade = 1;
+    this.kind = 0; this.hold = SMOKE.HOLD; this.life = SMOKE.LIFE; this.densityScale = 1;
+    this.occf.fill(0);
     this.sys.vr.clearSlab(this.index);
     this.pos.copy(pos);
     const col = World.collision;
@@ -163,7 +167,59 @@ export class SmokeVolume {
     return Math.sqrt(dx * dx + dy * dy + dz * dz);
   }
   revealT(d) { return this.t0 + 0.05 + 0.8 * Math.pow(d / 200, 1.2); }
-  fadeT(d, c) { return this.t0 + SMOKE.HOLD + (1 - Math.min(1, d / this.maxD)) * 1.4 + hash1(c) * 0.7; }
+  fadeT(d, c) {
+    const e = Math.min(1, d / this.maxD);
+    // grenades thin from the rim inward; columns lose their base first (the plume detaches)
+    return this.t0 + this.hold + (this.kind ? e : 1 - e) * 1.4 + (this.kind ? 0 : hash1(c) * 0.7);
+  }
+
+  /** Fire smoke column: a leaning, widening plume over (pos), stopped by ceilings/overhangs. */
+  startColumn(pos, now, life) {
+    this.active = true; this.done = true; this.lit = false;
+    this.kind = 1; this.t0 = now; this.hold = Math.max(1, life - 1.0); this.life = life + 1.6; this.densityScale = 0.75;
+    this.nfilled = 0; this.np = 0; this.maxD = 1; this.nn = 0; this.relightT = -1; this.lightFade = 1;
+    this.state.fill(0); this.occf.fill(0); this.wsun.fill(-1); this.wsky.fill(-1); this.touched.fill(0);
+    this.bmin[0] = this.bmin[1] = this.bmin[2] = 1e9; this.bmax[0] = this.bmax[1] = this.bmax[2] = -1e9;
+    this.sys.vr.clearSlab(this.index);
+    this.pos.copy(pos);
+    const col = World.collision;
+    this.groundY = pos.y;
+    if (col) {
+      _a.copy(pos).setY(pos.y + 8); _b.copy(pos).setY(pos.y - 160);
+      const tr = col.rayTrace(_a, _b, MASK_VISIBLE);
+      if (tr.fraction < 1) this.groundY = tr.endpos.y;
+    }
+    this.origin.set(pos.x - (GX / 2 + 0.5) * CELL, this.groundY - CELL, pos.z - (GZ / 2 + 0.5) * CELL);
+    this.src.copy(pos);
+    const wx = 0.2, wz = 0.07;   // light breeze: the plume leans downwind
+    for (let k = 0; k < GZ; k++) for (let i = 0; i < GX; i++) {
+      let open = true;
+      for (let j = 0; j < GY && open; j++) {
+        const h = this.origin.y + (j + 0.5) * CELL - this.groundY;
+        if (h < 0) continue;
+        const x = this.origin.x + (i + 0.5) * CELL, z = this.origin.z + (k + 0.5) * CELL;
+        const dx = x - (pos.x + wx * h), dz = z - (pos.z + wz * h);
+        const dist = Math.sqrt(dx * dx + dz * dz);
+        const r = 36 + h * 0.28;
+        if (dist > r) continue;
+        const occ = (1 - smooth(r * 0.4, r, dist)) * (1 - smooth(210, 330, h));
+        if (occ < 0.04) continue;
+        _a.set(x, this.origin.y + (j + 0.5) * CELL, z);
+        if (col && (col.pointContents(_a) & MASK_VISIBLE)) { open = false; continue; }
+        const c = this.idx(i, j, k);
+        this.state[c] = 2;
+        this.filled[this.nfilled++] = c;
+        const d = h + dist * 0.4;
+        this.dist[c] = d;
+        if (d > this.maxD) this.maxD = d;
+        this.writeVoxel(c, i, j, k, d, occ);
+      }
+    }
+    this.radius = 200;
+    this.relightVolume(now, 300);
+    SmokeVolumeRenderer.ambient(_a.copy(this.pos).setY(this.groundY + 120), this.ambUp, this.ambDn);
+    return this;
+  }
 
   /** Run up to n flood-fill expansions. */
   expand(n) {
@@ -233,11 +289,12 @@ export class SmokeVolume {
   }
 
   /** Volume texture: occupancy + path distance, dilated one cell into open neighbours. */
-  writeVoxel(c, i, j, k, d) {
+  writeVoxel(c, i, j, k, d, occ = 1) {
     const vr = this.sys.vr, D = vr.data, s = this.index;
     const g = Math.max(0, Math.min(255, Math.round(d / SMOKE.MAXDIST * 255)));
     let o = vr.texel(s, i, j, k);
-    D[o] = 255; D[o + 1] = g;
+    D[o] = Math.round(occ * 255); D[o + 1] = g;
+    this.occf[c] = occ;
     vr.dirty = true;
     const bm = this.bmin, bx = this.bmax;
     if (i < bm[0]) bm[0] = i; if (j < bm[1]) bm[1] = j; if (k < bm[2]) bm[2] = k;
@@ -367,8 +424,8 @@ export class SmokeVolume {
     const r = this.revealT(d);
     const f = this.fadeT(d, c);
     // same shape as the raymarch: reveal front, dissipation, noise-free rim falloff, blasts
-    const rim = 1 - smooth(0.58, 1.06, d / Math.max(this.maxD, 1));
-    return smooth(r - 0.15, r + 0.45, t) * (1 - smooth(f, f + 1.8, t)) * rim * this.sys.blastFactor(this.cellCenter(c, _d), t);
+    const rim = this.kind ? this.densityScale : 1 - smooth(0.58, 1.06, d / Math.max(this.maxD, 1));
+    return smooth(r - 0.15, r + 0.45, t) * (1 - smooth(f, f + 1.8, t)) * rim * this.occf[c] * this.sys.blastFactor(this.cellCenter(c, _d), t);
   }
 
   /** Trilinear density at a point. */
@@ -501,10 +558,21 @@ export class SmokeSystem {
 
     this.vols = [];
     for (let i = 0; i < SMOKE.MAX; i++) this.vols.push(new SmokeVolume(this, i));
+    // fire smoke columns share the volume renderer (slots after the grenades) but never
+    // count for gameplay occlusion
+    this.cols = [new SmokeVolume(this, SMOKE.MAX), new SmokeVolume(this, SMOKE.MAX + 1)];
+    this.all = [...this.vols, ...this.cols];
     this.keys = new Float64Array(this.cap);
     this.vmin = Infinity; this.vmax = -1;
     this._sortedFor = null;
     this._camPos = new THREE.Vector3();
+  }
+
+  spawnColumn(pos, now, life) {
+    if (!this.volumetric) return null;
+    let v = this.cols.find((x) => !x.active);
+    if (!v) { v = this.cols.reduce((a, b) => (a.t0 < b.t0 ? a : b)); v.kill(); }
+    return v.startColumn(pos, now, life);
   }
 
   spawn(pos, now, rand) {
@@ -599,18 +667,18 @@ export class SmokeSystem {
     this.vr.enabled = this.volumetric;
     this.mesh.visible = !this.volumetric;
     let nAct = 0;
-    for (const v of this.vols) {
-      if (v.active && now > v.t0 + SMOKE.LIFE + 1) v.kill();
+    for (const v of this.all) {
+      if (v.active && now > v.t0 + v.life + 1) v.kill();
       if (!v.active) { this.vr.setVolume(v.index, null); continue; }
       if (!v.done) v.expand(SMOKE.POPS);
       const age = now - v.t0;
       v.age = age;
       // light thins with the cloud as it dissipates
-      v.lightFade = 1 - 0.75 * smooth(SMOKE.HOLD - 0.3, SMOKE.LIFE, age);
+      v.lightFade = 1 - 0.75 * smooth(v.hold - 0.3, v.life, age);
       if (this.volumetric && v.nfilled > 0) {
         // re-light while the front is revealing / the cloud is fading / a blast is tearing it
-        const busy = age < 3.2 || age > SMOKE.HOLD - 0.4 || now - this.lastBlast < 5;
-        if (v.relightT < 0 || (busy && now - v.relightT > 0.12)) v.relightVolume(now, v.done ? 1e9 : 250);
+        const busy = age < 3.2 || age > v.hold - 0.4 || now - this.lastBlast < 5;
+        if (v.relightT < 0 || (busy && now - v.relightT > 0.12)) v.relightVolume(now, v.done && !v.kind ? 1e9 : 300);
       }
       this.vr.setVolume(v.index, v.nfilled > 0 ? v : null);
       if (v.nfilled > 0) nAct++;
@@ -683,5 +751,5 @@ export class SmokeSystem {
     for (const v of this.vols) if (v.active) d = Math.max(d, v.density(p, t));
     return d;
   }
-  clear() { for (const v of this.vols) if (v.active) v.kill(); this.inside = 0; this.fog.visible = false; }
+  clear() { for (const v of this.all) if (v.active) v.kill(); this.inside = 0; this.fog.visible = false; }
 }

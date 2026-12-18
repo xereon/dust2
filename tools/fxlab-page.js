@@ -84,6 +84,7 @@ async function bootScene() {
   buildCourtyard(T);
   await pipe.setMap?.(World.map);
 
+  if (params.get('nobake')) globalThis.__fxNoBake = true;
   const { FX } = await import('../src/fx/index.js');
   World.fx = new FX();
   L.fx = World.fx;
@@ -339,6 +340,24 @@ const SHOTS = {
     cam: [v3(-60, 70, -210), 7, 121], t: 3,
     acts: (fx) => [[0, () => { fx.blood(v3(-150, 62, -330), v3(0.05, -0.05, -1), 1); }], [0.03, () => fx.blood(v3(-160, 48, -334), v3(-0.1, -0.15, -1), 1)]],
   },
+  impact_plaster: {
+    cam: [v3(-200, 90, -250), 4, 90, 60], t: 0.6,
+    acts: (fx) => sprayOnWall(fx, 0, 5, -240, 100, -380, 'plaster', 40),
+  },
+  impact_stone: {
+    cam: [v3(-200, 90, -250), 4, 90, 60], t: 0.25,
+    acts: (fx) => sprayOnWall(fx, 0, 5, -240, 100, -380, 'rock', 40),
+  },
+  impact_metal: {
+    cam: [v3(280, 100, -260), 10, 90, 60], t: 0.12,
+    acts: (fx) => sprayOnWall(fx, 0, 4, 280, 110, -376, 'metaldoor', 30),
+  },
+  impact_water: {
+    cam: [v3(0, 50, 110), 18, 90, 60], t: 0.18,
+    acts: (fx) => [0, 1, 2].map((i) => [i * 0.07, () => fx.impact(v3(-40 + i * 40, 0, 0), v3(0, 1, 0), 'water')]),
+  },
+  ambient_street: { cam: [v3(-300, 64, 380), 2, 70], t: 6, ambient: true, acts: () => [] },
+  he_mid: { cam: [v3(0, 80, 420), 3, 90], t: 0.22, acts: (fx) => [[0, () => fx.explosion(v3(0, 2, 0))]] },
   smoke_0_5s: { cam: [v3(0, 90, 520), 5, 90], t: 0.5, acts: (fx) => [[0, () => { L.smoke = fx.smoke(v3(0, 2, 0)); }]] },
   smoke_1s: { cam: [v3(0, 90, 520), 5, 90], t: 1.0, acts: (fx) => [[0, () => { L.smoke = fx.smoke(v3(0, 2, 0)); }]] },
   smoke_3s: { cam: [v3(0, 90, 520), 5, 90], t: 3, acts: (fx) => [[0, () => { L.smoke = fx.smoke(v3(0, 2, 0)); }]] },
@@ -385,6 +404,8 @@ async function run(name) {
   const fx = L.fx;
   fx.reset(true);
   fx.reseed(1337);
+  if (fx._quality !== World.quality) fx.applyQuality();
+  World.cvar.fx_ambient = S.ambient ? 1 : 0;
   World.paused = false;
   L.gun.visible = !!S.gun;
   L.local.alive = !S.dead;

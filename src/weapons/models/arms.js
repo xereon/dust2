@@ -241,11 +241,12 @@ function template(team) {
   sb.add(st.palm, G.deform(G.box(1.3, 0.1, 0.8, { r: 0.06 }), (v) => { v.y -= 0.3 * v.x * v.x; }, 70), arm, world[arm], { m: M([0.1, 0.9, cuffLen * 0.45]) });
   sb.add('steel', G.box(0.26, 0.08, 0.26, { r: 0.03 }), arm, world[arm], { m: M([0.1, 0.98, cuffLen * 0.45]) });
   if (st.wrap) {
-    // cloth strips wound round the forearm over the sleeve: overlapping tilted turns
-    for (let i = 0; i < 9; i++) {
-      const u = 2.5 + i * 0.62, r = 1.66 + 0.05 * (u - 2) - 0.0012 * (u - 2) * (u - 2);
-      const g = G.deform(G.torus(r, 0.2, { rs: 5, ts: 22 }), (v) => { v.z *= 0.55; v.y *= 0.86; }, 70);
-      sb.add(st.wrap, g, arm, world[arm], { m: M([0, 0, u], [i % 2 ? 12 : -10, 0, i * 37]) });
+    // cloth strips wound round the forearm over the sleeve: wide flat overlapping turns
+    for (let i = 0; i < 8; i++) {
+      const u = 2.2 + i * 0.68, r = 1.72 + 0.05 * (u - 2) - 0.0012 * (u - 2) * (u - 2);
+      const g = G.lathe([[r * 0.98, 0], [r + 0.1, 0.06], [r + 0.12, 0.42], [r + 0.04, 0.8], [r * 0.97, 0.84]], 24, { crease: 70 });
+      g.scale(1, 0.86, 1);
+      sb.add(st.wrap, g, arm, world[arm], { m: M([0, 0, u + 0.84], [i % 2 ? 9 : -7, i % 2 ? 6 : -5, i * 37]), c: i % 3 === 1 ? 0xc8c8c8 : 0xffffff });
     }
   }
 

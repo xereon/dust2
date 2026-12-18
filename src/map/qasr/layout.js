@@ -59,7 +59,7 @@ export function build(K) {
 
   // ======================================================================== WEST LANE -> A
   K.region('potters', zy(rect(-1500, -1950, -1160, -1100), -1950, 0, -1100, 48), {
-    mat: 'paving_setts', top: 380, wallMat: 'plaster_white', cornice: COR, paint: blue,
+    mat: 'paving_setts', top: 380, wallMat: 'ochre_plaster', cornice: COR, paint: blue,
   });
   K.stairs('olive_st', [[-1500, -1100], [-1160, -1100], [-1160, -950], [-1500, -950]], 48, Z.a, 3,
     { mat: 'stone_block', tops: { e: 390, w: 390 }, wallMats: { e: 'plaster_white', w: 'plaster_white' } });
@@ -75,7 +75,7 @@ export function build(K) {
   // lower court (fountain) with a stair notch, two terraces stepping up toward the Wardens
   K.region('a_court', zc([[-1900, -100], [-1700, -100], [-1520, -100], [-1000, -100], [-1000, 600], [-1500, 600], [-1500, 480],
     [-1650, 480], [-1650, 600], [-1900, 600]], Z.a), {
-    mat: 'flagstone', top: 470, tops: { e: 400 }, wallMat: 'plaster_white', cornice: COR, paint: ochre, windows: 'arched',
+    mat: 'flagstone', top: 470, tops: { e: 400 }, wallMat: 'limewash', cornice: COR, paint: ochre, windows: 'arched',
   });
   K.stairs('a_st1', [[-1650, 480], [-1500, 480], [-1500, 600], [-1650, 600]], Z.a, Z.a1, 3, { mat: 'stone_block' });
   K.region('a_terr1', zc([[-1900, 600], [-1650, 600], [-1500, 600], [-1000, 600], [-1000, 850], [-1250, 850], [-1300, 850],
@@ -85,8 +85,8 @@ export function build(K) {
   K.stairs('a_st2', [[-1450, 730], [-1300, 730], [-1300, 850], [-1450, 850]], Z.a1, Z.a2, 3, { mat: 'stone_block' });
   // shaded loggia at the east end of the first terrace
   K.region('a_loggia', zc(rect(-1250, 850, -1000, 1100), Z.a1), {
-    mat: 'tile_floor#polish', ceil: Z.a1 + 150, ceilMat: 'wood_planks', top: 560, wallMat: 'plaster_white', base: false,
-    beams: { dir: 'y', step: 64, w: 8, h: 9 },
+    mat: 'zellige', ceil: Z.a1 + 150, ceilMat: 'cedar', top: 560, wallMat: 'plaster_white', base: false,
+    beams: { dir: 'y', step: 64, w: 8, h: 9, mat: 'cedar' },
   });
   K.region('a_terr2', zc(rect(-1900, 850, -1250, 1100), Z.a2), {
     mat: 'flagstone', top: 600, wallMat: 'stone_block', cornice: COR, edgeMat: 'stone_block',
@@ -137,28 +137,28 @@ export function build(K) {
   K.stairs('b_st', [[1300, 800], [1550, 800], [1550, 1150], [1300, 1150]], Z.b, Z.cit, 12,
     { mat: 'stone_block', tops: { e: 560, w: 560 }, wallMats: { e: 'plaster_white', w: 'plaster_white' } });
   K.region('caravan', zc(rect(1300, 540, 1800, 800), Z.b), {
-    mat: 'cobblestone', top: 470, wallMat: 'plaster_white', cornice: COR, paint: ochre, windows: 'arched',
+    mat: 'cobblestone', top: 470, wallMat: 'ochre_plaster', cornice: COR, paint: ochre, windows: 'arched',
   });
 
   // ======================================================================== OBJECTIVE B: the souk hall
-  K.region('souk_n', zc(rect(1450, 500, 1650, 540), Z.b), { mat: 'flagstone#polish', ceil: Z.b + 150, wallMat: 'stone_block', base: false });
+  K.region('souk_n', zc(rect(1450, 500, 1650, 540), Z.b), { mat: 'polished_stone', ceil: Z.b + 150, wallMat: 'stone_block', base: false });
   K.region('souk', zc(rect(1150, -200, 1950, 500), Z.b), {
-    mat: 'flagstone#polish', ceil: Z.b + 248, ceilTop: Z.b + 320, ceilMat: 'wood_planks', wallMat: 'plaster_wall#warm', base: { h: 22, out: 3, mat: 'tile_wall' },
+    mat: 'polished_stone#warm', ceil: Z.b + 248, ceilTop: Z.b + 320, ceilMat: 'cedar', latticeMat: 'cedar', wallMat: 'plaster_wall#warm', base: { h: 22, out: 3, mat: 'tile_wall' },
     skylights: [
-      { x0: 1280, y0: -96, x1: 1392, y1: 16 }, { x0: 1712, y0: -96, x1: 1824, y1: 16 },
-      { x0: 1280, y0: 288, x1: 1392, y1: 400 }, { x0: 1712, y0: 288, x1: 1824, y1: 400 },
-      { x0: 1488, y0: 88, x1: 1616, y1: 216, step: 21 },
+      { x0: 1256, y0: -120, x1: 1400, y1: 24, step: 24 }, { x0: 1704, y0: -120, x1: 1848, y1: 24, step: 24 },
+      { x0: 1256, y0: 280, x1: 1400, y1: 424, step: 24 }, { x0: 1704, y0: 280, x1: 1848, y1: 424, step: 24 },
+      { x0: 1464, y0: 64, x1: 1640, y1: 240, step: 22 },
     ],
-    beams: { dir: 'y', step: 100, w: 10, h: 12 },
+    beams: { dir: 'y', step: 100, w: 10, h: 12, mat: 'cedar' },
   });
-  K.region('souk_s', zc(rect(1500, -240, 1700, -200), Z.b), { mat: 'flagstone#polish', ceil: Z.b + 150, wallMat: 'stone_block', base: false });
-  K.region('souk_w', zc(rect(1100, 50, 1150, 200), Z.b), { mat: 'flagstone#polish', ceil: Z.b + 136, wallMat: 'stone_block', base: false });
+  K.region('souk_s', zc(rect(1500, -240, 1700, -200), Z.b), { mat: 'polished_stone', ceil: Z.b + 150, wallMat: 'stone_block', base: false });
+  K.region('souk_w', zc(rect(1100, 50, 1150, 200), Z.b), { mat: 'polished_stone', ceil: Z.b + 136, wallMat: 'stone_block', base: false });
 
   // ======================================================================== EAST LANE -> B
   K.region('awnings', zy(rect(1100, -1950, 1400, -1250), -1950, 0, -1250, 48), {
     mat: 'paving_setts', top: 400, wallMat: 'plaster_white', cornice: COR, paint: blue, vary: true,
   });
-  K.region('spice', zc(rect(1100, -1250, 1750, -950), 48), { mat: 'cobblestone', top: 430, wallMat: 'plaster_white', cornice: COR, paint: ochre });
+  K.region('spice', zc(rect(1100, -1250, 1750, -950), 48), { mat: 'cobblestone', top: 430, wallMat: 'ochre_plaster', cornice: COR, paint: ochre });
   K.region('b_porch', zy(rect(1450, -950, 1750, -240), -950, 48, -240, Z.b), {
     mat: 'paving_setts', top: 450, wallMat: 'plaster_white', cornice: COR, paint: green,
   });

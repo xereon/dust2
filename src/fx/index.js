@@ -24,6 +24,7 @@ import { LightPool } from './lights.js';
 import { SmokeSystem } from './smoke.js';
 import { Distortion } from './distort.js';
 import { bakeFireball } from './fireball.js';
+import { Ambient } from './ambient.js';
 import { FireSystem } from './fire.js';
 import { Flash } from './flash.js';
 import { impactFx, bloodFx, feetDust } from './impacts.js';
@@ -44,6 +45,13 @@ defCvar('fx_shake', 1, 0, 3, 'explosion view punch scale');
 defCvar('fx_flash_whiteout', 0, 0, 1, 'FX draws the flash white-out itself (HUD normally does)');
 defCvar('fx_decals', 1, 0, 1, 'impact decals');
 defCvar('fx_distort', 1, 0, 2, 'heat haze / shock distortion strength (0 = off)');
+defCvar('fx_ambient', 1, 0, 1, 'ambient atmosphere (dust sheets, sunbeam motes, scraps)');
+defCvar('fx_amb_dust', 1, 0, 3, 'wind-blown dust sheet rate');
+defCvar('fx_amb_motes', 1, 0, 3, 'sunbeam dust mote rate');
+defCvar('fx_amb_mote_bright', 1, 0, 4, 'sunbeam mote brightness');
+defCvar('fx_amb_scraps', 1, 0, 4, 'blowing paper / cloth scrap rate');
+defCvar('fx_wind', 70, 0, 300, 'ambient wind speed (u/s)');
+defCvar('fx_fire_column', 1, 0, 1, 'raymarched smoke column over incendiary fires');
 defCvar('fx_smoke_vol', 1, 0, 1, 'raymarched volumetric smoke (0 = billboard fallback)');
 defCvar('fx_smoke_steps', 48, 12, 96, 'smoke raymarch steps');
 defCvar('fx_smoke_res', 0.5, 0.25, 1, 'smoke raymarch resolution scale');
@@ -53,10 +61,14 @@ defCvar('fx_smoke_ambient', 1, 0, 3, 'smoke ambient (sky/GI) multiplier');
 
 // Quality presets for every FX cvar (applied when World.quality changes; still tweakable after).
 export const FX_PRESETS = {
-  low: { fx_smoke_vol: 0, fx_smoke_steps: 24, fx_smoke_res: 0.5, fx_smoke_shadow: 0, fx_distort: 0 },
-  medium: { fx_smoke_vol: 1, fx_smoke_steps: 32, fx_smoke_res: 0.5, fx_smoke_shadow: 0, fx_distort: 1 },
-  high: { fx_smoke_vol: 1, fx_smoke_steps: 48, fx_smoke_res: 0.5, fx_smoke_shadow: 1, fx_distort: 1 },
-  ultra: { fx_smoke_vol: 1, fx_smoke_steps: 64, fx_smoke_res: 0.67, fx_smoke_shadow: 1, fx_distort: 1 },
+  low: { fx_smoke_vol: 0, fx_smoke_steps: 24, fx_smoke_res: 0.5, fx_smoke_shadow: 0, fx_distort: 0, fx_fire_column: 0,
+    fx_ambient: 0, fx_amb_dust: 0, fx_amb_motes: 0, fx_amb_scraps: 0 },
+  medium: { fx_smoke_vol: 1, fx_smoke_steps: 32, fx_smoke_res: 0.5, fx_smoke_shadow: 0, fx_distort: 1, fx_fire_column: 1,
+    fx_ambient: 1, fx_amb_dust: 0.5, fx_amb_motes: 0.5, fx_amb_scraps: 0.5 },
+  high: { fx_smoke_vol: 1, fx_smoke_steps: 48, fx_smoke_res: 0.5, fx_smoke_shadow: 1, fx_distort: 1, fx_fire_column: 1,
+    fx_ambient: 1, fx_amb_dust: 1, fx_amb_motes: 1, fx_amb_scraps: 1 },
+  ultra: { fx_smoke_vol: 1, fx_smoke_steps: 64, fx_smoke_res: 0.67, fx_smoke_shadow: 1, fx_distort: 1, fx_fire_column: 1,
+    fx_ambient: 1, fx_amb_dust: 1.5, fx_amb_motes: 1.5, fx_amb_scraps: 1 },
 };
 
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _n = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
@@ -85,28 +97,19 @@ export class FX {
     if (this.vpool) vscene.add(this.vpool.mesh);
     this.decals = new Decals(scene, this.textures);
     // decals are the first FX transparent draw: grab scene depth there for soft particles
-    this.decals.mesh.onBeforeRender = (renderer, sc, camera) => this.depth.capture(renderer, camera);
+    this.decals.mesh.onBeforeRender = (renderer, sc, camera) => { if (!this._baked) this._bake(renderer); this.depth.capture(renderer, camera); };
     this.tracers = new Tracers(scene);
     this.shells = new Shells(scene);
     this.lights = new LightPool(scene, 3);
     this.smokes = new SmokeSystem(scene, this.textures.particles);
     this.smokes.onVolumeFilled = (v) => this._smokeVsFires(v);
     this.distort = new Distortion(scene);
-    // boot-time bakes that need the GPU: smoke noise volume, then the fireball flipbook
+    // GPU bakes (smoke noise volume, fireball flipbook) run lazily inside the first FX draw:
+    // baking from the constructor disturbed the renderer's own boot-time state (black sky)
     this.fireball = null;
-    if (r?.render) {
-      try {
-        if (this.smokes.vr._ensureNoise(r)) {
-          this.fireballRT = bakeFireball(r, this.smokes.vr.U.tNoise.value, World.quality === 'low' ? 512 : 1024);
-          this.fireball = this.fireballRT?.texture || null;
-          for (const p of [this.pool, this.vpool]) if (p && this.fireball) {
-            p.uniforms.uAtlas2.value = this.fireball;
-            p.uniforms.uAtlas2Texel.value = 1 / this.fireballRT.width;
-          }
-        }
-      } catch (e) { console.warn('[fx] fireball bake failed', e); this.fireball = null; }
-    }
+    this._baked = !!globalThis.__fxNoBake;
     this.fires = new FireSystem(this);
+    this.ambient = new Ambient(this);
     this.flashes = new Flash(this);
 
     // viewmodel muzzle light (lights the gun and hands)
@@ -160,6 +163,7 @@ export class FX {
     }
     this.smokes.update(dt, this.now, World.camera);
     this.fires.update(dt, this.now);
+    this.ambient.update(dt);
     this.shells.update(dt, this.now);
     this.pool.flush();
     this.vpool?.flush();
@@ -247,6 +251,19 @@ export class FX {
 
   // ---- extras -------------------------------------------------------------------------
 
+  _bake(r) {
+    this._baked = true;
+    try {
+      if (!this.smokes.vr._ensureNoise(r)) return;
+      this.fireballRT = bakeFireball(r, this.smokes.vr.U.tNoise.value, World.quality === 'low' ? 512 : 1024);
+      this.fireball = this.fireballRT?.texture || null;
+      for (const p of [this.pool, this.vpool]) if (p && this.fireball) {
+        p.uniforms.uAtlas2.value = this.fireball;
+        p.uniforms.uAtlas2Texel.value = 1 / this.fireballRT.width;
+      }
+    } catch (e) { console.warn('[fx] GPU bake failed', e); this.fireball = null; }
+  }
+
   /** Short, decaying camera shake after nearby blasts (an offset riding on top of viewPunch). */
   _applyShake() {
     const vp = World.local?.viewPunch;
@@ -281,7 +298,7 @@ export class FX {
   }
 
   /** Deterministic RNG restart (lab / replays). */
-  reseed(seed = 1337) { this.seed = seed; this.rand = rng(seed); }
+  reseed(seed = 1337) { this.seed = seed; this.rand = rng(seed); this.ambient?.reseed(seed); }
 
   _smokeVsFires(vol) {
     for (const f of this.fires.fires) {

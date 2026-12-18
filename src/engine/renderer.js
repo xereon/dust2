@@ -83,7 +83,7 @@ const CV = {
   r_motionblur: [0.3, 0, 1, 'camera motion blur shutter (0 = off, 0.5 = 180 degrees)'],
   r_ssr: [1, 0, 1, 'screen-space reflections (metal, glass, polished / wet stone)'],
   ssr_max_roughness: [0.55, 0.05, 1, 'SSR: roughest surface that gets screen-space reflections'],
-  ssr_distance: [900, 100, 4000, 'SSR: max ray length (units, grows with distance)'],
+  ssr_distance: [2400, 100, 8000, 'SSR: max ray length (units, grows with distance)'],
   r_velocity: [1, 0, 1, 'per-object motion vectors for TAA (characters, grenades)'],
   vol_dynamic: [1, 0, 1, 'volumetric sun: props/characters cast shafts near the camera'],
   r_postdebug: [0, 0, 5, '1 AO, 2 contact shadows, 3 screen-space bounce, 4 volumetric sun, 5 SSR'],

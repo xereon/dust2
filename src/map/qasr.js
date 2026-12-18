@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { Kit } from './kit.js';
 import { build as buildLayout, CALLOUTS, Z } from './qasr/layout.js';
 import { S, zone } from './qasr/util.js';
+import { makePainter, MAT_OPTS } from './qasr/paint.js';
 
 async function optional(path, what) {
   try { return await import(path); } catch (err) { console.warn(`[qasr] ${what} unavailable:`, err.message); return null; }
@@ -25,6 +26,9 @@ export async function buildMap(opts = {}) {
   const sky = await optional('./qasr/skyline.js', 'skyline');
   try { dress?.build?.(K); } catch (err) { console.warn('[qasr] dressing failed:', err); }
   try { sky?.build?.(K); } catch (err) { console.warn('[qasr] skyline failed:', err); }
+  // surface-layer paint (dust, grime, worn plaster, wet) for the materials that read it
+  if (opts.paint !== false) { K.matOpts = MAT_OPTS; K.painter = makePainter(K); }
+  K.texWorldOver = { polished_stone: 64, flagstone: 128 };
   if (opts.decor !== false && decor) { K.decorators.push(decor.decorate); K.roofDecorators.push(decor.decorateRoofs); }
   const out = K.finish();
   out.root.name = 'qasr';

@@ -169,7 +169,7 @@ function objectiveA(K) {
     K.prismSolid([lip[i], lip[j], lipIn[j], lipIn[i]], z + rimH, z + rimH + 4, 'stone_block', { col: false, color: 1 });
     const a = ngon(fc, rimR + 0.6, 8)[i], b = ngon(fc, rimR + 0.6, 8)[j];
     const mx = (a[0] + b[0]) / 2 - fc[0], my = (a[1] + b[1]) / 2 - fc[1];
-    K.poly('tile_wall#teal', orient([[a[0], a[1], z + 8], [b[0], b[1], z + 8], [b[0], b[1], z + 24], [a[0], a[1], z + 24]], [mx, my, 0]), { col: 1, normal: [mx / 96, my / 96, 0] });
+    K.poly('zellige', orient([[a[0], a[1], z + 8], [b[0], b[1], z + 8], [b[0], b[1], z + 24], [a[0], a[1], z + 24]], [mx, my, 0]), { col: 1, normal: [mx / 96, my / 96, 0] });
   }
   K.prismSolid(inner, z, z + 3, 'tile_floor', { col: false, color: 0.8 });
   K.prismSolid(ngon(fc, 20, 8), z, z + 70, 'stone_block', { color: 0.95 });
@@ -312,7 +312,7 @@ function souk(K) {
   P(K, 'rug', [56, 120, 2, 'rail'], 1550, 240, z + 150, 0);
   K.box([1420 + 14, 238, z + 148], [1680 - 14, 242, z + 152], 'wood_planks', { col: false, color: 0.6 });
   // lanterns: the souk's only artificial light (the renderer pools these as point lights)
-  for (const [x, y] of [[1300, 150], [1550, 20], [1550, 300], [1800, 150], [1300, 420], [1800, -100]]) P(K, 'lantern', [44], x, y, zc, 0);
+  for (const [x, y] of [[1300, 150], [1550, 20], [1550, 300], [1800, 150], [1450, 420], [1650, -100]]) P(K, 'lantern', [44], x, y, zc, 0);
   P(K, 'shopSign', ['tissus', 96], 1600, -240, z + 160, Sd);
   P(K, 'shopSign', ['epices', 96], 1550, 540, z + 160, N);
   objectiveMark(K, [1550, 380], z, 'B', 44);
@@ -334,13 +334,13 @@ function dyeWorks(K) {
   P(K, 'pipe', [[1094, z + 92, 318], [1094, z + 92, -150]], 0, 0, 0, 0);
   P(K, 'pipe', [[1094, z + 92, 336], [1090, z + 84, 330]], 0, 0, 0, 0);
   for (const y of [-650, -480, -120, 60]) K.box([1093, y - 3, z + 86], [1100, y + 3, z + 98], 'metal_beam', { col: false, color: 0.5 });
-  const WET = 'cobblestone#wet';
+  const WET = 'wet_stone';
   puddle(K, WET, [1060, -330], z, 34, 3);
   puddle(K, WET, [1010, -400], z, 26, 4);
   puddle(K, WET, [1040, -250], z, 22, 5);
   puddle(K, WET, [1000, -520], z, 18, 6);
   puddle(K, WET, [1050, -110], z, 16, 7);
-  K.poly('plaster_wall#wet', orient([[1099.4, -345, z], [1099.4, -315, z], [1099.4, -318, z + 88], [1099.4, -340, z + 88]], [-1, 0, 0]), { col: 1, normal: [-1, 0, 0] });
+  K.poly('wet_stone', orient([[1099.4, -345, z], [1099.4, -315, z], [1099.4, -318, z + 88], [1099.4, -340, z + 88]], [-1, 0, 0]), { col: 1, normal: [-1, 0, 0] });
   P(K, 'jerrycan', [1], 1070, -760, z, 30);
   P(K, 'barrel', [3], 1075, 170, z, 0);
   P(K, 'bougainvillea', [100, 170, 9], 1100, -620, z, W);
@@ -358,7 +358,7 @@ function eastLane(K) {
     P(K, 'awning', [96, 46, { color: 'stripe', stripe: awn[i % 6] }], 1100, y, zA(y) + 128, E);
     P(K, 'awning', [96, 46, { color: 'stripe', stripe: awn[(i + 3) % 6] }], 1400, y + 50, zA(y + 50) + 128, W);
   }
-  const canv = ['cloth_awning#red', 'cloth_awning#blue', 'cloth_awning#ochre', 'cloth_awning#green'];
+  const canv = ['cloth_awning#red#shade', 'canvas_stripe#shade', 'cloth_awning#blue#shade', 'cloth_awning#ochre#shade'];
   for (let i = 0; i < 7; i++) {
     const y0 = -1920 + i * 100, y1 = y0 + 58;
     canopy(K, 1100, 1400, y0, y1, zA(y0) + 232 + (i % 2) * 14, canv[i % 4], 16);

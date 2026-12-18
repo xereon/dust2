@@ -109,15 +109,15 @@ float volDensity(int i, vec3 p, out vec4 tex, out float e) {
   float d = tex.g * uMaxDist;
   e = d / maxD;
   float rev = 0.05 + 0.8 * pow(d / 200.0, 1.2);
-  float fade = hold + (1.0 - min(1.0, e)) * 1.4;
+  float fade = hold + (uVK[i].x > 0.5 ? min(1.0, e) : 1.0 - min(1.0, e)) * 1.4;
   float w = smoothstep(rev - 0.15, rev + 0.45, age) * (1.0 - smoothstep(fade, fade + 1.8, age));
-  return tex.r * w * uVK[i].y;
+  return tex.r * w;
 }
 
 // Full density at q: voxel field -> big lobes (rim noise) -> fine erosion. Fills the
 // lighting inputs when wantLight.
 float density(vec3 q, bool wantLight, out vec4 light, out vec3 ambU, out vec3 ambD, out float fire) {
-  float den = 0.0, e = 0.0, ageMin = 99.0;
+  float den = 0.0, e = 0.0, ageMin = 99.0, dsc = 0.0;
   light = vec4(0.0); ambU = vec3(0.0); ambD = vec3(0.0); fire = 0.0;
   for (int i = 0; i < NV; i++) {
     if (uVO[i].w < 0.0) continue;
@@ -125,7 +125,7 @@ float density(vec3 q, bool wantLight, out vec4 light, out vec3 ambU, out vec3 am
     vec4 tx; float ei;
     float d = volDensity(i, q, tx, ei);
     if (d <= 0.0) continue;
-    den += d; e += ei * d;
+    den += d; e += ei * d; dsc += uVK[i].y * d;
     ageMin = min(ageMin, uVB0[i].w);
     if (wantLight) {
       light += vec4(tx.b, tx.a, uVK[i].z, 0.0) * d;
@@ -135,7 +135,7 @@ float density(vec3 q, bool wantLight, out vec4 light, out vec3 ambU, out vec3 am
   }
   if (den <= 0.002) return 0.0;
   float inv = 1.0 / den;
-  e *= inv;
+  e *= inv; dsc *= inv;
   if (wantLight) { light *= inv; ambU *= inv; ambD *= inv; fire *= inv; }
   den = min(den, 1.0);
   if (uDetail > 0.5) {
@@ -156,7 +156,7 @@ float density(vec3 q, bool wantLight, out vec4 light, out vec3 ambU, out vec3 am
   } else {
     den *= 1.0 - smoothstep(0.75, 1.02, e);
   }
-  return den;
+  return den * dsc;   // density scale after the erosion so thin plumes keep their shape
 }
 
 void main() {

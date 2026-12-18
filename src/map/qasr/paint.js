@@ -1,0 +1,96 @@
+// Qasr surface paint: the per-vertex `paint` attribute (vec4) TextureLib reads when a material
+// has opts.paint. R = reveal the layer material (plaster worn through to brick, sand into
+// paving joints), G = dust / sand drift, B = grime / soot, A = wetness. Every channel fills
+// a surface's joints and low spots first, so smooth per-vertex gradients still break up
+// convincingly. Floor heights come from a coarse raster of the region footprints, so wall
+// paint knows how high above its own street a vertex is.
+import { noise } from '../kit.js';
+
+const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+const smooth = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+
+/** Material options for the kit (TextureLib.material extras), per base key. */
+export const MAT_OPTS = {
+  plaster_white: { paint: true, grime: true, layer: 'brick_tan' },
+  plaster_wall: { paint: true, grime: true, layer: 'stone_wall' },
+  limewash: { paint: true, grime: true, layer: 'brick_tan' },
+  ochre_plaster: { paint: true, grime: true, layer: 'adobe' },
+  adobe: { paint: true, grime: true },
+  stone_block: { paint: true, grime: true },
+  stone_wall: { paint: true, grime: true },
+  paving_setts: { paint: true, grime: true, layer: 'sand_floor' },
+  cobblestone: { paint: true, grime: true, layer: 'sand_floor' },
+  flagstone: { paint: true, grime: true, layer: 'sand_floor' },
+  gravel: { paint: true, layer: 'sand_floor' },
+  concrete_floor: { paint: true, grime: true },
+  polished_stone: { paint: true },
+};
+
+export function makePainter(K) {
+  // ---- floor raster: lowest walkable floor per 32u cell (+ whether it is roofed)
+  const G = 32;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const R of K.regions) { x0 = Math.min(x0, R.minx); y0 = Math.min(y0, R.miny); x1 = Math.max(x1, R.maxx); y1 = Math.max(y1, R.maxy); }
+  x0 -= 2 * G; y0 -= 2 * G;
+  const nx = Math.ceil((x1 - x0) / G) + 4, ny = Math.ceil((y1 - y0) / G) + 4;
+  const fz = new Float32Array(nx * ny).fill(NaN), roof = new Uint8Array(nx * ny);
+  for (const R of K.regions) {
+    const P = R.pts;
+    // plane through the region (exact for flat and single-slope regions)
+    let ax = 0, ay = 0, az = 0;
+    for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; ax += (a.y - b.y) * (a.z + b.z); ay += (a.z - b.z) * (a.x + b.x); az += (a.x - b.x) * (a.y + b.y); }
+    const zAt = Math.abs(az) > 1e-6 ? (x, y) => P[0].z - (ax * (x - P[0].x) + ay * (y - P[0].y)) / az : () => R.zmin;
+    const i0 = Math.floor((R.minx - x0) / G), i1 = Math.ceil((R.maxx - x0) / G), j0 = Math.floor((R.miny - y0) / G), j1 = Math.ceil((R.maxy - y0) / G);
+    for (let j = Math.max(0, j0); j <= Math.min(ny - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(nx - 1, i1); i++) {
+      const x = x0 + (i + 0.5) * G, y = y0 + (j + 0.5) * G;
+      let inside = false;
+      for (let k = 0, m = P.length - 1; k < P.length; m = k++) {
+        const a = P[k], b = P[m];
+        if ((a.y > y) !== (b.y > y) && x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x) inside = !inside;
+      }
+      if (!inside) continue;
+      const c = j * nx + i, z = zAt(x, y);
+      if (Number.isNaN(fz[c]) || z < fz[c]) fz[c] = z;
+      if (R.ceil != null) roof[c] = 1;
+    }
+  }
+  /** Highest floor at or below z within ~2 cells of (x, y); NaN if none. */
+  const floorNear = (x, y, z) => {
+    const ci = Math.floor((x - x0) / G), cj = Math.floor((y - y0) / G);
+    let best = NaN, ind = 0;
+    for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) {
+      const i = ci + di, j = cj + dj;
+      if (i < 0 || j < 0 || i >= nx || j >= ny) continue;
+      const v = fz[j * nx + i];
+      if (Number.isNaN(v) || v > z + 2) continue;
+      if (Number.isNaN(best) || v > best) { best = v; ind = roof[j * nx + i]; }
+    }
+    return [best, ind];
+  };
+  // the broken water main in Dye Alley wets the floor around it
+  const wetAt = (x, y, z) => {
+    if (x < 950 || x > 1110 || y < -620 || y > -40 || z > 90) return 0;
+    const d = Math.hypot((x - 1050) / 70, (y - 330 * -1) / 190);
+    return clamp01(1.05 - d) * (0.6 + 0.4 * noise(x / 60, y / 60, 2.2));
+  };
+
+  return (x, y, z, nx_, ny_, nz_) => {
+    const n1 = noise(x / 150 + 7, y / 150, z / 110), n2 = noise(x / 47 + 3, y / 47, z / 41 + 5);
+    if (nz_ > 0.55) {
+      // floors / tops: patchy dust, sand into the joints, a little grime; roofed floors stay clean
+      const [, inRoof] = floorNear(x, y, z + 1);
+      const k = inRoof ? 0.3 : 1;
+      const dust = clamp01((0.22 + 1.2 * (noise(x / 380, y / 380, 1.3) - 0.45)) * k + 0.25 * (n2 - 0.5));
+      const reveal = smooth(0.5, 0.78, n1) * 0.85 * k;
+      return [reveal, dust, 0.12 * n2, wetAt(x, y, z)];
+    }
+    if (nz_ < -0.55) return [0, 0, 0.25 * n2, 0];
+    // walls: worn plaster patches (more near the feet), sand banked at the foot, grime above it
+    const [f] = floorNear(x - nx_ * 40, y - ny_ * 40, z);
+    const h = Number.isNaN(f) ? 200 : z - f;
+    const reveal = smooth(0.58, 0.8, n1) * (0.45 + 0.55 * smooth(140, 0, h)) + smooth(0.75, 0.9, n2) * 0.25;
+    const dust = smooth(34, 0, h) * 0.9 + 0.08 * n2;
+    const grime = smooth(80, 0, h) * 0.45 + smooth(0.62, 0.86, n2) * 0.3;
+    return [clamp01(reveal), clamp01(dust), clamp01(grime), wetAt(x, y, z) * smooth(60, 0, h)];
+  };
+}

@@ -95,10 +95,12 @@ export function createSkyDome() {
         gl_Position = p.xyww;
       }`,
     fragmentShader: SKY_GLSL + /* glsl */`
+      layout(location = 1) out highp vec4 rpGBuf; // the world target is MRT (see lighting.js)
       varying vec3 vDir;
       void main() {
         vec3 d = normalize(vDir);
         gl_FragColor = vec4(rpSkyRadiance(d, 1.0), 0.0);
+        rpGBuf = vec4(0.0);
       }`,
     side: THREE.BackSide,
     depthWrite: false,

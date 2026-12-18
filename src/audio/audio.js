@@ -14,7 +14,8 @@ import { Dbg } from '../core/debug.js';
 import { Bank } from './bank.js';
 import { Mixer, profile, distanceGain, airCutoff } from './mixer.js';
 import { Occlusion } from './occlusion.js';
-import { ReverbEnv } from './reverb.js';
+import { ReverbEnv, ENVS } from './reverb.js';
+import { chargeCadence, FINAL_LEAD } from './charge.js';
 import { Ambient } from './ambient.js';
 import { MASK_VISIBLE } from '../player/collision.js';
 
@@ -24,7 +25,8 @@ defCvar('snd_footsteps', 1, 0, 2, 'foley bus (footsteps, jumps, handling)');
 defCvar('snd_world', 1, 0, 2, 'world bus (impacts, grenades, breach charge)');
 defCvar('snd_ambience', 1, 0, 2, 'ambience bus (wind, birds, emitters)');
 defCvar('snd_ui', 1, 0, 2, 'UI / radio bus');
-defCvar('snd_music', 0.8, 0, 2, 'music stingers bus');
+defCvar('snd_music', 0.8, 0, 2, 'music bus (stingers, MVP theme, menu theme)');
+defCvar('snd_menu_music', 1, 0, 1, '1 = play the main-menu theme');
 defCvar('snd_reverb', 1, 0, 2, 'environment reverb send scale');
 defCvar('snd_hrtf', 1, 0, 1, '1 = HRTF binaural panning, 0 = equal-power stereo');
 defCvar('snd_occlusion', 1, 0, 1, 'occlusion strength (ray-traced through world geometry)');
@@ -71,18 +73,33 @@ const RELOAD_PARTS = {
   shotgun: [['shell', 0.1]],
   lmg: [['coveropen', 0.1], ['box', 0.3], ['box', 0.52], ['coverclose', 0.72], ['boltback', 0.84], ['boltfwd', 0.9]],
 };
-const FOOT = { sand: 'sand', gravel: 'gravel', dirt: 'dirt', concrete: 'concrete', brick: 'concrete', rock: 'concrete', default: 'concrete',
+// surface key -> footstep set. Includes the SIROCCO surface keys proposed for src/core/surfaces.js
+// (stone_polished, stone_wet, puddle, rug, cedar, zellige) and the Qasr material names, so they
+// work the moment the map reports them; until then the map's current keys map sensibly
+// (rock -> worn limestone, water -> wet stone, cloth -> rug).
+const FOOT = { sand: 'sand', gravel: 'gravel', dirt: 'dirt', concrete: 'concrete', brick: 'concrete', rock: 'stone', default: 'concrete',
   plaster: 'plaster', wood: 'wood', crate: 'wood', metal: 'metal', metaldoor: 'metal', metalgrate: 'metalgrate', tile: 'tile', glass: 'tile',
-  cloth: 'dirt', rubber: 'concrete', water: 'sand', flesh: 'dirt' };
+  cloth: 'rug', rubber: 'concrete', water: 'stone_wet', flesh: 'dirt',
+  stone: 'stone', limestone: 'stone', flagstone: 'stone', stone_polished: 'stone_polished', polished_stone: 'stone_polished', marble: 'stone_polished',
+  stone_wet: 'stone_wet', wet_stone: 'stone_wet', puddle: 'puddle', rug: 'rug', carpet: 'rug', cedar: 'cedar', zellige: 'zellige' };
 const IMPACT = { concrete: 'concrete', brick: 'concrete', rock: 'concrete', default: 'concrete', plaster: 'plaster', tile: 'tile', wood: 'wood',
   crate: 'wood', metal: 'metal', metalgrate: 'metal', metaldoor: 'metaldoor', sand: 'sand', gravel: 'sand', dirt: 'dirt', flesh: 'flesh',
-  glass: 'glass', cloth: 'cloth', rubber: 'cloth', water: 'sand' };
+  glass: 'glass', cloth: 'cloth', rubber: 'cloth', water: 'water',
+  stone: 'concrete', stone_polished: 'tile', polished_stone: 'tile', zellige: 'tile', stone_wet: 'water', wet_stone: 'water', puddle: 'water',
+  rug: 'cloth', cedar: 'wood' };
 const SHELL_CLS = { metal: 'metal', metalgrate: 'metal', metaldoor: 'metal', wood: 'wood', crate: 'wood', sand: 'soft', gravel: 'soft', dirt: 'soft',
   cloth: 'soft', rubber: 'soft', water: 'soft', flesh: 'soft' };
 const SHELL_KIND = { pistol: 'pistol', smg: 'pistol', rifle: 'rifle', ak: 'rifle', lmg: 'rifle', sniper: 'sniper', shotgun: 'shotgun' };
 const shellCls = (s) => SHELL_CLS[s] || 'hard';
 // long one-shots that other modules may re-emit rapidly: ignore retriggers within N seconds
-const GUARD = { bomb_final: 1.5, stinger_ct_win: 3, stinger_t_win: 3, stinger_mvp: 4, stinger_bomb10: 9, radio_go: 1 };
+const GUARD = { charge_final: 1.5, music_win_wardens: 3, music_win_raiders: 3, music_mvp: 4, music_charge10: 9, music_round_start: 3, radio_go: 1 };
+// pre-SIROCCO sound names other modules (or old tools) may still ask for
+const SOUND_ALIAS = {
+  bomb_beep: 'charge_pulse', bomb_final: 'charge_final', bomb_plant: 'charge_plant', bomb_arm: 'charge_arm', bomb_key: 'charge_plant',
+  bomb_defusing: 'charge_disarm', bomb_defused: 'charge_disarmed', stinger_ct_win: 'music_win_wardens', stinger_t_win: 'music_win_raiders',
+  stinger_mvp: 'music_mvp', stinger_bomb10: 'music_charge10', amb_bird: 'amb_pigeon',
+};
+const MUSIC_STINGERS = ['music_round_start', 'music_win_raiders', 'music_win_wardens', 'music_mvp'];
 
 // ---- scratch ------------------------------------------------------------------------------
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _fwd = new THREE.Vector3(), _up = new THREE.Vector3();
@@ -256,6 +273,7 @@ export class Audio {
     const first = [...tier(0), `weapon_${pistol}_fire_2d`, 'deploy_knife', 'deploy_pistol', 'knife_slash', `weapon_${pistol}_fire`];
     this.bank.queue(first);
     this.bank.queue(tier(1));
+    if (!World.harness) this.bank.queue(['music_menu']);
     this.bank.queue(tier(2));
     this.bootAt = performance.now();
   }
@@ -274,7 +292,7 @@ export class Audio {
     this.mixer = new Mixer(ctx, opts.destination || ctx.destination);
     this.reverbIn = ctx.createGain();
     this.reverb = new ReverbEnv(ctx, this.reverbIn, this.mixer.worldIn);
-    for (const e of ['open', 'room', 'tunnel']) if (this.bank.has(`ir_${e}`)) this.reverb.setIR(e, this.bank.pick(`ir_${e}`));
+    for (const e of ENVS) if (this.bank.has(`ir_${e}`)) this.reverb.setIR(e, this.bank.pick(`ir_${e}`));
     this.occl = new Occlusion();
     this.ambient = new Ambient(this);
     this.warm(6, 4);
@@ -345,6 +363,7 @@ export class Audio {
    */
   _start(name, pos, opts = {}) {
     if (!this.enabled || !this.ctx) return null;
+    name = SOUND_ALIAS[name] || name;
     // before the first user gesture the context is suspended: drop, don't queue a burst for later
     if (!this.offline && this.ctx.state !== 'running') { this.statsCount.suspended++; return null; }
     const p = profile(name);
@@ -504,7 +523,8 @@ export class Audio {
 
   /** volume uses Source's scale: 0.5 = running step, 1 = jump/landing, 0.2 = fast walk. */
   footstep(ent, surface, volume = 0.5) {
-    const s = FOOT[surface] || 'concrete';
+    let s = FOOT[surface] || 'concrete';
+    if (s !== 'puddle' && this.ambient && ent?.origin && this.ambient.inPuddle(ent.origin)) s = 'puddle';
     const name = `footstep_${s}`;
     volume = Math.min(1.6, Math.max(0, volume) * 2);
     if (this._isLocal(ent)) return this.play(name, { volume: volume * (World.cvar.snd_own_footsteps ?? 0.3), jitter: 0.05 });
@@ -676,18 +696,23 @@ export class Audio {
     on('buy_fail buy_denied', () => this.play('ui_deny'));
     on('ui_click', () => this.play('ui_click'));
     on('ui_hover', () => this.play('ui_hover'));
-    on('bomb_beep', (p) => { this.seen.bombBeep = true; this.beepLeft = p.timeLeft; });
+    // The charge keeps SIROCCO's own cadence (charge.js). The rules' per-beep events only serve
+    // as a clock (and start the fuse here if bomb_planted was missed).
+    on('bomb_beep', (p) => {
+      this.seen.bombBeep = true; this.beepLeft = p.timeLeft;
+      if (!this.bomb && p.pos && typeof p.timeLeft === 'number' && p.timeLeft > FINAL_LEAD) {
+        const timer = World.cvar.mp_c4timer || 40;
+        this.bomb = { pos: toVec(p.pos, new THREE.Vector3()), t0: World.time - (timer - p.timeLeft), timer, next: World.time, k: 0, warned: false, final: false };
+      }
+    });
     on('sound', (p) => {
-      const name = p.name;
+      let name = p.name;
       if (!name) return;
+      if (name === 'bomb_beep' || name === 'bomb_final') { if (this.bomb || this.seen.bombBeep) return; }
+      name = SOUND_ALIAS[name] || name;
       const hold = GUARD[name];
       if (hold) { const t = this.guard.get(name) || -1e9; if (performance.now() - t < hold * 1000) return; this.guard.set(name, performance.now()); }
       const o = { volume: p.volume, pitch: p.pitch, jitter: p.jitter, delay: p.delay };
-      if (name === 'bomb_beep' && this.beepLeft != null) {
-        // the beep carries further as the fuse runs down (CS)
-        const frac = Math.max(0, Math.min(1, this.beepLeft / (World.cvar.mp_c4timer || 40)));
-        o.volume = (p.volume ?? 1) * (1 + 0.4 * (1 - frac)); o.range = 1 + 0.7 * (1 - frac); o.jitter = 0;
-      }
       const pos = p.pos || (p.ent ? eyeOf(p.ent, _v2) : null);
       if (pos && !this._isLocal(p.ent)) this.playAt(name, pos, o); else this.play(name, o);
     });
@@ -738,21 +763,21 @@ export class Audio {
 
     // bomb
     on('bomb_plant_start bomb_planting', (p) => {
-      this.bank.bump(['bomb_final', 'stinger_bomb10', 'bomb_explode', 'bomb_explode_far']);
-      const h = this._entSound('bomb_plant', p.ent, {}); if (h) this.loops.set('plant', h);
+      this.bank.bump(['charge_arm', 'charge_pulse', 'charge_pulse_hot', 'charge_final', 'music_charge10', 'bomb_explode', 'bomb_explode_far']);
+      const h = this._entSound('charge_plant', p.ent, {}); if (h) this.loops.set('plant', h);
     });
     on('bomb_plant_abort', () => this._stopLoop({ id: 'plant' }, 0.05));
     on('bomb_planted', (p) => this._bombPlanted(p));
     on('bomb_defuse_start bomb_defusing', (p) => {
       const pos = this._bombPos(p);
-      const h = pos ? this.startLoop('bomb_defusing', pos, {}) : this._entSound('bomb_defusing', p.ent, { loop: true });
+      const h = pos ? this.startLoop('charge_disarm', pos, {}) : this._entSound('charge_disarm', p.ent, { loop: true });
       if (h) this.loops.set('defuse', h);
     });
     on('bomb_defuse_abort', () => this._stopLoop({ id: 'defuse' }, 0.05));
     on('bomb_defused', (p) => {
       this._stopLoop({ id: 'defuse' }, 0.05);
       const pos = this._bombPos(p);
-      if (pos) this.playAt('bomb_defused', pos, {});
+      if (pos) this.playAt('charge_disarmed', pos, {});
       this.bomb = null; this._stopWarning();
     });
     on('bomb_exploded', (p) => {
@@ -762,26 +787,31 @@ export class Audio {
     });
 
     // round flow
+    on('match_start', () => {
+      this.bank.bump(['music_round_start']); // the first stinger is due within a second
+      this.bank.queue([...MUSIC_STINGERS, 'music_charge10']);
+    });
     on('freeze_end round_freeze_end round_live', () => {
       this.seen.freeze = true; this.play('radio_go');
-      this.bank.queue(['stinger_ct_win', 'stinger_t_win', 'stinger_mvp']); // on-demand music: render during the round
+      this.bank.queue([...MUSIC_STINGERS, 'music_charge10']); // on-demand music: render during the round
     });
     on('round_start', () => {
       for (const h of this.loops.values()) h.stop(0.3);
       this.loops.clear(); this.bomb = null; this._stopWarning(); this.timers.length = 0;
-      for (const v of this.voices) if (v.state === 1 && v.name.startsWith('stinger_')) v.release(1.0);
-      if (!this.seen.freeze) this.play('radio_go', { variant: 0 });
+      for (const v of this.voices) if (v.state === 1 && v.name.startsWith('music_') && v.name !== 'music_menu') v.release(1.0);
+      this.play('music_round_start', { jitter: 0, deferMs: 2500 });
+      if (!this.seen.freeze) this.play('radio_go', { variant: 0, delay: 0.4 });
     });
     on('round_end', (p) => {
       this._stopWarning();
       const w = String(p.winner || '').toUpperCase();
-      if (w === 'CT') this.play('stinger_ct_win', { jitter: 0, deferMs: 4000 });
-      else if (w === 'T') this.play('stinger_t_win', { jitter: 0, deferMs: 4000 });
+      if (w === 'CT') this.play('music_win_wardens', { jitter: 0, deferMs: 4000 });
+      else if (w === 'T') this.play('music_win_raiders', { jitter: 0, deferMs: 4000 });
     });
     on('round_mvp mvp', (p) => {
       if (!this._isLocal(p.ent)) return;
-      for (const v of this.voices) if (v.state === 1 && /stinger_(ct|t)_win/.test(v.name)) v.release(0.6);
-      this.play('stinger_mvp', { jitter: 0, delay: 0.3, deferMs: 4000 });
+      for (const v of this.voices) if (v.state === 1 && /^music_win_/.test(v.name)) v.release(0.6);
+      this.play('music_mvp', { jitter: 0, delay: 0.3, deferMs: 4000 });
     });
   }
 
@@ -857,36 +887,60 @@ export class Audio {
     this._stopLoop({ id: 'plant' }, 0.05);
     const pos = this._bombPos(p);
     if (!pos) return;
-    this.playAt('bomb_arm', pos, {});
+    this.playAt('charge_arm', pos, {});
     const timer = p.timer ?? World.match?.bomb?.timer ?? World.cvar.mp_c4timer ?? 40;
-    this.bomb = { pos, t0: World.time, timer, next: World.time + 1.0, warned: false, final: false };
-    this.bank.bump(['bomb_beep', 'bomb_final', 'stinger_bomb10', 'bomb_explode', 'bomb_explode_far']);
+    // the first pulse lands after the arming whine's relay clack
+    this.bomb = { pos, t0: World.time, timer, next: World.time + 1.4, k: 0, warned: false, final: false };
+    this.bank.bump(['charge_pulse', 'charge_pulse_hot', 'charge_final', 'music_charge10', 'bomb_explode', 'bomb_explode_far']);
   }
   _bombTimeLeft() {
     const b = World.match?.bomb;
-    const tl = b?.timeLeft ?? (b?.explodeAt != null ? b.explodeAt - World.time : null) ?? (b?.blowTime != null ? b.blowTime - World.time : null);
+    let tl = b?.timeLeft ?? (b?.explodeAt != null ? b.explodeAt - World.time : null) ?? (b?.blowTime != null ? b.blowTime - World.time : null);
+    if (tl == null && b && b.state === 'planted' && typeof b.timer === 'number') tl = b.timer; // rules: b.timer counts down
     if (typeof tl === 'number' && isFinite(tl)) return tl;
     return this.bomb.timer - (World.time - this.bomb.t0);
   }
+  /** SIROCCO fuse cadence (see charge.js): lub-dub heartbeat, quickening, then hot accelerating pulses. */
   _updateBomb() {
     const B = this.bomb;
     if (!B) return;
     const left = this._bombTimeLeft();
-    const now = World.time;
-    if (left <= 10 && !B.warned) { B.warned = true; this.warning = this.play('stinger_bomb10', { jitter: 0, delay: Math.max(0, left - 10) }); }
-    if (left <= 1.0) {
-      if (!B.final && !this.seen.bombBeep) { B.final = true; this.playAt('bomb_final', B.pos, { jitter: 0 }); }
+    if (left <= 10 && !B.warned) { B.warned = true; this.warning = this.play('music_charge10', { jitter: 0, delay: Math.max(0, left - 10) }); }
+    if (left <= FINAL_LEAD) {
+      if (!B.final) { B.final = true; this.playAt('charge_final', B.pos, { jitter: 0, delay: Math.max(0, left - FINAL_LEAD) }); }
       return;
     }
-    if (this.seen.bombBeep) return; // the C4 module emits its own beeps
-    if (now >= B.next) {
-      // CS cadence: interval shrinks linearly with the fuse, from ~1 s to 0.15 s
-      const frac = Math.max(0, left / B.timer);
-      const interval = Math.max(0.15, 0.1 + 0.9 * frac);
-      // the beep carries further as the fuse runs down
-      this.playAt('bomb_beep', B.pos, { jitter: 0, volume: 1 + 0.4 * (1 - frac), range: 1 + 0.7 * (1 - frac) });
-      B.next = now + interval;
+    const now = World.time;
+    if (now < B.next) return;
+    const c = chargeCadence(left);
+    const frac = Math.max(0, Math.min(1, left / B.timer));
+    // the pulse carries further as the fuse runs down
+    const vol = 1 + 0.4 * (1 - frac), range = 1 + 0.7 * (1 - frac);
+    if (c.double) {
+      this.playAt('charge_pulse', B.pos, { variant: 0, jitter: 0, pitch: c.pitch, volume: vol, range });
+      this.playAt('charge_pulse', B.pos, { variant: 1, jitter: 0, pitch: c.pitch, volume: vol * 0.8, range, delay: c.dubGap });
+    } else {
+      const accent = B.k % c.accentEvery === 0;
+      this.playAt('charge_pulse_hot', B.pos, { jitter: 0, pitch: c.pitch, volume: vol * (accent ? 1 : 0.72), range });
     }
+    B.k++;
+    B.next = now + c.interval;
+  }
+  /** The main-menu theme plays whenever the front-end menu is up (not in the harness). */
+  _inMenu() {
+    const h = World.hud;
+    if (h?.inGame) { try { return !h.inGame(); } catch {} }
+    const M = World.match;
+    return !(M && M.started && M.phase !== 'menu');
+  }
+  _updateMenuMusic(dt) {
+    this.menuT = (this.menuT ?? 0) - dt;
+    if (this.menuT > 0) return;
+    this.menuT = 0.5;
+    const want = this.unlocked && !World.harness && (World.cvar.snd_menu_music ?? 1) > 0 && this._inMenu();
+    if (want && !this.menuMusic?.alive) {
+      if (this.bank.need('music_menu')) this.menuMusic = this.startLoop('music_menu', null, { fadeIn: 3 });
+    } else if (!want && this.menuMusic) { this.menuMusic.stop(2.5); this.menuMusic = null; }
   }
   _stopWarning() { if (this.warning?.alive) this.warning.stop(0.4); this.warning = null; }
 
@@ -1023,6 +1077,7 @@ export class Audio {
     }
     if (this.deferred.length) { const now2 = performance.now(); for (let i = this.deferred.length - 1; i >= 0; i--) if (now2 - this.deferred[i].t > this.deferred[i].max + 100) this.deferred.splice(i, 1); }
     this._updateBomb();
+    this._updateMenuMusic(dt);
     this._updateFlash();
     this._trackEntities(dt);
     this.ambient.update(dt, this.listenerPos);

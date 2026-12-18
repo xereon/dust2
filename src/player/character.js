@@ -110,7 +110,7 @@ function skinShading(m) {
       float ndl = dot( geometryNormal, agL.direction );
       float wrap = max( 0.0, ( ndl + 0.45 ) / 1.45 ) - max( 0.0, ndl );
       float back = pow( clamp( 1.0 - abs( dot( geometryNormal, geometryViewDir ) ), 0.0, 1.0 ), 3.0 ) * max( 0.0, -ndl * 0.5 + 0.5 );
-      reflectedLight.directDiffuse += agSSS * agC * material.diffuseColor * vec3( 1.0, 0.5, 0.36 ) * ( wrap * 0.45 + back * 0.15 );
+      reflectedLight.directDiffuse += agSSS * agC * material.diffuseColor * vec3( 1.0, 0.5, 0.36 ) * ( wrap * 0.3 + back * 0.12 );
     }
   }
 #endif`);

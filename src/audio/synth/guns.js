@@ -32,6 +32,11 @@ const BASE = {
   echoes: [[0.018, 0.22], [0.047, 0.16], [0.093, 0.12], [0.16, 0.08]],
   farLP: 1700, farTail: 1.6, farAmt: 2.0,
   supp: 0,
+  asym: 0.08,              // saturation asymmetry (rougher = more even harmonics)
+  grit: 0,                 // raw crackle in the first ~90 ms (Atlas workshop guns)
+  snap: 0, snapF: 5600,    // polymer frame snap: tight high-Q click (Kestrel)
+  ringDec: 1,              // receiver ring decay scale (forged steel rings on: Ferro)
+  tube: 0, tubeF: 1150,    // sculpted mid 'tube' resonance (Ondra)
 };
 
 const FAM = {
@@ -111,12 +116,51 @@ export const GUN_DEFS = {
   scar20: ['autosniper', { crack: 1.25, crackHP: 2000, thumpF: [155, 46], barkF: 460 }],
 };
 
-export function gunParams(key) {
+
+// ---- makers ------------------------------------------------------------------------------------
+// SIROCCO's four fictional manufacturers (src/weapons/registry.js display names). Each maker is a
+// relative transform applied on top of the gun's own parameters, so every gun keeps its own voice
+// while the family stays recognisable:
+//   Atlas   workshop-built, stamped steel and wood: rough and raw (grit, loose rattle, lower ring, more drive)
+//   Kestrel polymer frames, tight tolerances: shorter, sharper, brighter (polymer snap, no rattle, short decays)
+//   Ferro   forged steel classics: chesty, ringing receivers, longer bodies
+//   Ondra   engineered and machined: smooth and sculpted (cleaner drive, airy blast, a focused mid 'tube')
+export const MAKER_OF = {
+  glock: 'atlas', tec9: 'atlas', mac10: 'atlas', negev: 'atlas', galil: 'atlas', ak47: 'atlas', sg553: 'atlas', g3sg1: 'atlas',
+  usp: 'kestrel', usp_unsil: 'kestrel', fiveseven: 'kestrel', mp9: 'kestrel', mp7: 'kestrel', p90: 'kestrel', famas: 'kestrel', m4a4: 'kestrel',
+  m4a1s: 'kestrel', m4a1s_unsil: 'kestrel', aug: 'kestrel', scar20: 'kestrel',
+  deagle: 'ferro', dualberettas: 'ferro', nova: 'ferro', xm1014: 'ferro', mag7: 'ferro', ssg08: 'ferro', sawedoff: 'ferro',
+  p250: 'ondra', cz75a: 'ondra', mp5sd: 'ondra', ump45: 'ondra', m249: 'ondra', awp: 'ondra', bizon: 'ondra',
+};
+const MAKERS = {
+  atlas: (P) => {
+    P.rattle = (P.rattle || 0) + 0.45; P.drive *= 1.3; P.asym = 0.25; P.ring += 0.1; P.ringF *= 0.8; P.bark2 *= 1.3; P.barkF *= 0.9;
+    P.grit = 1; P.mechBody *= 1.4; P.mechF *= 0.86; P.crackHP *= 0.88; P.bodyLP = [P.bodyLP[0] * 0.85, P.bodyLP[1] * 0.9];
+  },
+  kestrel: (P) => {
+    P.crack *= 1.2; P.crackHP *= 1.25; P.crackDec *= 0.8; P.bodyDec *= 0.75; P.barkDec *= 0.8; P.thumpDec *= 0.85; P.thump *= 0.88;
+    P.barkF *= 1.15; P.ring *= 0.4; P.ringF *= 1.3; P.rattle = 0; P.snap = P.supp ? 0.3 : 0.85; P.tailT60 *= 0.8; P.drive *= 0.9; P.asym = 0.03;
+    P.mechF *= 1.15; P.mechRing *= 0.65; P.bodyLP = [P.bodyLP[0] * 1.25, P.bodyLP[1] * 1.25];
+  },
+  ferro: (P) => {
+    P.ring += 0.26; P.ringF *= 0.93; P.ringDec = 2.2; P.thump *= 1.1; P.thumpF = [P.thumpF[0] * 0.93, P.thumpF[1] * 0.93]; P.bodyDec *= 1.18;
+    P.barkQ *= 0.85; P.mechRing *= 1.5; P.asym = 0.1;
+  },
+  ondra: (P) => {
+    P.drive *= 0.8; P.sizzle *= 1.3; P.sizzleDec *= 1.15; P.bark2 *= 0.65; P.barkQ *= 1.25; P.ring *= 0.75; P.cluster *= 1.2;
+    P.tailT60 *= 1.05; P.tube = P.supp ? 0.3 : 0.6; P.tubeF = 1050 + 120 * (P.pitch - 1) * 10; P.asym = 0.05;
+  },
+};
+
+/** opts.maker = false: the gun without its maker family (for A/B tests). */
+export function gunParams(key, opts = {}) {
   const d = GUN_DEFS[key];
   if (!d) return null;
   const P = { ...BASE };
   for (const f of d[0].split('+')) Object.assign(P, FAM[f]);
   Object.assign(P, d[1]);
+  const mk = MAKERS[MAKER_OF[key]];
+  if (mk && opts.maker !== false) mk(P);
   return P;
 }
 
@@ -219,10 +263,23 @@ export function gunshot(s, P0, mode = 'close') {
   if (P.ring > 0) {
     const f = P.ringF * pit * j(1, 0.06);
     const md = [[f, 1, 0.022], [f * 1.37, 0.7, 0.017], [f * 2.11, 0.5, 0.012], [f * 2.73, 0.35, 0.009], [f * 3.6, 0.2, 0.006]]
-      .map(([ff, a, t]) => [ff * j(1, 0.02), a * s.rand(0.6, 1.1), t * s.rand(0.7, 1.4), s.rand(0, TAU)]);
-    const rg = new Float32Array(s.n(0.12));
+      .map(([ff, a, t]) => [ff * j(1, 0.02), a * s.rand(0.6, 1.1), t * P.ringDec * s.rand(0.7, 1.4), s.rand(0, TAU)]);
+    const rg = new Float32Array(s.n(0.12 * P.ringDec));
     modal(rg, sr, 0, md, 1, 0.0004);
     mix(dry, unit(rg), P.ring * j(1, 0.2));
+  }
+  // --- polymer snap (Kestrel): two tight high partials right on the transient
+  if (P.snap > 0) {
+    const f = P.snapF * pit * j(1, 0.04);
+    const sn = new Float32Array(s.n(0.02));
+    modal(sn, sr, 0, [[f, 1, 0.0022, s.rand(0, TAU)], [f * 1.48, 0.6, 0.0016, s.rand(0, TAU)], [f * 0.61, 0.4, 0.003, s.rand(0, TAU)]], 1, 0.0001);
+    mix(dry, unit(sn), P.snap * 0.6 * j(1, 0.15), Math.round(0.0004 * sr));
+  }
+  // --- sculpted mid 'tube' resonance (Ondra)
+  if (P.tube > 0) {
+    const tb = white(s.n(0.05), s.r); envAD(tb, sr, 0.0005, 0.012 * j(1, 0.1));
+    svf(tb, sr, 'bp', P.tubeF * pit, 6); svf(tb, sr, 'bp', P.tubeF * pit, 4);
+    mix(dry, unit(tb), P.tube * 0.6);
   }
   // --- ground reflection: a 1-3 ms delayed, slightly dull copy -> the comb notches every
   //     outdoor recording has (varies with the shooter's stance, so per variation)
@@ -236,7 +293,18 @@ export function gunshot(s, P0, mode = 'close') {
   unit(dry);
   if (P.comp > 0) { compress(dry, sr, -6, 20, 0.00002, 0.004, 0.0006); unit(dry); compress(dry, sr, -18 * P.comp, 3, 0.0008, 0.06, 0.0008); unit(dry); }
   const early = copy(dry);
-  softclip(dry, P.drive * (far ? 0.7 : 1), 0.08);
+  softclip(dry, P.drive * (far ? 0.7 : 1), P.asym);
+  // --- grit (Atlas): a raw, crackling blast — sparse sharp grains riding the first ~90 ms
+  //     (added after the limiter, which would otherwise level them out again)
+  if (P.grit > 0 && !far) {
+    const cnt = Math.round(30 * P.grit), lvl = peak(dry);
+    for (let k = 0; k < cnt; k++) {
+      const u = Math.pow(s.r(), 1.4), at = Math.round((0.01 + 0.08 * u) * sr);
+      const gl = Math.max(6, Math.round(s.rand(0.0002, 0.0007) * sr)), g = white(gl, s.r);
+      envAD(g, sr, 0.00003, gl / sr * 0.3); svf(g, sr, 'hp', s.rand(2200, 4200), 0.7);
+      mix(dry, g, lvl * P.grit * 0.4 * (1 - u) * s.rand(0.4, 1), at);
+    }
+  }
 
   const outs = stereo ? [dry, copy(dry)] : [dry];
 

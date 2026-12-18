@@ -252,12 +252,12 @@
  },
  "qasr_a_hero": {
   "eye": [
-   -1820,
+   -1860,
    256,
-   -1030
+   -1070
   ],
-  "pitch": 10,
-  "yaw": -38,
+  "pitch": 5,
+  "yaw": -36,
   "desc": "Qasr: A hero, upper terrace looking SE over the dry fountain and shade tree"
  },
  "qasr_a_roof": {
