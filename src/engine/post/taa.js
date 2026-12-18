@@ -95,7 +95,7 @@ void main() {
   // some jitter positions hit (wires, fences, foliage) can accumulate instead of being clipped
   float velPx = length((prev - vUv) / uTexel);
   float still = 1.0 - smoothstep(0.05, 0.6, velPx);
-  float gamma = mix(1.25, 4.0, still);
+  float gamma = mix(1.6, 4.0, still);
   vec3 lo = m1 - sig * gamma, hi = m1 + sig * gamma;
   lo = mix(max(mn, lo), lo - 0.02, still); hi = mix(min(mx, hi), hi + 0.02, still);
   // clip toward the box centre (not a per-channel clamp: avoids hue shifts)

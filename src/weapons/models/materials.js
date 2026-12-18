@@ -141,6 +141,38 @@ const DEFS = {
   wire_yellow: () => std(TX.rubberSet({ key: 'wy', base: sc(190, 160, 30), rough: 0.4 }), { tile: 1, wear: false }),
   pcb: () => std(TX.paintSet({ key: 'pcb', base: sc(30, 80, 40), rough: 0.35 }), { tile: 2, wear: false }),
   cloth_rag: () => std(TX.fabricSet({ key: 'rag', base: sc(170, 150, 120), rough: 0.9, freq: 36, size: 256 }), { tile: 3, wear: false }),
+  // --- SIROCCO faction finishes ---
+  // Raider workshop: enamel brushed over steel and chipped back to it on every edge, oxide
+  // primer, re-painted teal field repairs, olive-wood and cedar furniture, cord and wire wraps
+  paint_sand: () => std(TX.paintSet({ key: 'sand', base: sc(150, 128, 94), rough: 0.66, orange: 0.9 }), { tile: 4, env: 1.2, wear: { amt: 1.0, color: srgb(118, 116, 112), rough: 0.32, metal: 1, k0: 2.6, k1: 8, jit: 9 } }),
+  paint_rust: () => std(TX.paintSet({ key: 'rust', base: sc(98, 48, 34), rough: 0.72, orange: 0.8 }), { tile: 4, env: 1.1, wear: { amt: 1.0, color: srgb(70, 64, 60), rough: 0.4, metal: 1, k0: 2.6, k1: 8, jit: 9 } }),
+  paint_teal: () => std(TX.paintSet({ key: 'teal', base: sc(52, 98, 96), rough: 0.6, orange: 0.9 }), { tile: 4, env: 1.2, wear: { amt: 1.0, color: srgb(110, 108, 104), rough: 0.32, metal: 1, k0: 2.6, k1: 8, jit: 9 } }),
+  paint_ochre: () => std(TX.paintSet({ key: 'ochre', base: sc(146, 104, 50), rough: 0.64, orange: 0.9 }), { tile: 4, env: 1.2, wear: { amt: 1.0, color: srgb(112, 108, 102), rough: 0.32, metal: 1, k0: 2.6, k1: 8, jit: 9 } }),
+  wood_olive: () => std(TX.woodSet({ key: 'olive', dark: sc(70, 50, 30), light: sc(150, 116, 76), rough: 0.55, rings: 18, lam: 0 }),
+    { physical: true, clearcoat: 0.25, clearcoatRoughness: 0.5, env: 1.2, tile: [14, 4], ns: 0.45, wear: { amt: 0.8, color: srgb(120, 84, 50), rough: 0.75, metal: 0, k0: 4, k1: 14 } }),
+  wood_cedar: () => std(TX.woodSet({ key: 'cedar', dark: sc(74, 36, 20), light: sc(150, 84, 48), rough: 0.6, rings: 12, lam: 0 }),
+    { physical: true, clearcoat: 0.15, clearcoatRoughness: 0.6, env: 1.1, tile: [12, 4], ns: 0.5, wear: { amt: 0.8, color: srgb(170, 120, 80), rough: 0.7, metal: 0, k0: 4, k1: 14 } }),
+  cord: () => std(TX.fabricSet({ key: 'cord', base: sc(120, 96, 66), rough: 0.9, freq: 70, size: 256 }), { tile: 1.2, ns: 1.4, wear: false }),
+  cord_red: () => std(TX.fabricSet({ key: 'cordr', base: sc(128, 40, 30), rough: 0.9, freq: 70, size: 256 }), { tile: 1.2, ns: 1.4, wear: false }),
+  wire: () => std(TX.metalSet({ key: 'wire', base: sc(176, 108, 62), rough: 0.38, metal: 1, var: 0.2, scratches: 6 }), { tile: 1, env: 1.6, wear: false }),
+  leather_tan: () => std(TX.leatherSet({ key: 'ltan', base: sc(112, 72, 40), rough: 0.58 }), { tile: 2.5, ns: 0.8, wear: { amt: 0.6, color: srgb(150, 110, 70), rough: 0.45, metal: 0, k0: 5, k1: 14 } }),
+  // Warden: hard-anodised machined aluminium (slate), polymer, stippled grip panels
+  anod_slate: () => std(TX.metalSet({ key: 'anods', base: sc(70, 80, 90), rough: 0.42, metal: 0.55, var: 0.08, grain: 0.3, smudge: 0.35 }),
+    { tile: 5, env: 1.6, wear: { amt: 0.75, color: srgb(196, 198, 202), rough: 0.22, metal: 1, k0: 3.2, k1: 9 } }),
+  anod_dark: () => std(TX.metalSet({ key: 'anodd', base: sc(44, 46, 50), rough: 0.4, metal: 0.55, var: 0.08, grain: 0.3, smudge: 0.35 }),
+    { tile: 5, env: 1.6, wear: { amt: 0.75, color: srgb(190, 190, 194), rough: 0.22, metal: 1, k0: 3.2, k1: 9 } }),
+  poly_slate: () => std(TX.polymerSet({ key: 'pslate', base: sc(76, 84, 92), rough: 0.58, stip: 0.25, cells: 30 }),
+    { tile: 4, env: 1.3, wear: { amt: 0.5, color: srgb(108, 116, 124), rough: 0.45, metal: 0, k0: 7, k1: 18 } }),
+  poly_black: () => std(TX.polymerSet({ key: 'pblack', base: sc(38, 40, 42), rough: 0.55, stip: 0.25, cells: 30 }),
+    { tile: 4, env: 1.3, wear: { amt: 0.5, color: srgb(70, 72, 74), rough: 0.45, metal: 0, k0: 7, k1: 18 } }),
+  stipple_slate: () => std(TX.polymerSet({ key: 'sslate', base: sc(66, 74, 82), rough: 0.7, stip: 1, cells: 50 }),
+    { tile: 2, ns: 1.3, env: 1.2, wear: { amt: 0.3, color: srgb(96, 104, 112), rough: 0.5, metal: 0, k0: 7, k1: 18 } }),
+  // Ondra (neutral, industrial): green-grey stoved enamel over stamped steel, oxblood bakelite
+  paint_ondra: () => std(TX.paintSet({ key: 'ondra', base: sc(84, 92, 80), rough: 0.5, orange: 0.5 }), { tile: 4, env: 1.4, wear: { amt: 0.9, color: srgb(130, 130, 128), rough: 0.3, metal: 1, k0: 3, k1: 9 } }),
+  bakelite_ox: () => std(TX.ribSet({ key: 'bakeox', base: sc(92, 34, 26), rough: 0.38, freq: 16 }), { tile: [3, 3], ns: 0.5, env: 1.5, wear: { amt: 0.4, color: srgb(150, 80, 60), rough: 0.3, metal: 0 } }),
+  // Ferro (neutral, old-world): deep salt-blued steel + oiled walnut
+  blued_deep: () => std(TX.metalSet({ key: 'bluedd', base: sc(46, 52, 66), rough: 0.3, metal: 0.65, var: 0.12, grain: 0.3, smudge: 0.4 }),
+    { tile: 5, env: 2.0, wear: { amt: 0.85, color: srgb(170, 170, 172), rough: 0.2, metal: 1 } }),
   // --- glass / emissive ---
   lens: () => {
     const m = std(TX.paintSet({ key: 'lens', base: sc(26, 40, 52), rough: 0.04, orange: 0 }), {

@@ -28,6 +28,9 @@
 //   ?view=maps         per material: albedo | normal | AO | roughness | metalness (flat)
 //   ?view=wall&keys=k  one big corner + plane, for close critique
 //   ?view=decals       every decal on a concrete wall
+//   ?view=pom&keys=k   grazing-angle close-ups: parallax off | on (self-shadowed)
+//   ?view=layer        layered walls: auto grime (wall feet, run-off, sand banks), brick
+//                      under plaster at the feet, and the four paint channels on paving
 //   ?cell=WxH          cell size (default 420x300)
 import * as THREE from 'three';
 import { World } from '../src/core/world.js';
@@ -36,7 +39,7 @@ import { TextureLib } from '../src/art/textures.js';
 const P = new URLSearchParams(location.search);
 World.quality = P.get('quality') || 'high';
 const view = P.get('view') || 'board';
-const [CW, CH] = (P.get('cell') || (view === 'wall' ? '960x620' : view === 'maps' ? '256x256' : '420x300')).split('x').map(Number);
+const [CW, CH] = (P.get('cell') || (view === 'wall' ? '960x620' : view === 'maps' ? '256x256' : view === 'pom' ? '600x380' : view === 'layer' ? '960x540' : '420x300')).split('x').map(Number);
 
 const canvas = document.getElementById('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
@@ -48,6 +51,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 window.renderer = renderer;
 TextureLib.setRenderer(renderer);
+TextureLib.setSunDir(new THREE.Vector3(0.55, 0.75, 0.42));
 if (P.has('profile')) TextureLib.setProfile(true);
 
 const t0 = performance.now();
@@ -55,7 +59,7 @@ if (P.has('eager')) TextureLib.setEager(true);
 await TextureLib.ready;
 const readyMs = performance.now() - t0;
 const keys = (P.get('keys') || TextureLib.keys().join(',')).split(',').filter(Boolean);
-TextureLib.preload([...keys, 'sand_floor', 'plaster_wall', 'wood_crate', 'concrete_wall', ...(view === 'decals' ? TextureLib.decalTypes() : [])]);
+TextureLib.preload([...keys, 'sand_floor', 'plaster_wall', 'wood_crate', 'concrete_wall', ...(view === 'decals' ? (P.get('decals') || TextureLib.decalTypes().join(',')).split(',') : [])]);
 // force GPU completion so the timing is honest
 { const px = new Uint8Array(4); const rt = new THREE.WebGLRenderTarget(1, 1); renderer.setRenderTarget(rt); renderer.readRenderTargetPixels(rt, 0, 0, 1, 1, px); renderer.setRenderTarget(null); rt.dispose(); }
 const bakeMs = performance.now() - t0;
@@ -154,6 +158,54 @@ function layout(cols, rows) {
   return [W, H];
 }
 
+// grazing close-up: a floor and a wall of the same material, camera low along the wall
+function pomScene(k, on) {
+  const sc = new THREE.Scene(); sc.environment = envTex; sc.environmentIntensity = 0.5;
+  rig(sc, new THREE.Vector3(0, 0, -60), 256);
+  const m = TextureLib.material(k, { world: true, pom: on });
+  const box = (sx, sy, sz, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), m); b.position.set(x, y, z); b.castShadow = b.receiveShadow = true; sc.add(b); };
+  box(700, 8, 700, 300, -4, -200);
+  box(16, 240, 700, -8, 120, -200);
+  const cam = new THREE.PerspectiveCamera(62, CW / CH, 0.5, 4000);
+  cam.position.set(34, 26, 70); cam.lookAt(2, 16, -60);
+  return { sc, cam };
+}
+
+// small courtyard: plaster walls with brick at the feet, a stone ledge, paving with sand
+// banked against the walls (all automatic from the ground field), plus a paint-channel floor
+function layerScene() {
+  const sc = new THREE.Scene(); sc.environment = envTex; sc.environmentIntensity = 0.5;
+  rig(sc, new THREE.Vector3(-60, 60, -60), 360);
+  const root = new THREE.Group(); sc.add(root);
+  const floorM = TextureLib.material('paving_setts', { world: true });
+  const wallM = TextureLib.material('plaster_white', { world: true, layer: { key: 'brick_tan', feet: 0.85 } });
+  const wall2M = TextureLib.material('ochre_plaster', { world: true, layer: { key: 'stone_wall', feet: 0.7 } });
+  const ledgeM = TextureLib.material('stone_block', { world: true });
+  const box = (m, sx, sy, sz, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), m); b.position.set(x, y, z); b.castShadow = b.receiveShadow = true; root.add(b); return b; };
+  box(floorM, 900, 8, 900, 0, -4, 0);
+  box(wallM, 700, 180, 20, 0, 90, -210);
+  box(ledgeM, 700, 12, 34, 0, 186, -203);
+  box(wall2M, 20, 220, 700, -210, 110, 0);
+  box(ledgeM, 160, 18, 70, -120, 9, 40);          // a plinth: sand banks round it too
+  // paint-channel strip on the floor: R sand into joints (layer), G dust, B grime, A wet
+  const g = new THREE.PlaneGeometry(400, 160, 80, 32); g.rotateX(-Math.PI / 2);
+  const pos = g.attributes.position, paint = new Float32Array(pos.count * 4);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), z = pos.getZ(i);
+    const ch = Math.min(3, Math.max(0, Math.floor((x + 200) / 100)));
+    paint[i * 4 + ch] = Math.min(1, Math.max(0, (z + 80) / 160));
+  }
+  g.setAttribute('paint', new THREE.BufferAttribute(paint, 4));
+  const pm = TextureLib.material('flagstone', { world: true, paint: true, grime: false, layer: { key: 'sand_floor' } });
+  const strip = new THREE.Mesh(g, pm); strip.position.set(80, 0.6, 120); strip.receiveShadow = true; sc.add(strip);
+  const info = TextureLib.bakeGround(root, renderer);
+  const cam = new THREE.PerspectiveCamera(66, CW / CH, 1, 5000);
+  cam.position.set(230, 120, 330); cam.lookAt(-60, 40, -60);
+  const cam2 = new THREE.PerspectiveCamera(50, CW / CH, 1, 5000);
+  cam2.position.set(80, 150, 330); cam2.lookAt(80, 0, 120);
+  return { sc, cam, cam2, info };
+}
+
 const st = TextureLib.stats();
 if (view === 'bench') {
   // stage micro-benchmark: re-bake one material with syncs between passes
@@ -230,22 +282,40 @@ if (view === 'bench') {
       label(j * CW + 2, i * CH + 2, `${k} <small>${nm}</small>`);
     });
   });
+} else if (view === 'pom') {
+  const [, H] = layout(2, keys.length);
+  keys.forEach((k, i) => {
+    for (const on of [false, true]) {
+      const c = pomScene(k, on);
+      renderCell(c.sc, c.cam, on ? CW : 0, i * CH, CW, CH, H);
+      label((on ? CW : 0) + 4, i * CH + 4, `${k} <small>${on ? 'parallax on' : 'parallax off'} · ${TextureLib.info(k)?.pomDepth}u</small>`);
+    }
+  });
+} else if (view === 'layer') {
+  const [, H] = layout(1, 2);
+  const c = layerScene();
+  renderCell(c.sc, c.cam, 0, 0, CW, CH, H);
+  renderCell(c.sc, c.cam2, 0, CH, CW, CH, H);
+  label(4, 4, `layered walls · ground field ${c.info ? c.info.res.join('x') + ' in ' + c.info.ms + 'ms' : 'n/a'}`);
+  label(4, CH + 4, 'paint channels on flagstone: R sand layer · G dust · B grime · A wet (0 far -> 1 near)');
 } else if (view === 'decals') {
-  const types = TextureLib.decalTypes();
-  const [, H] = layout(types.length, 1);
+  const types = (P.get('decals') || TextureLib.decalTypes().join(',')).split(',');
+  const per = Math.min(types.length, 5);
+  const [, H] = layout(per, Math.ceil(types.length / per));
   const sc = new THREE.Scene(); sc.environment = envTex; sc.environmentIntensity = 0.5;
   rig(sc, new THREE.Vector3(), 32);
   const wall = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), null); sc.add(wall);
   const dm = new THREE.MeshStandardMaterial({ transparent: true, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false, roughness: 0.9 });
   const dq = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), dm); dq.position.z = 0.01; sc.add(dq);
   const cam = new THREE.PerspectiveCamera(40, CW / CH, 0.1, 200); cam.position.set(4, 3, 22); cam.lookAt(0, 0, 0);
-  const wallFor = { bullet_wood: 'wood_planks', bullet_metal: 'metal_door', bullet_sand: 'sand_floor', bullet_glass: 'glass', bullet_plaster: 'plaster_wall' };
+  const wallFor = { bullet_wood: 'wood_planks', bullet_metal: 'metal_door', bullet_sand: 'sand_floor', bullet_glass: 'glass', bullet_plaster: 'plaster_wall',
+    water_stain: 'plaster_white', soot: 'limewash', crack: 'ochre_plaster', oil_spot: 'paving_setts', moss: 'stone_block', poster_a: 'plaster_white', poster_b: 'limewash' };
   types.forEach((t, j) => {
     wall.material = TextureLib.material(wallFor[t] || 'concrete_wall', { repeat: 0.2 });
     const d = TextureLib.decal(t);
     dm.map = d; dm.normalMap = d?.normalMap || null; dm.needsUpdate = true;
-    renderCell(sc, cam, j * CW, 0, CW, CH, H);
-    label(j * CW + 2, 2, t);
+    renderCell(sc, cam, (j % per) * CW, Math.floor(j / per) * CH, CW, CH, H);
+    label((j % per) * CW + 2, Math.floor(j / per) * CH + 2, t);
   });
 }
 

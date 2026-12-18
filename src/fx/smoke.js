@@ -14,6 +14,7 @@ import { World } from '../core/world.js';
 import { shared, sunDirW, ambientAvg } from './lighting.js';
 import { SMOKE_VERT, SMOKE_FRAG, FOG_VERT, FOG_FRAG } from './shaders/smoke.js';
 import { queueRange } from './util.js';
+import { SmokeVolumeRenderer } from './smokevol.js';
 
 export const SMOKE = {
   CELL: 20, GX: 48, GY: 18, GZ: 48,
@@ -33,6 +34,8 @@ const CX = GX >> 1, CY = GY >> 1, CZ = GZ >> 1;
 const NCOARSE = CX * CY * CZ;
 const MASK_VISIBLE = 1;
 const DIRS = [1, 0, 0, -1, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 1, 0, 0, -1];
+const SIG_CELL = CELL / SMOKE.MFP;   // optical depth of one full-density cell
+const MAXNBR = 6000;
 
 function hash1(i) { let x = Math.imul(i ^ 0x9e3779b9, 0x85ebca6b); x ^= x >>> 13; x = Math.imul(x, 0xc2b2ae35); x ^= x >>> 16; return (x >>> 0) / 4294967296; }
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -92,6 +95,16 @@ export class SmokeVolume {
     this.nfilled = 0; this.np = 0; this.maxD = 1; this.t0 = 0; this.groundY = 0;
     this.done = false; this.lit = false;
     this.radius = 0;
+    // volumetric renderer state
+    this.wsun = new Float32Array(NCELL);   // cached world sun visibility (-1 unknown)
+    this.wsky = new Float32Array(NCELL);   // cached open-sky factor (-1 unknown)
+    this.touched = new Uint8Array(NCELL);
+    this.nbr = new Int32Array(MAXNBR);
+    this.nn = 0;
+    this.bmin = [0, 0, 0]; this.bmax = [0, 0, 0];
+    this.ambUp = new THREE.Vector3(); this.ambDn = new THREE.Vector3();
+    this.age = 0; this.hold = SMOKE.HOLD; this.kind = 0; this.lightFade = 1; this.densityScale = 1;
+    this.relightT = -1;
   }
 
   get alive() { return this.active; }
@@ -109,6 +122,10 @@ export class SmokeVolume {
     this.t0 = now; this.nfilled = 0; this.np = 0; this.maxD = 1; this.radius = CELL;
     this.rand = rand;
     this.state.fill(0); this.coarse.fill(0); this.heap.clear();
+    this.wsun.fill(-1); this.wsky.fill(-1); this.touched.fill(0); this.nn = 0;
+    this.bmin[0] = this.bmin[1] = this.bmin[2] = 1e9; this.bmax[0] = this.bmax[1] = this.bmax[2] = -1e9;
+    this.relightT = -1; this.lightFade = 1;
+    this.sys.vr.clearSlab(this.index);
     this.pos.copy(pos);
     const col = World.collision;
     // ground under the grenade
@@ -127,6 +144,7 @@ export class SmokeVolume {
     this.cellCenter(s, this.src);
     this.dist[s] = 0; this.anchor[s] = -1; this.state[s] = 1;
     this.heap.push(0, s);
+    SmokeVolumeRenderer.ambient(_a.copy(this.pos).setY(this.groundY + 80), this.ambUp, this.ambDn);
   }
 
   idx(i, j, k) { return (j * GZ + k) * GX + i; }
@@ -144,7 +162,7 @@ export class SmokeVolume {
     const dx = ax - bx, dy = (ay - by) * 1.05, dz = az - bz;
     return Math.sqrt(dx * dx + dy * dy + dz * dz);
   }
-  revealT(d) { return this.t0 + 0.06 + 1.05 * Math.pow(d / 200, 1.15); }
+  revealT(d) { return this.t0 + 0.05 + 0.8 * Math.pow(d / 200, 1.2); }
   fadeT(d, c) { return this.t0 + SMOKE.HOLD + (1 - Math.min(1, d / this.maxD)) * 1.4 + hash1(c) * 0.7; }
 
   /** Run up to n flood-fill expansions. */
@@ -194,6 +212,7 @@ export class SmokeVolume {
 
   onFilled(c, d) {
     const i = c % GX, k = ((c / GX) | 0) % GZ, j = (c / (GX * GZ)) | 0;
+    this.writeVoxel(c, i, j, k, d);
     const cc = ((j >> 1) * CZ + (k >> 1)) * CX + (i >> 1);
     if (this.coarse[cc] || this.np >= SMOKE.PER) return;
     this.coarse[cc] = 1;
@@ -213,10 +232,89 @@ export class SmokeVolume {
     this.radius = Math.max(this.radius, _a.distanceTo(this.pos) + size);
   }
 
+  /** Volume texture: occupancy + path distance, dilated one cell into open neighbours. */
+  writeVoxel(c, i, j, k, d) {
+    const vr = this.sys.vr, D = vr.data, s = this.index;
+    const g = Math.max(0, Math.min(255, Math.round(d / SMOKE.MAXDIST * 255)));
+    let o = vr.texel(s, i, j, k);
+    D[o] = 255; D[o + 1] = g;
+    vr.dirty = true;
+    const bm = this.bmin, bx = this.bmax;
+    if (i < bm[0]) bm[0] = i; if (j < bm[1]) bm[1] = j; if (k < bm[2]) bm[2] = k;
+    if (i > bx[0]) bx[0] = i; if (j > bx[1]) bx[1] = j; if (k > bx[2]) bx[2] = k;
+    for (let q = 0; q < 6; q++) {
+      const ni = i + DIRS[q * 3], nj = j + DIRS[q * 3 + 1], nk = k + DIRS[q * 3 + 2];
+      if (ni < 0 || nj < 0 || nk < 0 || ni >= GX || nj >= GY || nk >= GZ) continue;
+      const nc = this.idx(ni, nj, nk);
+      if (this.state[nc] === 2) continue;
+      o = vr.texel(s, ni, nj, nk);
+      if (D[o + 1] > g) D[o + 1] = g;
+      if (!this.touched[nc] && this.nn < MAXNBR) { this.touched[nc] = 1; this.nbr[this.nn++] = nc; }
+    }
+  }
+
+  /** Sun transmittance + sky visibility per voxel (filled + their open neighbours) at time t. */
+  relightVolume(t, traceBudget = 1e9) {
+    const col = World.collision;
+    const vr = this.sys.vr, D = vr.data, s = this.index;
+    let traces = 0;
+    const ex = sunDirW.x * CELL, ey = sunDirW.y * CELL, ez = sunDirW.z * CELL;
+    const n = this.nfilled + this.nn;
+    for (let q = 0; q < n; q++) {
+      const c = q < this.nfilled ? this.filled[q] : this.nbr[q - this.nfilled];
+      if (q >= this.nfilled && this.state[c] === 2) continue;
+      this.cellCenter(c, _a);
+      // voxel self-shadow toward the sun
+      let tau = 0;
+      for (let st = 1; st <= 9; st++) {
+        _b.set(_a.x + ex * st, _a.y + ey * st, _a.z + ez * st);
+        const cc = this.cellAt(_b);
+        if (cc >= 0 && this.state[cc] === 2) tau += this.cellDensity(cc, t);
+      }
+      // world shadow (cached)
+      let ws = this.wsun[c];
+      if (ws < 0) {
+        if (!col) this.wsun[c] = ws = 1;
+        else if (traces < traceBudget) {
+          traces++;
+          _b.copy(_a).addScaledVector(sunDirW, 3000);
+          this.wsun[c] = ws = col.rayTrace(_a, _b, MASK_VISIBLE).fraction < 1 ? 0.05 : 1;
+        } else ws = 1;
+      }
+      // sky: smoke above + roof over this cell
+      let up = 0;
+      for (let st = 1; st <= 4; st++) {
+        _b.set(_a.x, _a.y + st * CELL, _a.z);
+        const cc = this.cellAt(_b);
+        if (cc >= 0 && this.state[cc] === 2) up += this.cellDensity(cc, t) * (1.2 - st * 0.2);
+      }
+      let sk = this.wsky[c];
+      if (sk < 0) {
+        if (!col) this.wsky[c] = sk = 1;
+        else if (traces < traceBudget) {
+          traces++;
+          _b.copy(_a).setY(_a.y + 1500);
+          this.wsky[c] = sk = col.rayTrace(_a, _b, MASK_VISIBLE).fraction < 1 ? 0.45 : 1;
+        } else sk = 1;
+      }
+      const hf = Math.min(1, Math.max(0, (_a.y - this.groundY) / 140));
+      const sun = Math.exp(-tau * SIG_CELL * 0.85) * ws;
+      const sky = Math.exp(-up * 0.45) * sk * (0.7 + 0.3 * hf);
+      const i = c % GX, k = ((c / GX) | 0) % GZ, j = (c / (GX * GZ)) | 0;
+      const o = vr.texel(s, i, j, k);
+      D[o + 2] = Math.round(Math.min(1, sun) * 255);
+      D[o + 3] = Math.round(Math.min(1, sky) * 255);
+    }
+    vr.dirty = true;
+    this.relightT = t;
+  }
+
   finish() {
     if (this.done) return;
     this.done = true;
     this.relight();
+    this.relightVolume(this.sys.now);
+    SmokeVolumeRenderer.ambient(_a.copy(this.pos).setY(this.groundY + 80), this.ambUp, this.ambDn);
     this.sys.onVolumeFilled?.(this);
   }
 
@@ -268,7 +366,9 @@ export class SmokeVolume {
     const d = this.dist[c];
     const r = this.revealT(d);
     const f = this.fadeT(d, c);
-    return smooth(r, r + 0.45, t) * (1 - smooth(f, f + 1.8, t)) * this.sys.blastFactor(this.cellCenter(c, _d), t);
+    // same shape as the raymarch: reveal front, dissipation, noise-free rim falloff, blasts
+    const rim = 1 - smooth(0.42, 1.0, d / Math.max(this.maxD, 1));
+    return smooth(r - 0.15, r + 0.45, t) * (1 - smooth(f, f + 1.8, t)) * rim * this.sys.blastFactor(this.cellCenter(c, _d), t);
   }
 
   /** Trilinear density at a point. */
@@ -322,6 +422,8 @@ export class SmokeVolume {
 export class SmokeSystem {
   constructor(scene, atlas) {
     this.now = 0;
+    this.vr = new SmokeVolumeRenderer(scene, { GX, GY, GZ, CELL, MAXDIST: SMOKE.MAXDIST });
+    this.volumetric = true;
     this.cap = SMOKE.MAX * SMOKE.PER;
     const V = this.cap * 4;
     this.s0 = new Float32Array(V * 4); this.s1 = new Float32Array(V * 4);
@@ -346,6 +448,7 @@ export class SmokeSystem {
     this.geo = g;
     this.blasts = [new THREE.Vector4(0, 0, 0, -99), new THREE.Vector4(0, 0, 0, -99), new THREE.Vector4(0, 0, 0, -99), new THREE.Vector4(0, 0, 0, -99)];
     this.blastHead = 0;
+    this.lastBlast = -99;
     this.cutA = []; this.cutB = [];
     for (let i = 0; i < 8; i++) { this.cutA.push(new THREE.Vector4(0, 0, 0, -99)); this.cutB.push(new THREE.Vector4()); }
     this.cutHead = 0;
@@ -439,6 +542,7 @@ export class SmokeSystem {
     const b = this.blasts[this.blastHead];
     this.blastHead = (this.blastHead + 1) % 4;
     b.set(pos.x, pos.y, pos.z, now);
+    this.lastBlast = now;
   }
   /** A bullet passed from a to b: carve a tunnel if it crosses any smoke. */
   cut(a, b, now) {
@@ -491,11 +595,27 @@ export class SmokeSystem {
 
   update(dt, now, camera) {
     this.now = now;
+    this.volumetric = (World.cvar.fx_smoke_vol ?? 1) > 0;
+    this.vr.enabled = this.volumetric;
+    this.mesh.visible = !this.volumetric;
+    let nAct = 0;
     for (const v of this.vols) {
-      if (!v.active) continue;
-      if (now > v.t0 + SMOKE.LIFE + 1) { v.kill(); continue; }
+      if (v.active && now > v.t0 + SMOKE.LIFE + 1) v.kill();
+      if (!v.active) { this.vr.setVolume(v.index, null); continue; }
       if (!v.done) v.expand(SMOKE.POPS);
+      const age = now - v.t0;
+      v.age = age;
+      // light thins with the cloud as it dissipates
+      v.lightFade = 1 - 0.75 * smooth(SMOKE.HOLD - 0.3, SMOKE.LIFE, age);
+      if (this.volumetric && v.nfilled > 0) {
+        // re-light while the front is revealing / the cloud is fading / a blast is tearing it
+        const busy = age < 3.2 || age > SMOKE.HOLD - 0.4 || now - this.lastBlast < 5;
+        if (v.relightT < 0 || (busy && now - v.relightT > 0.12)) v.relightVolume(now, v.done ? 1e9 : 250);
+      }
+      this.vr.setVolume(v.index, v.nfilled > 0 ? v : null);
+      if (v.nfilled > 0) nAct++;
     }
+    this.vr.update(nAct, this.blasts, this.cutA, this.cutB);
     // eye inside smoke -> full-screen fog
     let dens = 0;
     if (camera) {
@@ -504,7 +624,7 @@ export class SmokeSystem {
     }
     const target = smooth(0.12, 0.8, dens);
     this.inside += (target - this.inside) * Math.min(1, dt * 14);
-    this.fog.visible = this.inside > 0.005;
+    this.fog.visible = !this.volumetric && this.inside > 0.005;
     if (this.fog.visible) {
       const U = this.uniforms;
       ambientAvg(this.fogUniforms.uColor.value).addScaledVector(shared.uSunCol.value, 0.22).multiply(U.uAlbedo.value).multiplyScalar(1 / Math.PI);

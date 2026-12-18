@@ -14,15 +14,13 @@
 // y ∈ [0, h], wall centre plane z = 0; "wall" = origin on the wall face, prop sticks out +z):
 //   crate(size=64, variant=0, opts)      floor   size number | [sx, sy(height), sz]; variant 0..5 or name:
 //        0 'classic' pale 2×2 panels · 1 'diag' tan brace+caps · 2 'xbrace' grey X+bands · 3 'plain' tan
-//        4 'cs2'  CS2 A-site/goose crate: smooth WHITE painted sheet panels in a proud batten grid,
-//                 steel junction plates, two steel straps, "14"/red star/blue-triangle stencils
-//        5 'cs2grey' CS2 ramp crate: grey painted sheet, perimeter battens, side handles, "14"
+//        4 'panel' white painted sheet panels in a batten grid · 5 'panelgrey' grey sheet, side handles
 //        opts (wood variants 0..3) override: {tint, frameTint, bandTint, bands, caps,
 //        panel:'cross'|'diag'|'x'|'mid'|'plain', planks:'h'|'v', noLabels, gap, plankW};
 //        (panel variants 4/5): {paint:'cratewhite'|'crategrey'|<PAINTS key>, grid, handles, noLabels}
 //   crateStack(layout|'a_site'|'steps'|'tower'|'small')  floor, merged (≤3 draws)
-//   tarpCrate(size=64, color='teal', variant=4, {hang=0.22, ropes=true, crate:{...}})   floor   CS2 panel crate + pale-teal roped canvas
-//        ('teal' maps to the pale CS2 tarp teal; any PAINTS key works, e.g. 'olive', 'bluegrey')
+//   tarpCrate(size=64, color='teal', variant=4, {hang=0.22, ropes=true, crate:{...}})   floor   panel crate + pale-teal roped canvas
+//        ('teal' maps to the pale tarp teal; any PAINTS key works, e.g. 'olive', 'bluegrey')
 //   slatCrate(w=56, h=96, d=56)          floor   slatted timber crate / tower
 //   barrel(variant=0..5)                 floor   Ø22.5 × 34.5 drum: galv, blue-grey, 2-tone, blue, red, olive
 //   doubleDoor(w=112, h=108, open=0|[l,r], {depth=16, gap=1.4, paint})   opening, frame+leaves
@@ -124,6 +122,29 @@ export const slatCrate = make('slatCrate');
 export const plankFence = make('plankFence');
 export const stoneBlocks = make('stoneBlocks');
 export const meterBox = make('meterBox');
+// Qasr market / garden / rooftop props (props/market.js)
+//   shadeTree(h=330, spread=210, seed) / oliveTree(h=190, seed)   floor, trunk collider, alpha leaf-card canopy
+//   bougainvillea(w=110, h=150, seed)   wall (foot on the wall, grows +y, spreads along x)
+//   stall(w=96, d=56, color='madder', goods=0..3|'spice'|'pottery'|'cloth'|'produce')   floor, customers on +z
+//   sacks(n=3, open=false, seed) / basket(r=11, h=10, fill='olive'|'bread'|'lemon'|'empty') / dyeVat(color)   floor
+//   rug(w=56, h=96, pattern=0..3, mode='hang'|'rail'|'floor')   'hang' = wall, top edge at y = 0
+//   clothLine(len=160, kind='dye'|'laundry', sag=10, seed)   rope along x at y = 0, cloth hangs below
+//   shopSign(name|index, w=72)   wall; invented shop names (see tex.js SIGNS)
+//   handCart(load=1) / waterTank(0 tower | 1 roof drum | 2 poly) / lantern(drop=30) / antenna(h=120)
+export const shadeTree = make('shadeTree');
+export const oliveTree = make('oliveTree');
+export const bougainvillea = make('bougainvillea');
+export const stall = make('stall');
+export const sacks = make('sacks');
+export const basket = make('basket');
+export const rug = make('rug');
+export const clothLine = make('clothLine');
+export const shopSign = make('shopSign');
+export const handCart = make('handCart');
+export const waterTank = make('waterTank');
+export const lantern = make('lantern');
+export const antenna = make('antenna');
+export const dyeVat = make('dyeVat');
 
 /** Sagging cable between a and b (Vector3 or [x,y,z], PARENT space). Not cached. */
 export function wireSpan(a, b, sag = 24, radius = 0.35) { return toObject('wireSpan', P.BUILDERS.wireSpan(a, b, sag, radius)); }

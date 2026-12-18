@@ -1,5 +1,5 @@
-// Dust II wooden crates: planked panels inside a bevelled frame, braces / mid rails,
-// darker end grain, metal corner caps with rivets, steel bands and stencilled markings.
+// Cargo crates: planked panels inside a bevelled frame, braces / mid rails, darker end grain,
+// metal corner caps with rivets, steel bands and original stencilled lot / freight markings.
 import * as THREE from 'three';
 import { PropBuilder, rect, bandPoly, clipOutsideBand, clamp, frame, slab, dome, paint, lerp, smooth, sweep } from './core.js';
 import { board } from './woodkit.js';
@@ -7,19 +7,19 @@ import { labelUV } from './tex.js';
 
 // Variant table. tint multiplies the bleached crate atlas.
 const VARIANTS = [
-  { panel: 'cross', planks: 'h', caps: false, bands: false, tint: [1.0, 0.98, 0.95], labels: [['num14', 'ul'], ['star', 'lr']] },
+  { panel: 'cross', planks: 'h', caps: false, bands: false, tint: [1.0, 0.98, 0.95], labels: [['lot', 'ul'], ['star', 'lr']] },
   { panel: 'diag', planks: 'h', caps: true, bands: false, tint: [0.98, 0.9, 0.78], labels: [['arrows', 'ul'], ['stamp', 'lr']] },
-  { panel: 'x', planks: 'v', caps: false, bands: true, tint: [0.84, 0.84, 0.83], labels: [['num07', 'top']] },
+  { panel: 'x', planks: 'v', caps: false, bands: true, tint: [0.84, 0.84, 0.83], labels: [['k61', 'top']] },
   { panel: 'plain', planks: 'v', caps: true, bands: true, tint: [1.0, 0.85, 0.66], labels: [['care', 'c']] },
-  // 4 — CS2 A-site / goose: smooth WHITE-painted sheet panels in a grid of proud battens,
-  //     steel junction plates + straps, black "14" / red star / blue-triangle stencils
-  { style: 'panel', paint: 'cratewhite', grid: true, labels: [['num14', 'ul'], ['star', 'lr'], ['rt', 'x'], ['tag', 'x2']] },
-  // 5 — CS2 grey ramp crate: perimeter frame + one sheet panel, side handles, "14"
-  { style: 'panel', paint: 'crategrey', grid: false, handles: true, labels: [['num14', 'c'], ['tag', 'x']] },
+  // 4 — painted panel crate: white sheet panels in a grid of proud battens, steel junction
+  //     plates + straps, lot mark / export diamond / freight-company stencils
+  { style: 'panel', paint: 'cratewhite', grid: true, labels: [['lot', 'ul'], ['star', 'lr'], ['rt', 'x'], ['tag', 'x2']] },
+  // 5 — grey panel crate: perimeter frame + one sheet panel, side handles, lot mark
+  { style: 'panel', paint: 'crategrey', grid: false, handles: true, labels: [['lot', 'c'], ['tag', 'x']] },
 ];
 export const CRATE_VARIANTS = VARIANTS.length;
-/** Named variants accepted wherever a crate variant is: crate(64, 'cs2'). */
-export const CRATE_NAMES = { classic: 0, diag: 1, xbrace: 2, plain: 3, cs2: 4, cs2grey: 5 };
+/** Named variants accepted wherever a crate variant is: crate(64, 'panel'). ('cs2*' kept as legacy aliases.) */
+export const CRATE_NAMES = { classic: 0, diag: 1, xbrace: 2, plain: 3, panel: 4, panelgrey: 5, cs2: 4, cs2grey: 5 };
 
 /**
  * Build crate geometry into builder pb. size: number | [sx, sy, sz]. Crate occupies
@@ -166,7 +166,7 @@ export function buildCrate(pb, size = 64, variant = 0, opts = {}) {
 }
 
 /**
- * CS2-style painted panel crate. Smooth sheet panels (no plank lines) recessed behind a grid
+ * Painted panel crate. Smooth sheet panels (no plank lines) recessed behind a grid
  * of proud battens; light steel plates at every batten junction, thin steel straps near top
  * and bottom, optional side handles. Materials: paint (panels + battens), galv, label.
  */

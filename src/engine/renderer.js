@@ -70,11 +70,11 @@ const CV = {
   ae_speed_up: [1.1, 0.05, 20, 'eye adaptation: opening-up rate (1/s, dark target)'],
   ae_speed_down: [2.8, 0.05, 20, 'eye adaptation: closing-down rate (1/s, bright target)'],
   r_volumetric: [1, 0, 2, 'volumetric sun: 0 off, 1 cheap, 2 full'],
-  vol_intensity: [1.0, 0, 8, 'volumetric sun brightness'],
-  vol_density: [2.5e-5, 0, 1e-3, 'volumetric base density (open air)'],
-  vol_enclosed: [45, 0, 100, 'volumetric density boost in enclosed spaces (dust)'],
+  vol_intensity: [2.5, 0, 8, 'volumetric sun brightness'],
+  vol_density: [1.5e-5, 0, 1e-3, 'volumetric base density (open air)'],
+  vol_enclosed: [60, 0, 100, 'volumetric density boost in enclosed spaces (dust)'],
   r_ssil: [1, 0, 1, 'screen-space indirect light (fine-scale bounce)'],
-  ssil_intensity: [0.55, 0, 3, 'screen-space bounce strength'],
+  ssil_intensity: [0.9, 0, 3, 'screen-space bounce strength'],
   ssil_radius: [70, 8, 300, 'screen-space bounce radius (units)'],
   r_contactshadows: [1, 0, 1, 'screen-space contact shadows toward the sun'],
   cs_length: [9, 1, 60, 'contact shadow ray length (units)'],
@@ -177,7 +177,11 @@ class FxPass extends Pass {
 
 class TAAPass extends Pass {
   constructor(p) { super(); this.p = p; this.needsSwap = false; }
-  render(renderer, writeBuffer, readBuffer) { this.p.taa.render(renderer, readBuffer.texture, this.p.sceneRT.depthTexture); }
+  render(renderer, writeBuffer, readBuffer) {
+    // static-frame cache: the world frame is a repeat, so the converged history is the answer
+    if (this.p.passWorld.skip && this.p.taa.valid) return;
+    this.p.taa.render(renderer, readBuffer.texture, this.p.sceneRT.depthTexture);
+  }
 }
 
 // TAA output (sharpen) or camera motion blur; never feeds back into the history

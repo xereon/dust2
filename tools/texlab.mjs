@@ -94,7 +94,7 @@ async function shoot(query, out) {
 
 try {
   const base = new URLSearchParams();
-  for (const k of ['view', 'cell', 'quality', 'exposure', 'profile', 'eager']) if (opt[k]) base.set(k, opt[k]);
+  for (const k of ['view', 'cell', 'quality', 'exposure', 'profile', 'eager', 'decals']) if (opt[k]) base.set(k, opt[k]);
   if (opt.all) {
     const keys = (opt.keys ? String(opt.keys).split(',') : null) || JSON.parse(fs.readFileSync(path.join(ROOT, 'tools/texlab.keys.json'), 'utf8'));
     const per = +opt.per || 4;

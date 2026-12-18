@@ -6,6 +6,7 @@
 //   wood atlases : 1024 px along the grain = 128u, 8 strips of 128 px (16u) across.
 //   tileables    : UV 1.0 = one tile; props scale their UVs per texture (see TILE below).
 import * as THREE from 'three';
+import { Rand } from './core.js';
 
 // ---- noise -----------------------------------------------------------------------------------
 const LAT = new Float32Array(256 * 256);
@@ -181,6 +182,10 @@ export const PAINTS = {
   cratewhite: [0.86, 0.86, 0.84], crategrey: [0.64, 0.65, 0.66],
   // car body: faded off-white enamel
   carwhite: [0.86, 0.85, 0.81], ochre: [0.80, 0.62, 0.30],
+  // market / dye-works colours (Qasr)
+  madder: [0.62, 0.16, 0.13], indigo: [0.17, 0.22, 0.42], saffron: [0.86, 0.58, 0.14], rose: [0.74, 0.30, 0.40],
+  mint: [0.50, 0.70, 0.58], ivory: [0.88, 0.84, 0.74], rust: [0.56, 0.30, 0.18], shutterblue: [0.22, 0.42, 0.58],
+  shuttergreen: [0.24, 0.44, 0.36], brass: [0.78, 0.58, 0.28],
 };
 
 function woodAtlas(pal, paint = null, cover = 0.5, albedoOnly = false) {
@@ -388,7 +393,7 @@ function frondTex(dead) {
 
 // ---- label / stencil atlas (canvas) ----------------------------------------------------------------
 // 2 cols x 4 rows of 512x256 cells. Names -> cell index.
-export const LABELS = { num14: 0, num07: 1, arrows: 2, care: 3, stamp: 4, star: 5, hazard: 6, plate: 7, rt: 8, tag: 9 };
+export const LABELS = { num14: 0, num07: 1, lot: 0, k61: 1, arrows: 2, care: 3, stamp: 4, star: 5, hazard: 6, plate: 7, rt: 8, tag: 9 };
 export function labelUV(name) {
   const i = LABELS[name] ?? 0, c = i % 2, r = Math.floor(i / 2);
   // canvas textures are flipped (row 0 at top -> v = 1)
@@ -421,8 +426,21 @@ function labelAtlas() {
     for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + (k * Math.PI) / 5, r = k % 2 ? R * 0.42 : R; x.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); }
     x.closePath(); x.fillStyle = col; x.fill();
   };
-  cell(0, () => { txt('14', 256, 112, 180, ink, 'DejaVu Sans, sans-serif', 'bold', 0.95); bridges(256, 40, 6, 150, 2); txt('LOT 3-B', 256, 226, 30, ink); });
-  cell(1, () => { txt('07', 200, 128, 180, ink, 'DejaVu Sans, sans-serif', 'bold', 0.95); bridges(200, 50, 6, 150, 2); star(410, 125, 60, red); });
+  // original SIROCCO cargo markings (no game-derived crate numbers / logos)
+  const wind = (cx, cy, R, col) => {
+    // compass-wind mark: ring with three swept gust strokes
+    x.save(); x.strokeStyle = col; x.lineWidth = R * 0.14; x.lineCap = 'round';
+    x.beginPath(); x.arc(cx, cy, R, 0, Math.PI * 2); x.stroke();
+    for (let k = 0; k < 3; k++) {
+      const yy = cy - R * 0.42 + k * R * 0.42, w = R * (1.25 - k * 0.22);
+      x.beginPath(); x.moveTo(cx - w * 0.62, yy); x.bezierCurveTo(cx - w * 0.1, yy - R * 0.2, cx + w * 0.25, yy + R * 0.18, cx + w * 0.55, yy - R * 0.08);
+      x.stroke();
+    }
+    x.restore();
+  };
+  const diamond = (cx, cy, R, col) => { x.beginPath(); x.moveTo(cx, cy - R); x.lineTo(cx + R * 0.7, cy); x.lineTo(cx, cy + R); x.lineTo(cx - R * 0.7, cy); x.closePath(); x.fillStyle = col; x.fill(); };
+  cell(0, () => { wind(130, 118, 78, ink); txt('Q·3', 330, 110, 132, ink, 'DejaVu Sans, sans-serif', 'bold', 0.9); bridges(250, 50, 160, 120, 3); txt('LOT 3-B  ·  NORD', 256, 226, 30, ink); });
+  cell(1, () => { txt('K-61', 210, 122, 140, ink, 'DejaVu Sans, sans-serif', 'bold', 0.85); bridges(80, 56, 260, 130, 4); diamond(430, 124, 70, red); });
   cell(2, () => {
     for (const cx of [190, 322]) { x.beginPath(); x.moveTo(cx, 30); x.lineTo(cx + 46, 90); x.lineTo(cx + 18, 90); x.lineTo(cx + 18, 150); x.lineTo(cx - 18, 150); x.lineTo(cx - 18, 90); x.lineTo(cx - 46, 90); x.closePath(); x.fillStyle = ink; x.fill(); }
     txt('HAUT  ·  TOP', 256, 200, 44, ink); x.fillStyle = ink; x.fillRect(90, 234, 332, 6);
@@ -438,7 +456,7 @@ function labelAtlas() {
     x.lineWidth = 4; x.beginPath(); x.arc(256, 128, 84, 0, Math.PI * 2); x.stroke();
     txt('S.T.C.', 256, 112, 60, red); txt('CASABLANCA', 256, 162, 24, red);
   });
-  cell(5, () => { star(140, 128, 88, red); txt('EXPORT', 350, 104, 62, ink); txt('Nº 4417', 350, 170, 40, ink); });
+  cell(5, () => { diamond(120, 128, 92, red); txt('EXPORT', 340, 104, 62, ink); txt('Nº 4417', 340, 170, 40, ink); });
   cell(6, () => {
     x.fillStyle = 'rgb(222,178,40)'; x.strokeStyle = 'rgb(20,18,16)'; x.lineWidth = 12;
     x.beginPath(); x.moveTo(256, 22); x.lineTo(386, 234); x.lineTo(126, 234); x.closePath(); x.fill(); x.stroke();
@@ -448,16 +466,17 @@ function labelAtlas() {
     x.fillStyle = 'rgb(214,206,186)'; x.fillRect(16, 48, 480, 160); x.strokeStyle = 'rgb(30,30,30)'; x.lineWidth = 8; x.strokeRect(24, 56, 464, 144);
     txt('41 | ب | 2917', 256, 130, 76, 'rgb(25,25,25)', 'DejaVu Sans, sans-serif', 'bold', 0.85);
   });
-  // CS2 crate logo: blue triangle over a bar with spaced letters
+  // freight-company mark (original): sun disc over three swept dunes, spaced lettering below
   cell(8, () => {
-    const blue = 'rgb(46,78,140)';
-    txt('R', 150, 70, 74, ink); txt('T', 362, 70, 74, ink);
-    x.beginPath(); x.moveTo(110, 200); x.lineTo(400, 200); x.lineTo(400, 120); x.closePath(); x.fillStyle = blue; x.fill();
-    x.fillStyle = ink; x.fillRect(100, 212, 312, 8); txt('TRANSPORT · ROUTIER', 256, 238, 22, ink);
+    const ochre = 'rgb(176,104,34)', blue = 'rgb(40,74,120)';
+    x.beginPath(); x.arc(256, 104, 58, Math.PI, 0); x.closePath(); x.fillStyle = ochre; x.fill();
+    x.strokeStyle = blue; x.lineWidth = 12; x.lineCap = 'round';
+    for (let k = 0; k < 3; k++) { const yy = 128 + k * 26; x.beginPath(); x.moveTo(120, yy); x.bezierCurveTo(200, yy - 22, 300, yy + 22, 392, yy - 6); x.stroke(); }
+    txt('S I R O C C O   F R E T', 256, 232, 26, ink);
   });
   // small spec block + a tricolour shipping flag
   cell(9, () => {
-    txt('S.T.C.  1983', 200, 70, 40, ink); txt('P.B. 0.5 T', 200, 128, 40, ink); txt('Nº 2-14', 200, 186, 40, ink);
+    txt('S.F.  1983', 200, 70, 40, ink); txt('P.B. 0.5 T', 200, 128, 40, ink); txt('Nº 2-38', 200, 186, 40, ink);
     x.fillStyle = 'rgb(38,62,140)'; x.fillRect(380, 80, 30, 90); x.fillStyle = 'rgb(236,232,222)'; x.fillRect(410, 80, 30, 90); x.fillStyle = 'rgb(176,40,40)'; x.fillRect(440, 80, 30, 90);
   });
   // weathering: erode paint (not the hazard sticker / plate) with noise
@@ -466,9 +485,138 @@ function labelAtlas() {
     const j = (y * W + xx) * 4; if (!d[j + 3]) continue;
     const ci = Math.floor(xx / 512) + Math.floor(y / 256) * 2;
     const e = fbm(xx / 40, y / 40, 4) + (vn(xx / 3, y / 3) - 0.5) * 0.35;
-    // big crate numbers stay bold (CS2 stencils read from across the site); the rest erode
+    // big lot marks stay bold (they read from across a courtyard); the rest erode
     const k = ci === 6 || ci === 7 ? sm(0.2, 0.25, e) * 0.97 : ci <= 1 ? sm(0.22, 0.34, e) * 0.97 : sm(0.36, 0.52, e) * 0.9;
     d[j + 3] *= k;
+  }
+  x.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return t;
+}
+
+// ---- Qasr market textures ----------------------------------------------------------------------------
+/** Flat-woven rug (kilim): border bands, a lattice of stepped diamonds, wool fuzz. pattern 0..3. */
+function rugTex(pattern = 0) {
+  const W = 256, H = 512;
+  const pals = [
+    [PAINTS.madder, PAINTS.ivory, PAINTS.indigo, PAINTS.saffron],
+    [PAINTS.indigo, PAINTS.ivory, PAINTS.madder, PAINTS.mint],
+    [PAINTS.saffron, PAINTS.madder, PAINTS.ivory, PAINTS.indigo],
+    [PAINTS.rose, PAINTS.ivory, PAINTS.indigo, PAINTS.saffron],
+  ];
+  const P = pals[((pattern % 4) + 4) % 4];
+  return texSet(W, H, (x, y, o) => {
+    const u = x / W, v = y / H;
+    const bu = Math.min(u, 1 - u) * W, bv = Math.min(v, 1 - v) * H;
+    let c = P[0];
+    const border = Math.min(bu, bv * 0.5);
+    if (border < 8) c = P[2];
+    else if (border < 12) c = P[1];
+    else if (border < 30) c = Math.floor((x + y) / 12) % 2 ? P[3] : P[2];
+    else if (border < 34) c = P[1];
+    else {
+      // stepped diamond lattice, quantised to the weave (kilim steps)
+      const qx = Math.floor((u - 0.5) * 48), qy = Math.floor((v - 0.5) * 96 / (1 + pattern % 2));
+      const d = Math.abs(((qx % 16) + 16) % 16 - 8) + Math.abs(((qy % 24) + 24) % 24 - 12);
+      if (d < 4) c = P[3]; else if (d < 6) c = P[1]; else if (d < 9) c = P[2]; else if (d === 12) c = P[1];
+    }
+    const fuzz = vn(x * 0.9, y * 0.9) * 0.12 + fbm(u * 6, v * 12, 3, 6, 12) * 0.12;
+    const weft = Math.sin(y * Math.PI * 0.5) * 0.04;
+    const fade = sm(0.45, 0.8, fbm(u * 3 + 4, v * 3, 3, 3, 3)) * 0.18;
+    const k = 0.86 + fuzz + weft;
+    o.r = mix(c[0] * k, 0.75, fade); o.g = mix(c[1] * k, 0.68, fade); o.b = mix(c[2] * k, 0.58, fade);
+    o.h = 0.5 + weft * 4 + fuzz; o.rough = 0.96;
+  }, { nStrength: 1.4 });
+}
+
+/** Leaf-cluster card with alpha: olive (narrow silver-green), broad (dark glossy ficus), bloom (bougainvillea). */
+function leafTex(kind = 'broad') {
+  const S = 256, r = new Rand(kind === 'olive' ? 77 : kind === 'bloom' ? 91 : 53);
+  const leaves = [];
+  const n = kind === 'olive' ? 150 : kind === 'bloom' ? 120 : 95;
+  for (let i = 0; i < n; i++) {
+    const a = r.f(0, Math.PI * 2), rr = Math.sqrt(r.f(0, 1)) * 0.44;
+    const cx = 0.5 + Math.cos(a) * rr, cy = 0.5 + Math.sin(a) * rr;
+    const len = kind === 'olive' ? r.f(0.07, 0.11) : kind === 'bloom' ? r.f(0.045, 0.07) : r.f(0.08, 0.13);
+    const wid = kind === 'olive' ? len * 0.2 : kind === 'bloom' ? len * 0.75 : len * 0.45;
+    const flower = kind === 'bloom' && r.f(0, 1) < 0.62;
+    leaves.push({ cx, cy, ang: r.f(0, Math.PI), len, wid, shade: r.f(0.7, 1.15), flower });
+  }
+  return texSet(S, S, (x, y, o) => {
+    const u = x / S, v = y / S;
+    let hit = null, hv = 0;
+    for (let i = leaves.length - 1; i >= 0; i--) {
+      const L = leaves[i];
+      const dx = u - L.cx, dy = v - L.cy;
+      const ca = Math.cos(L.ang), sa = Math.sin(L.ang);
+      const lx = (dx * ca + dy * sa) / L.len, ly = (-dx * sa + dy * ca) / L.wid;
+      const d = lx * lx + ly * ly;
+      if (d < 1) { hit = L; hv = 1 - d; break; }
+    }
+    if (!hit) { o.a = 0; o.r = 0.3; o.g = 0.36; o.b = 0.2; return; }
+    let c;
+    if (kind === 'olive') c = [0.46, 0.52, 0.38];
+    else if (kind === 'bloom') c = hit.flower ? [0.78, 0.16, 0.46] : [0.27, 0.42, 0.18];
+    else c = [0.24, 0.38, 0.15];
+    const k = hit.shade * (0.82 + 0.25 * hv);
+    o.r = c[0] * k; o.g = c[1] * k; o.b = c[2] * k; o.a = 1;
+    o.h = hv; o.rough = kind === 'broad' ? 0.55 : 0.72;
+  }, { nStrength: 1.2, alpha: true });
+}
+
+/** Shop-sign atlas: 2 cols x 4 rows of 512x256 painted boards with invented shop names and
+ *  abstract calligraphic flourishes (generic strokes, not real script). */
+export const SIGNS = { epices: 0, boulangerie: 1, tissus: 2, cafe: 3, quincaillerie: 4, poterie: 5, teinturerie: 6, coiffeur: 7 };
+export function signUV(name) {
+  const i = typeof name === 'number' ? name : (SIGNS[name] ?? 0), c = i % 2, r = Math.floor(i / 2);
+  return { u0: c / 2, u1: (c + 1) / 2, v0: 1 - (r + 1) / 4, v1: 1 - r / 4 };
+}
+function signAtlas() {
+  const W = 1024, H = 1024, cv = makeCanvas(W, H);
+  if (!cv) return null;
+  const x = cv.getContext('2d');
+  const rr = new Rand(4242);
+  const boards = [
+    ['ÉPICES ZAHRA', 'rgb(122,40,30)', 'rgb(236,214,160)'],
+    ['BOULANGERIE DU PUITS', 'rgb(232,222,198)', 'rgb(60,80,120)'],
+    ['TISSUS & TAPIS', 'rgb(36,62,104)', 'rgb(232,200,120)'],
+    ['CAFÉ DES VENTS', 'rgb(46,92,74)', 'rgb(238,228,204)'],
+    ['QUINCAILLERIE', 'rgb(210,170,70)', 'rgb(40,36,30)'],
+    ['POTERIE DU WADI', 'rgb(176,96,52)', 'rgb(246,232,206)'],
+    ['TEINTURERIE', 'rgb(70,40,92)', 'rgb(240,206,110)'],
+    ['COIFFEUR · SALON', 'rgb(236,232,222)', 'rgb(150,40,40)'],
+  ];
+  boards.forEach(([name, bg, fg], i) => {
+    x.save(); x.translate((i % 2) * 512, Math.floor(i / 2) * 256);
+    x.fillStyle = bg; x.fillRect(0, 0, 512, 256);
+    x.strokeStyle = fg; x.lineWidth = 6; x.strokeRect(14, 14, 484, 228);
+    // calligraphic flourish: a flowing baseline stroke with risers, loops and dots
+    x.strokeStyle = fg; x.fillStyle = fg; x.lineCap = 'round'; x.lineJoin = 'round';
+    x.lineWidth = 7;
+    x.beginPath(); x.moveTo(420, 96);
+    let px = 420;
+    for (let k = 0; k < 6; k++) {
+      const nx = px - rr.f(40, 64), up = rr.f(0, 1) < 0.5;
+      x.bezierCurveTo(px - 10, 96 + (up ? -rr.f(20, 46) : 6), nx + 18, up ? 60 : 104, nx, 96);
+      px = nx;
+    }
+    x.stroke();
+    for (let k = 0; k < 4; k++) { x.lineWidth = 6; const sx = rr.f(110, 410); x.beginPath(); x.moveTo(sx, 94); x.lineTo(sx + rr.f(-4, 4), 94 - rr.f(26, 44)); x.stroke(); }
+    for (let k = 0; k < 5; k++) { x.beginPath(); x.arc(rr.f(110, 410), rr.f(0, 1) < 0.5 ? rr.f(52, 62) : rr.f(116, 124), 5, 0, Math.PI * 2); x.fill(); }
+    // name
+    x.font = `bold ${name.length > 14 ? 40 : 48}px DejaVu Serif, Georgia, serif`;
+    x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(name, 256, 178);
+    x.restore();
+  });
+  // sun fade + chipped paint
+  const img = x.getImageData(0, 0, W, H), d = img.data;
+  for (let y = 0; y < H; y++) for (let xx = 0; xx < W; xx++) {
+    const j = (y * W + xx) * 4;
+    const e = fbm(xx / 50, y / 50, 4), chip = vn(xx / 4, y / 4) > 0.9 && e > 0.55;
+    const f = 0.84 + e * 0.22;
+    d[j] = Math.min(255, d[j] * f + 18 * e); d[j + 1] = Math.min(255, d[j + 1] * f + 16 * e); d[j + 2] = Math.min(255, d[j + 2] * f + 10 * e);
+    if (chip) { d[j] = 150; d[j + 1] = 120; d[j + 2] = 86; }
   }
   x.putImageData(img, 0, 0);
   const t = new THREE.CanvasTexture(cv);
@@ -536,6 +684,13 @@ export function material(key) {
     case 'plain': m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: arg ? +arg : 0.85 }); break;
     case 'seam': m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }); break;
     case 'bulb': m = new THREE.MeshStandardMaterial({ color: 0xfff1d6, emissive: 0xffd9a0, emissiveIntensity: 4, roughness: 0.3, vertexColors: true }); break;
+    case 'rug': m = std(tex(key, () => rugTex(+arg || 0)), { side: THREE.DoubleSide }); break;
+    case 'leaf': m = std(tex(key, () => leafTex(arg || 'broad')), { alphaTest: 0.4, side: THREE.DoubleSide }); break;
+    case 'sign': {
+      const t = tex('sign', signAtlas);
+      m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.75, vertexColors: true, color: t ? 0xffffff : 0x8a5a3a });
+      break;
+    }
     case 'label': {
       const t = tex('label', labelAtlas);
       m = new THREE.MeshStandardMaterial({ map: t, transparent: true, depthWrite: false, roughness: 0.85, vertexColors: true,

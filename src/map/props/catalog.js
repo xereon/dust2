@@ -5,6 +5,7 @@ import { tarp, tarpCrate, awning, sandbags, hangingRope, wireSpan } from './clot
 import { pallet, bench, ladder, woodenBeam, slatCrate, plankFence, utilityPole } from './wood.js';
 import { palm, plant, rubble, urn, stoneBlocks, stoneBench, archKeystone } from './nature.js';
 import { car, tire, tyreStack } from './car.js';
+import { MARKET_BUILDERS } from './market.js';
 
 export const BUILDERS = {
   doubleDoor, bigDoorMetal, windowShutters, shopShutter, windowGrate,
@@ -13,4 +14,5 @@ export const BUILDERS = {
   pallet, bench, ladder, woodenBeam, slatCrate, plankFence, utilityPole,
   palm, plant, rubble, urn, stoneBlocks, stoneBench, archKeystone,
   car, tire, tyreStack,
+  ...MARKET_BUILDERS,
 };

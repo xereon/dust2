@@ -90,7 +90,7 @@ async function bootScene() {
   buildViewGun();
   await pipe.precompile?.();
   L.probeDepth = probeDepth;
-  window.__fxlab = { run, list: () => Object.keys(SHOTS), frames, L };
+  window.__fxlab = { run, list: () => Object.keys(SHOTS), frames, L, World, THREE };
   window.__FXLAB_READY = true;
 }
 
@@ -389,7 +389,9 @@ async function run(name) {
     if (i < steps) fx.update(dt);
   }
   const simMs = performance.now() - w0;
-  World.renderer.render(dt);
+  // extra frames with the FX clock frozen let temporal passes (TAA, smoke jitter) converge
+  const extra = +(params.get('frames') || (params.get('pipe') === 'game' ? 8 : 1));
+  for (let k = 0; k < extra; k++) World.renderer.render(k === 0 ? dt : 0);
   await frames(2);
   const info = World.renderer.renderer?.info?.render || {};
   const out = { t: +(fx.now - t0).toFixed(3), simMs: Math.round(simMs), calls: info.calls, tris: info.triangles,

@@ -41,6 +41,20 @@ defCvar('fx_softparticles', 1, 0, 1, 'depth-softened particles');
 defCvar('fx_shake', 1, 0, 3, 'explosion view punch scale');
 defCvar('fx_flash_whiteout', 0, 0, 1, 'FX draws the flash white-out itself (HUD normally does)');
 defCvar('fx_decals', 1, 0, 1, 'impact decals');
+defCvar('fx_smoke_vol', 1, 0, 1, 'raymarched volumetric smoke (0 = billboard fallback)');
+defCvar('fx_smoke_steps', 48, 12, 96, 'smoke raymarch steps');
+defCvar('fx_smoke_res', 0.5, 0.25, 1, 'smoke raymarch resolution scale');
+defCvar('fx_smoke_shadow', 1, 0, 1, 'fine sun self-shadow sample in the smoke march');
+defCvar('fx_smoke_tjitter', 1, 0, 1, 'temporal jitter of the smoke march (TAA resolves it)');
+defCvar('fx_smoke_ambient', 1, 0, 3, 'smoke ambient (sky/GI) multiplier');
+
+// Quality presets for every FX cvar (applied when World.quality changes; still tweakable after).
+export const FX_PRESETS = {
+  low: { fx_smoke_vol: 0, fx_smoke_steps: 24, fx_smoke_res: 0.5, fx_smoke_shadow: 0 },
+  medium: { fx_smoke_vol: 1, fx_smoke_steps: 32, fx_smoke_res: 0.5, fx_smoke_shadow: 0 },
+  high: { fx_smoke_vol: 1, fx_smoke_steps: 48, fx_smoke_res: 0.5, fx_smoke_shadow: 1 },
+  ultra: { fx_smoke_vol: 1, fx_smoke_steps: 64, fx_smoke_res: 0.67, fx_smoke_shadow: 1 },
+};
 
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _n = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
 
@@ -102,7 +116,15 @@ export class FX {
 
   // ---- contract API -------------------------------------------------------------------
 
+  /** Apply the FX quality preset (called automatically when World.quality changes). */
+  applyQuality(q = World.quality) {
+    this._quality = q;
+    const P = FX_PRESETS[q] || FX_PRESETS.high;
+    for (const k in P) World.cvar[k] = P[k];
+  }
+
   update(dt) {
+    if (World.quality !== this._quality) this.applyQuality(World.quality);
     if (World.paused) dt = 0;
     this.now += dt;
     if (dt > 0) this.epoch = (this.epoch + 1) % 1e6;

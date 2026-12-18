@@ -11,10 +11,11 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 function defs(team) {
   const ct = team === 'CT';
   const d = [
-    // head: capsule along the skull; CT version covers the helmet shell + ear-pro
-    ct ? ['head', 1, V(1.35, 64.7, 0), V(1.0, 68.1, 0), 4.6] : ['head', 1, V(1.45, 64.2, 0), V(1.0, 68.0, 0), 3.95],
+    // head: capsule along the skull; Warden version covers the cap / helmet shell, Raider
+    // version the wound head wrap (taller crown, wrap over the ears) and the face veil
+    ct ? ['head', 1, V(1.35, 64.7, 0), V(1.0, 68.1, 0), 4.6] : ['head', 1, V(1.45, 64.2, 0), V(1.0, 68.7, 0), 4.25],
     ['neck', 1, V(0.25, 58.8, 0), V(0.85, 62.2, 0), 2.45],
-    ['chest', 2, V(ct ? 0.55 : 0.3, 53.2, -3.5), V(ct ? 0.55 : 0.3, 53.2, 3.5), ct ? 6.2 : 5.6],
+    ['chest', 2, V(ct ? 0.55 : 0.35, 53.2, -3.5), V(ct ? 0.55 : 0.35, 53.2, 3.5), ct ? 6.2 : 5.8],
     ['spine2', 3, V(0.0, 46.6, -3.2), V(0.0, 46.6, 3.2), ct ? 5.4 : 5.0],
     ['pelvis', 3, V(-0.3, 38.8, -3.3), V(-0.3, 38.8, 3.3), 5.3],
   ];

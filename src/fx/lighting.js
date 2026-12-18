@@ -53,7 +53,13 @@ export function scanLights(force = false) {
     }
   });
   const map = World.map;
-  if (best) {
+  const rp = World.renderer;
+  if (rp?.sunDir?.isVector3 && rp.sunColor?.isColor) {
+    // the renderer's own sun (it drives CSM, sky and volumetrics; there may be no DirectionalLight)
+    sunDirW.copy(rp.sunDir).normalize();
+    const E = typeof rp._sunE === 'function' ? rp._sunE() : (rp.sunBase ?? 3);
+    shared.uSunCol.value.set(rp.sunColor.r, rp.sunColor.g, rp.sunColor.b).multiplyScalar(E);
+  } else if (best) {
     best.updateMatrixWorld();
     best.target?.updateMatrixWorld?.();
     const lp = new THREE.Vector3().setFromMatrixPosition(best.matrixWorld);

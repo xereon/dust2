@@ -92,16 +92,16 @@ function ropeOver(pb, f, fx, pz, H, yEnd, r = 0.4, alongZ = false) {
 }
 
 /**
- * tarpCrate(size = 64, color = 'teal', variant = 4 (CS2 grey-white banded), opts = {hang: 0.34, ropes: true, crate: {...crate opts}}):
+ * tarpCrate(size = 64, color = 'teal', variant = 4 (white panel crate), opts = {hang: 0.34, ropes: true, crate: {...crate opts}}):
  * crate with a canvas tarp over its top,
- * hanging a third of the way down, tied with two ropes (Dust II A site).
+ * hanging a third of the way down, tied with two ropes.
  */
 export function tarpCrate(size = 64, color = 'teal', variant = 4, opts = {}) {
   const [sx, sy, sz] = Array.isArray(size) ? size : [size, size, size];
   const pb = new PropBuilder('tarpCrate', `${sx}:${sy}:${color}:${variant}:${JSON.stringify(opts)}`);
-  const panel = variant === 4 || variant === 5 || variant === 'cs2' || variant === 'cs2grey';
+  const panel = variant === 4 || variant === 5 || variant === 'panel' || variant === 'panelgrey' || variant === 'cs2' || variant === 'cs2grey';
   buildCrate(pb, [sx, sy, sz], variant, { noLabels: !panel, ...(opts.crate || {}) });
-  // CS2 A-site tarps: pale teal canvas pulled taut over the lid, hanging ~a fifth of the way
+  // pale teal canvas pulled taut over the lid, hanging ~a fifth of the way
   const hx = sx / 2 + 0.4, hz = sz / 2 + 0.4, hang = sy * (opts.hang ?? 0.22);
   const f = drapeFn({ hx, hz, H: sy + 0.2, lift: 0.35, re: 1.8, wr: 0.42, seed: sx + (+variant || 0), bulge: 0.35 });
   const g = clothGrid(f, hx + hang, hz + hang, 3, 0.02, sx);

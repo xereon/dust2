@@ -6,12 +6,13 @@ import { buildM4 } from './m4.js';
 import { buildAWP, buildSSG, buildAutoSniper } from './snipers.js';
 import { buildDeagle, buildGenericPistol, buildTec9 } from './pistols.js';
 import { buildKnife, buildGrenade, buildC4, buildDefuseKit } from './equipment.js';
+import { buildOryx, buildIbex, buildAddax } from './atlas.js';
 import { buildMP9, buildMAC10, buildMP5, buildUMP, buildP90, buildShotgun, buildLMG, buildGalil, buildFAMAS, buildAUG, buildSG553 } from './others.js';
 
 // pos: gun-space origin in camera space before cvar offsets (CS2 viewmodel_offset 2.5 0 -1.5 is
 // added on top). rot: extra [pitch, yaw, roll] deg. kick: [back in, up deg] per shot.
 export const VM_CFG = {
-  ak47: { build: buildAK47, family: 'rifle', pos: [4.4, -2.6, -11.8], rot: [0, 2.5, -5], kick: [1.3, 2.6], team: 'T' },
+  ak47: { build: buildOryx, family: 'rifle', pos: [4.4, -2.6, -11.8], rot: [0, 2.5, -5], kick: [1.3, 2.6], team: 'T' },
   m4a4: { build: buildM4, family: 'rifle', pos: [4.4, -2.9, -13.4], rot: [0, 2.5, -5], kick: [1.1, 2.2], team: 'CT' },
   deagle: { build: buildDeagle, family: 'pistol', pos: [3.0, -0.4, -14.8], rot: [2, 5, -13], handScale: 0.8, elbowL: [-6, -5, 8], elbowR: [6, -5, 8], kick: [1.6, 13], team: 'CT' },
   glock: { build: buildGenericPistol, family: 'pistol', pos: [3.0, -0.4, -14.8], rot: [2, 5, -13], handScale: 0.8, elbowL: [-6, -5, 8], elbowR: [6, -5, 8], kick: [0.9, 6], team: 'T' },
@@ -43,10 +44,10 @@ export const VM_CFG = {
   mag7: { build: buildShotgun, family: 'shotgun', pos: [4.3, -2.7, -12.0], rot: [0, 2.5, -4], kick: [2.2, 5.5], team: 'CT' },
   negev: { build: buildLMG, family: 'lmg', pos: [4.6, -3.0, -12.5], rot: [0, 2.5, -4], kick: [1.0, 1.6], team: 'T' },
   m249: { build: buildLMG, family: 'lmg', pos: [4.6, -3.0, -12.5], rot: [0, 2.5, -4], kick: [1.1, 1.8], team: 'CT' },
-  galil: { build: buildGalil, family: 'rifle', pos: [4.4, -2.6, -11.8], rot: [0, 2.5, -5], kick: [1.1, 2.2], team: 'T' },
+  galil: { build: buildIbex, family: 'rifle', pos: [4.4, -2.6, -11.8], rot: [0, 2.5, -5], kick: [1.1, 2.2], team: 'T' },
   famas: { build: buildFAMAS, family: 'rifle', pos: [4.2, -2.2, -8.5], rot: [0, 2.5, -4], kick: [1.0, 2.0], team: 'CT' },
   aug: { build: buildAUG, family: 'rifle', pos: [4.2, -2.4, -7.5], rot: [0, 2.5, -4], kick: [1.0, 2.0], team: 'CT' },
-  sg553: { build: buildSG553, family: 'rifle', pos: [4.3, -2.3, -12.5], rot: [0, 2.5, -5], kick: [1.1, 2.2], team: 'T' },
+  sg553: { build: buildAddax, family: 'rifle', pos: [4.3, -2.3, -12.5], rot: [0, 2.5, -5], kick: [1.1, 2.2], team: 'T' },
   awp: { build: buildAWP, family: 'sniper', pos: [4.4, -1.8, -13.4], rot: [0, 2, -4], kick: [2.4, 6], team: 'CT' },
   ssg08: { build: buildSSG, family: 'sniper', pos: [4.2, -2.6, -12.2], rot: [0, 2, -4], kick: [1.8, 4.5], team: 'CT' },
   g3sg1: { build: buildAutoSniper, family: 'sniper', pos: [4.4, -3.3, -13.0], rot: [0, 2.5, -5], kick: [1.6, 3.5], team: 'T' },

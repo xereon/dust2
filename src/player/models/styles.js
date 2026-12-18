@@ -1,31 +1,31 @@
-// Team looks: paint functions (baked into the atlas) + gear geometry.
-//   T  — CS2 Phoenix-style: olive knit balaclava (eye + mouth holes), plaid shirt with rolled
-//        sleeves, cream mesh load-bearing vest, olive cargo pants, black gloves, dark boots.
-//   CT — SAS/SEAL-style: high-cut helmet with NVG, ear-pro, goggles, black balaclava, cool
-//        grey-green camo combat shirt + pants, ranger-green plate carrier, radio, knee pads.
+// Faction looks for SIROCCO: paint functions (baked into the atlas) + gear geometry.
+//   T  = RAIDERS. Irregular desert raiding crew: sun-faded layered cloth, a wound head wrap and
+//        face veil (original "comb-and-step" weave), long A-line shirt over loose trousers, a
+//        canvas-and-leather chest rig, a wide cloth sash, cloth-wrapped forearms, sand goggles,
+//        worn suede boots. Palette: rust / ochre / faded indigo / sand, one bold accent each.
+//   CT = WARDENS. Disciplined town guard: fitted slate blue-grey uniform with a standing collar,
+//        epaulettes and the Warden shoulder badge (a gate tower under a rising sun on a heater
+//        shield: original), trouser side stripe, low-profile plate carrier, a peaked field cap
+//        or an open helmet with a short visor peak, knee pads and gloves.
+// Silhouettes are kept far apart on purpose: Raiders read loose and layered (bulky head wrap,
+// flared hem), Wardens read crisp and narrow (cap/helmet line, straight legs, boxy carrier).
 import * as THREE from 'three';
 import {
   fbm, vnoise, hex, set3, mix3, sstep, clamp01, stitch, folds,
-  cloth, nylon, polymer, leather, skin, metal, flat,
+  cloth, nylon, polymer, leather, metal, flat,
 } from './paint.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const HC = { x: 1.05, y: 66.4 };
 const frac = (x) => x - Math.floor(x);
+const tri = (x) => Math.abs(frac(x) - 0.5) * 2;   // triangle wave 0..1
 
 // colour constants (hoisted so paint loops do not allocate)
-const C0 = [0.12, 0.08, 0.06];
-const C1 = [0.62, 0.56, 0.5];
-const C2 = [0.03, 0.03, 0.03];
-const C3 = [0.52, 0.32, 0.28];
-const C4 = [0.1, 0.05, 0.05];
-const C5 = [0.74, 0.72, 0.68];
-const C6 = [0.55, 0.2, 0.17];
-const C7 = [0.28, 0.3, 0.38];
-const C8 = [0.8, 0.78, 0.72];
-const C9 = [0.2, 0.21, 0.19];
-const C10 = [0.1, 0.1, 0.1];
-const C11 = [0.06, 0.07, 0.08];
+const C_DARK = [0.03, 0.025, 0.02];
+const C_SCLERA = [0.78, 0.74, 0.69];
+const C_CATCH = [1.0, 0.98, 0.95];
+const C_LASH = [0.07, 0.05, 0.04];
+const C_BLACK = [0.06, 0.06, 0.065];
 
 // ---- shared paint helpers -------------------------------------------------------------------
 function headAngle(ctx) { return Math.atan2(-ctx.z, ctx.x - HC.x); }  // 0 front, + = left
@@ -38,68 +38,184 @@ function boxInfo(ctx) {
   BI.face = is.face ?? -1;
   return BI;
 }
+/** Darken + lower a texel (cut lines, gaps). */
+function groove(ctx, k = 0.75, d = 0.04) { ctx.r *= k; ctx.g *= k; ctx.b *= k; ctx.h -= d; }
+/** Worn, lighter edges on raised fabric / leather (rubbed by use). */
+function rubEdge(ctx, e, w = 0.18, amt = 0.25) {
+  if (e < w) { const t = (1 - e / w) * amt * (0.6 + 0.4 * vnoise(ctx.x * 4, ctx.y * 4, ctx.z * 4)); ctx.r += (0.85 - ctx.r) * t * 0.5; ctx.g += (0.78 - ctx.g) * t * 0.5; ctx.b += (0.66 - ctx.b) * t * 0.5; }
+}
 
-function knitPaint(color, o = {}) {
-  const base = hex(color), skinC = hex(o.skin ?? 0xa87a5c);
+// Hairline height above which the scalp shows hair, by head angle (0 front, pi back).
+function hairline(aa) {
+  if (aa < 0.7) return 68.95 - 0.35 * (aa / 0.7) ** 2;
+  if (aa < 1.12) return 68.6 - 0.9 * ((aa - 0.7) / 0.42);
+  if (aa < 1.38) return 67.7 - 2.0 * ((aa - 1.12) / 0.26);             // sideburn
+  if (aa < 1.5) return 65.7 + 1.6 * ((aa - 1.38) / 0.12);
+  if (aa < 1.85) return 67.3 - 0.4 * ((aa - 1.5) / 0.35);              // over the ear
+  return 66.9 - 3.4 * Math.min(1, (aa - 1.85) / 0.6);                   // nape
+}
+
+/**
+ * Bare face: skin with pores, flush and stubble, almond eyes (sclera, iris, pupil and a wet
+ * catchlight with near-mirror roughness), lids and lash line, brows, lips, cropped hair.
+ */
+function facePaint(o) {
+  const skinC = hex(o.skin), lip = hex(o.lip ?? 0x7d4f42), brow = hex(o.brow ?? 0x231810), hair = hex(o.hair ?? 0x1c150f);
+  const iris = hex(o.iris ?? 0x4a3322), beard = hex(o.beard ?? 0x2a1f17);
+  const stub = o.stubble ?? 0.35;
   return (ctx) => {
-    set3(ctx, base);
-    const m = fbm(ctx.x * 0.7, ctx.y * 0.7, ctx.z * 0.7, 3);
-    const k = 1 + m * 0.14; ctx.r *= k; ctx.g *= k; ctx.b *= k;
-    // knit ribs (vertical) + loop rows
-    const rib = Math.sin((ctx.u / 0.42) * Math.PI * 2);
-    const row = Math.sin((ctx.v / 0.3) * Math.PI * 2 + rib * 0.6);
-    ctx.h += rib * 0.03 + row * 0.008 + vnoise(ctx.x * 5, ctx.y * 5, ctx.z * 5) * 0.008;
-    const kk = 0.9 + rib * 0.08; ctx.r *= kk; ctx.g *= kk; ctx.b *= kk;
-    ctx.rough = 0.95;
-    if (o.holes) {
-      // one wide eye slot (~3.6 x 1.25 in) showing brows, lids and eyes
-      const a = headAngle(ctx), y = ctx.y;
-      const sx = a / 0.47, sy = (y - 66.85) / 0.63;
-      const d = Math.pow(sx ** 4 + sy ** 4, 0.25);
-      if (d < 1.0) {
-        set3(ctx, skinC);
-        const n = fbm(ctx.x * 1.5, ctx.y * 1.5, ctx.z * 1.5, 2);
-        ctx.r *= 1 + n * 0.08; ctx.g *= 1 + n * 0.1; ctx.b *= 1 + n * 0.1;
-        ctx.rough = 0.5; ctx.h = -0.06 * (1 - d * d);
-        // skin is shadowed by the thick knit rim
-        const sh = 0.7 + 0.3 * sstep(0.98, 0.55, d); ctx.r *= sh; ctx.g *= sh; ctx.b *= sh;
-        for (const ca of [0.3, -0.3]) {
-          const ex = (a - ca) / 0.135, ey = (y - 66.72) / 0.16;
-          const ed = Math.hypot(ex, ey);
-          // brow: dark hair band arching above each eye
-          const by = y - (67.2 - 0.09 * ex * ex);
-          if (Math.abs(ex) < 1.25 && by > -0.06 && by < 0.1) { set3(ctx, C0); ctx.rough = 0.8; ctx.h += 0.02; }
-          if (ed < 1) {
-            const ir = Math.hypot((a - ca) / 0.06, (y - 66.72) / 0.13);
-            set3(ctx, ir < 1 ? C0 : C1);
-            if (ir < 0.5) set3(ctx, C2);
-            ctx.rough = 0.15; ctx.h = -0.05; ctx.occ = 0.8;
-          } else if (ed < 1.45) {
-            // lids + socket shading
-            const k2 = 0.62 + 0.25 * (ed - 1) / 0.45; ctx.r *= k2; ctx.g *= k2 * 0.95; ctx.b *= k2 * 0.95; ctx.h = -0.03;
-          }
-        }
-      } else if (d < 1.3) {
-        // thick rolled knit rim around the slot
-        const t = (d - 1.0) / 0.3;
-        ctx.h += Math.sin(t * Math.PI) * 0.09;
-        const k2 = 0.82 + 0.18 * Math.sin(t * Math.PI); ctx.r *= k2; ctx.g *= k2; ctx.b *= k2;
+    const a = headAngle(ctx), y = ctx.y, aa = Math.abs(a);
+    set3(ctx, skinC);
+    const n = fbm(ctx.x * 1.6, ctx.y * 1.6, ctx.z * 1.6, 3);
+    ctx.r *= 1 + n * 0.07; ctx.g *= 1 + n * 0.09; ctx.b *= 1 + n * 0.1;
+    // warmth on cheeks, nose and ears; cooler, thinner skin under the eyes
+    const flush = Math.exp(-(((aa - 0.62) / 0.3) ** 2)) * Math.exp(-(((y - 65.3) / 0.9) ** 2))
+      + 0.8 * Math.exp(-((a / 0.16) ** 2)) * Math.exp(-(((y - 65.3) / 0.6) ** 2))
+      + 0.7 * Math.exp(-(((aa - 1.62) / 0.15) ** 2)) * Math.exp(-(((y - 66) / 0.9) ** 2));
+    ctx.r *= 1 + flush * 0.07; ctx.g *= 1 - flush * 0.035; ctx.b *= 1 - flush * 0.05;
+    const under = Math.exp(-(((aa - 0.3) / 0.2) ** 2)) * Math.exp(-(((y - 66.25) / 0.22) ** 2));
+    ctx.r *= 1 - under * 0.1; ctx.g *= 1 - under * 0.1; ctx.b *= 1 - under * 0.05;
+    ctx.rough = 0.48 + n * 0.08 - Math.exp(-((a / 0.2) ** 2)) * Math.exp(-(((y - 65.6) / 0.8) ** 2)) * 0.12; // oily T-zone
+    ctx.sss = 1;
+    ctx.h += vnoise(ctx.x * 18, ctx.y * 18, ctx.z * 18) * 0.0025;            // pores
+    // forehead lines (sun-squint): fine height grooves
+    if (y > 67.6 && y < 68.6 && aa < 0.6) ctx.h -= Math.max(0, Math.sin((y - 67.6) * 14)) * 0.006;
+    // stubble / beard shadow below the cheekbones
+    const jaw = sstep(64.9, 64.2, y) * sstep(1.5, 1.25, aa) + sstep(63.0, 62.2, y) * (aa < 1.6 ? 1 : 0);
+    if (jaw > 0 && stub > 0) {
+      const sp = vnoise(ctx.x * 22, ctx.y * 22, ctx.z * 22) * 0.5 + 0.5;
+      mix3(ctx, beard, clamp01(jaw * stub * (0.55 + sp * 0.6)));
+      ctx.rough += jaw * 0.15; ctx.sss *= 1 - jaw * stub * 0.5;
+    }
+    // lips + mouth line (lips are skin: keep sss)
+    const mx = a * 3.9, my = y - 63.95;
+    if (Math.abs(mx) < 0.62 && my > -0.36 && my < 0.24) {
+      const w = 1 - (mx / 0.62) ** 2;
+      const up = my > 0 ? my < 0.2 * w + 0.02 : false, lo = my <= 0 && my > -0.32 * w;
+      if (up || lo) { mix3(ctx, lip, 0.55 * Math.sqrt(w)); ctx.rough = 0.42; if (lo) ctx.h += 0.012 * w; }
+      if (Math.abs(my) < 0.03 * (0.4 + w)) { groove(ctx, 0.55, 0.02); }
+    }
+    // nostrils
+    for (const s of [-1, 1]) { const d = Math.hypot((a - 0.075 * s) * 3.9 / 0.09, (y - 64.95) / 0.07); if (d < 1) { set3(ctx, C_DARK, 2.5); ctx.h -= 0.03; } }
+    // eyes
+    for (const ca of [0.3, -0.3]) {
+      const dx = (a - ca) * 3.95 * (ca > 0 ? 1 : -1), dy = y - 66.72;  // dx: + toward the outer corner
+      const ry = 0.2 * (1 - 0.15 * dx);                                  // almond: rounder inside
+      const ed = Math.hypot(dx / 0.5, (dy - 0.02 * dx) / ry);
+      // brow: tapering band, thick at the inner end, arching over the eye
+      const by = dy - (0.58 - 0.18 * dx * dx + 0.04 * dx);
+      const bw = 0.1 * (1.1 - 0.5 * (dx + 0.5));
+      if (dx > -0.58 && dx < 0.68 && Math.abs(by) < bw) {
+        const hairs = 0.6 + 0.4 * Math.sin((dx * 2.5 + by * 6) * 30);
+        mix3(ctx, brow, 0.85 * hairs); ctx.rough = 0.8; ctx.h += 0.008; ctx.sss *= 0.3;
       }
+      if (ed < 1) {
+        const ix = dx + 0.02, iy = dy;
+        const ir = Math.hypot(ix, iy) / 0.185;
+        if (ir < 1) {
+          // iris: radial fibres, darker limbal ring; pupil
+          set3(ctx, iris);
+          const fib = 0.85 + 0.15 * Math.sin(Math.atan2(iy, ix) * 23);
+          const k = fib * (ir > 0.82 ? 0.6 : 1) * (1.1 - 0.25 * ir);
+          ctx.r *= k; ctx.g *= k; ctx.b *= k;
+          if (ir < 0.42) set3(ctx, C_DARK);
+        } else {
+          set3(ctx, C_SCLERA);
+          const corner = sstep(0.55, 1, ed); ctx.r *= 1 - corner * 0.25; ctx.g *= 1 - corner * 0.32; ctx.b *= 1 - corner * 0.3;
+        }
+        // upper lid shadow + lash line
+        if (dy > ry * 0.55 - 0.05) { ctx.r *= 0.55; ctx.g *= 0.52; ctx.b *= 0.5; }
+        if (ed > 0.82 && dy > 0) set3(ctx, C_LASH);
+        // wet catchlight: tiny, very glossy
+        if (Math.hypot(ix + 0.06, iy - 0.06) < 0.045) set3(ctx, C_CATCH);
+        ctx.rough = 0.04; ctx.metal = 0; ctx.h = -0.02 + 0.03 * (1 - ed * ed); ctx.sss = 0.2; ctx.occ = 0.92;
+      } else if (ed < 1.55) {
+        // lids: upper lid crease shadow, lower lid rim
+        const t = (ed - 1) / 0.55;
+        const k = dy > 0 ? 0.78 + 0.22 * t : 0.86 + 0.14 * t;
+        ctx.r *= k; ctx.g *= k * 0.97; ctx.b *= k * 0.97;
+        if (dy > 0 && Math.abs(ed - 1.38) < 0.06) ctx.h -= 0.012;
+        ctx.h += 0.01 * Math.sin(t * Math.PI);
+      }
+    }
+    // cropped hair
+    const hl = hairline(aa);
+    if (y > hl) {
+      const d = y - hl;
+      const t = sstep(0, 0.35, d);
+      const strand = 0.8 + 0.2 * vnoise(ctx.x * 9, ctx.y * 30, ctx.z * 9);
+      const k = 0.35 + 0.65 * t;   // scalp shows through at the fringe
+      mix3(ctx, hair, k);
+      ctx.r *= strand; ctx.g *= strand; ctx.b *= strand;
+      ctx.rough = 0.7; ctx.h += vnoise(ctx.x * 14, ctx.y * 40, ctx.z * 14) * 0.008 * t; ctx.sss *= 1 - t;
     }
   };
 }
 
-const SOLE_DUST = hex(0xa38e6c), VEST_DUST = hex(0xb9a27c);
+// Original shemagh-style weave: fine two-tone check with doubled "comb" threads, a stepped
+// zig-zag band near the island edges and a rolled hem.
+const DUST_C = hex(0xb7a07a);
+function scarfPaint(color, o = {}) {
+  const base = hex(color), line = hex(o.line ?? 0x5b4632), band = hex(o.band || o.line || 0x5b4632);
+  return (ctx) => {
+    set3(ctx, base);
+    const m = fbm(ctx.x * 0.5, ctx.y * 0.5, ctx.z * 0.5, 3);
+    const k = 1 + m * 0.16; ctx.r *= k; ctx.g *= k; ctx.b *= k;
+    // sun fade: tops of folds lighter
+    const fade = clamp01(ctx.ny * 0.5 + 0.3) * 0.12;
+    ctx.r += (1 - ctx.r) * fade; ctx.g += (0.95 - ctx.g) * fade; ctx.b += (0.85 - ctx.b) * fade;
+    const u = ctx.u / 0.62, v = ctx.v / 0.62;
+    const fu = frac(u), fv = frac(v);
+    const comb = (f, i) => (f < 0.1 ? 1 : ((Math.floor(i) % 4 === 0) && f > 0.2 && f < 0.28) ? 0.6 : 0);
+    const lu = comb(fu, u), lv = comb(fv, v);
+    if (lu || lv) mix3(ctx, line, (lu && lv ? 0.42 : 0.24) * Math.max(lu, lv));
+    // woven texture (band-limited) + loose weave relief
+    ctx.h += vnoise(ctx.u * 3.0, ctx.v * 3.0, 0.7) * 0.007 + (lu || lv ? -0.003 : 0.002);
+    ctx.rough = 0.93;
+    const is = ctx.island;
+    const e = Math.min(ctx.v - is.v0, is.v1 - ctx.v);
+    if (o.band !== false && e < 1.9 && e > 0.7) {
+      // twin zig-zag cords (original motif): soft-edged so it survives the atlas resolution
+      const zz = 0.95 + 0.32 * tri(ctx.u / 0.9);
+      const d = Math.min(Math.abs(e - zz), Math.abs(e - zz - 0.42));
+      if (d < 0.11) mix3(ctx, band, 0.62 * sstep(0.11, 0.05, d));
+    }
+    if (e < 0.35) { ctx.h -= (0.35 - e) * 0.05; mix3(ctx, line, 0.25); }
+    if (o.dust) mix3(ctx, DUST_C, clamp01((1 - ctx.ao) * 0.9 + m * 0.2) * o.dust);
+    // wound turns: diagonal fold ridges
+    const kind = ctx.part.data.kind;
+    if (kind === 'wrap' || kind === 'turban') folds(ctx, ctx.v - is.v0 - 3 + ctx.u * 0.35, 8, 0.05, 1.6, 3.3);
+    else folds(ctx, ctx.v - is.v0 - 2, 3, 0.05, 1.4, 5.1);
+  };
+}
+
+// sun-faded cotton (tunic / trousers / sleeves) with optional detail callbacks
+function faded(color, o = {}) {
+  const fadeC = hex(o.fade ?? 0xe4d7bd), baseC = hex(color);
+  return cloth({
+    color, mottle: 0.16, dust: o.dust ?? 0.8, dustTop: o.dustTop ?? 22, wrinkle: o.wrinkle,
+    pattern: (ctx) => {
+      set3(ctx, baseC);
+      // uneven bleaching on the sun side (shoulders, thighs)
+      const sun = clamp01(ctx.ny * 0.6 + 0.35 + fbm(ctx.x * 0.15, ctx.y * 0.15, ctx.z * 0.15, 2) * 0.6);
+      mix3(ctx, fadeC, sun * (o.fadeAmt ?? 0.18));
+      const slub = vnoise(ctx.u * 0.4, ctx.v * 4.0, 5.5);
+      ctx.r *= 1 + slub * 0.05; ctx.g *= 1 + slub * 0.05; ctx.b *= 1 + slub * 0.04;
+    },
+    detail: o.detail,
+  });
+}
+
+const SOLE_DUST = hex(0xa38e6c);
 function rubberSole(color = 0x1f1d1b) {
   const base = hex(color);
   return (ctx) => {
     set3(ctx, base);
     ctx.rough = 0.92;
-    if (ctx.ny < -0.6) { // underside: lug tread
+    if (ctx.ny < -0.6) {
       const lu = Math.floor(ctx.x / 0.9), lv = frac(ctx.z / 0.8 + (lu & 1) * 0.5);
       ctx.h += (frac(ctx.x / 0.9) < 0.6 && lv < 0.6 ? 1 : 0) * 0.08;
     } else {
-      // side wall: moulded grooves, welt line, dust
       ctx.h += Math.sin(ctx.y * 11) * 0.012;
       if (ctx.y > 0.95) { ctx.r *= 1.25; ctx.g *= 1.2; ctx.b *= 1.15; }
       const d = clamp01(0.4 + fbm(ctx.x * 0.4, ctx.y, ctx.z * 0.4) * 0.8);
@@ -110,10 +226,11 @@ function rubberSole(color = 0x1f1d1b) {
 
 function bootPaint(color, o = {}) {
   const base = leather({ color, rough: o.rough ?? 0.6, dust: o.dust ?? 1 }), lace = hex(o.lace ?? 0x2a2622);
+  const toe = o.toeCap ? hex(o.toeCap) : null;
   return (ctx) => {
     base(ctx);
-    // laces up the front of the shaft / instep
-    const fwd = ctx.nx; // bind: boots face +X
+    if (o.suede) { ctx.rough = 0.95; ctx.h += vnoise(ctx.x * 20, ctx.y * 20, ctx.z * 20) * 0.004; }
+    const fwd = ctx.nx;
     if (fwd > 0.55 && ctx.y > 3.2 && ctx.y < 9.3 && Math.abs(ctx.nz) < 0.6) {
       const k = frac(ctx.y / 0.62);
       const w = Math.abs(ctx.nz) < 0.45 ? 1 : 0;
@@ -121,12 +238,14 @@ function bootPaint(color, o = {}) {
       if (w && Math.abs(Math.abs(ctx.nz) * 2.2 - zig) < 0.35) { set3(ctx, lace); ctx.h += 0.05; ctx.rough = 0.8; }
       else if (w) ctx.h -= 0.02;
     }
-    // stitched welt near the sole
-    if (ctx.y < 1.5) { stitch(ctx, Math.abs(ctx.y - 1.25), 0.05, 0.02); }
-    // collar padding line
+    // separate toe cap panel with stitching
+    if (toe && ctx.y < 3.4) mix3(ctx, toe, 0.7);
+    if (ctx.y < 1.5) stitch(ctx, Math.abs(ctx.y - 1.25), 0.05, 0.02);
+    if (Math.abs(ctx.y - 3.4) < 0.12) stitch(ctx, Math.abs(ctx.y - 3.4), 0.04, 0.015);
     if (ctx.y > 9.0) ctx.h += 0.02;
-    // creasing at the ankle flex
     if (ctx.y > 3 && ctx.y < 5.5 && ctx.nx > 0.2) ctx.h += Math.sin(ctx.y * 7 + ctx.z * 1.5) * 0.012;
+    // scuffed toes
+    if (o.scuff && ctx.nx > 0.5 && ctx.y < 3.2) { const s = fbm(ctx.x * 2, ctx.y * 2, ctx.z * 2, 2); if (s > 0.15) { ctx.r *= 1.15; ctx.g *= 1.12; ctx.b *= 1.1; ctx.rough = 1; } }
   };
 }
 
@@ -135,7 +254,6 @@ function glovePaint(color, o = {}) {
   const pad = hex(o.pad ?? color);
   return (ctx) => {
     base(ctx);
-    // synthetic palm grip texture + seams on fingers
     ctx.h += vnoise(ctx.u * 3.5, ctx.v * 3.5, 2.2) * 0.005;
     if (o.pad !== undefined && (ctx.island.face === 0 || ctx.island.face === 2)) mix3(ctx, pad, 0.6);
     const b = boxInfo(ctx);
@@ -143,249 +261,228 @@ function glovePaint(color, o = {}) {
   };
 }
 
-// ---- T paints ---------------------------------------------------------------------------------
-const T_OLIVE = hex(0x6c6d48), T_OLIVE_D = hex(0x4e4f34), T_OLIVE_L = hex(0x827d58);
-function tPantsPattern(ctx) {
-  set3(ctx, T_OLIVE);
-  const n = fbm(ctx.x * 0.11 + 3, ctx.y * 0.11, ctx.z * 0.11, 3);
-  if (n > 0.08) mix3(ctx, T_OLIVE_D, sstep(0.08, 0.2, n) * 0.75);
-  const n2 = fbm(ctx.x * 0.16 + 11, ctx.y * 0.16, ctx.z * 0.16 + 7, 3);
-  if (n2 > 0.22) mix3(ctx, T_OLIVE_L, sstep(0.22, 0.32, n2) * 0.45);
-}
 function legWrinkles(ctx) {
   const k = ctx.part.data.kind;
   if (k === 'leg') {
     const side = ctx.part.data.side === 'L' ? -1 : 1;
     const back = ctx.nx < -0.2 ? 1 : 0;
-    // irregular knee bunching (stronger at the back of the knee)
     folds(ctx, ctx.y - 20.5 + vnoise(ctx.u * 0.6, 1.3, side) * 1.2, 4.2, 0.09 + 0.05 * back, 0.85 + vnoise(ctx.u * 0.4, 7, side) * 0.25, 1.3);
-    folds(ctx, ctx.y - 9.8, 2.2, 0.1, 1.5, 4.1);      // bunching above the boots
-    folds(ctx, ctx.y - 29, 5, 0.035, 0.45, 9.2);       // long thigh drape
-    // outer side seam
+    folds(ctx, ctx.y - 9.8, 2.2, 0.1, 1.5, 4.1);
+    folds(ctx, ctx.y - 29, 5, 0.035, 0.45, 9.2);
     if (ctx.nz * side > 0.9) stitch(ctx, (1 - ctx.nz * side) * 6, 0.1, 0.02);
-    // inner seam
     if (-ctx.nz * side > 0.93) stitch(ctx, (1 + ctx.nz * side) * 6, 0.08, 0.015);
   } else if (k === 'hips') {
     const az = Math.abs(ctx.z);
-    if (ctx.nx > 0.25) {
-      // crotch whiskers radiating up and out from the fly
-      const t = ctx.y - 33.5;
-      if (t > -0.5 && t < 5.5 && az > 1.2) {
-        const d = az * 0.75 - t * 0.55;
-        const env = Math.sin(Math.min(1, Math.max(0, t / 5.5)) * Math.PI) * sstep(1.2, 2.2, az) * sstep(7.2, 5.5, az);
-        ctx.h += Math.sin(d * 2.4 + vnoise(ctx.y * 0.5, az * 0.5, 1) * 1.5) * 0.045 * env;
-      }
-      // fly: J-stitch on the left of centre
-      if (ctx.y > 34.2 && ctx.y < 40.3) {
-        const fz = ctx.z + 0.55;
-        const hook = ctx.y < 35.4 ? Math.hypot(fz + 0.55 - 0.55, (ctx.y - 35.4) * 1.0) : Math.abs(fz);
-        stitch(ctx, Math.abs(hook - 0.55), 0.045, 0.02);
-        if (Math.abs(ctx.z) < 0.08) ctx.h -= 0.03;
-      }
-      // slash pocket openings: curve from the waistband down to the side seam
-      if (az > 2.6 && az < 7.4 && ctx.y > 35.2 && ctx.y < 40.5) {
-        const a = (az - 2.9) / 3.8, curve = 40.4 - 4.6 * a * a;
-        const d = Math.abs(ctx.y - curve);
-        if (d < 0.12) { ctx.h -= 0.05; ctx.r *= 0.78; ctx.g *= 0.78; ctx.b *= 0.78; }
-        else if (ctx.y < curve && d < 0.35) stitch(ctx, Math.abs(d - 0.25), 0.03, 0.015);
-      }
-    } else if (ctx.nx < -0.3 && ctx.y > 34.5 && ctx.y < 40.2) {
-      // back pockets
-      const pz = Math.abs(az - 3.3), py = ctx.y - 37.0;
-      if (pz < 2.0 && Math.abs(py) < 2.4) {
-        const e = Math.min(2.0 - pz, 2.4 - Math.abs(py));
-        ctx.h += 0.02; if (e < 0.2) stitch(ctx, Math.abs(e - 0.1), 0.03, 0.015);
-        if (Math.abs(py - 1.6) < 0.06) ctx.h -= 0.04;
-      }
-    }
-    // centre seam front / back
     if (az < 0.25 && (ctx.nx < -0.3 || ctx.y < 34.2)) stitch(ctx, az, 0.06, 0.02);
     folds(ctx, ctx.y - 33.8, 1.6, 0.025, 1.1, 2.1);
   } else if (k === 'pocket') {
     const b = boxInfo(ctx);
     if (b.face === 0) {
-      if (Math.abs(b.s - 0.72) < 0.03) { ctx.h -= 0.05; ctx.r *= 0.75; ctx.g *= 0.75; ctx.b *= 0.75; }
+      if (Math.abs(b.s - 0.72) < 0.03) groove(ctx, 0.75, 0.05);
       else if (b.s > 0.72) ctx.h += 0.03;
-      if (Math.abs(b.t - 0.5) < 0.06 && b.s > 0.2 && b.s < 0.66) ctx.h -= 0.03;   // box pleat
+      if (Math.abs(b.t - 0.5) < 0.06 && b.s > 0.2 && b.s < 0.66) ctx.h -= 0.03;
     }
     if (b.e < 0.25) stitch(ctx, Math.abs(b.e - 0.12), 0.03, 0.02);
+    rubEdge(ctx, b.e, 0.15, 0.3);
   }
 }
-function plaid(ctx) {
-  // grey/white shirt with dark and red checks
-  const base = C5;
-  set3(ctx, base);
-  const pu = frac(ctx.u / 2.6), pv = frac(ctx.v / 2.6);
-  const band = (p) => (p < 0.26 ? 1 : p > 0.5 && p < 0.56 ? 2 : p > 0.7 && p < 0.74 ? 3 : 0);
-  const bu = band(pu), bv = band(pv);
-  const apply = (b, k) => {
-    if (b === 1) { ctx.r *= 0.5 * k + (1 - k); ctx.g *= 0.52 * k + (1 - k); ctx.b *= 0.58 * k + (1 - k); }
-    else if (b === 2) mix3(ctx, C6, 0.55 * k);
-    else if (b === 3) mix3(ctx, C7, 0.45 * k);
-  };
-  apply(bu, 0.8); apply(bv, 0.8);
-  // twill diagonal on the dark bands
-  if (bu === 1 || bv === 1) { const d = Math.sin((ctx.u + ctx.v) * 30); ctx.r *= 1 + d * 0.04; ctx.g *= 1 + d * 0.04; ctx.b *= 1 + d * 0.04; }
-}
-function shirtWrinkles(ctx) {
+
+// ---- RAIDER paints --------------------------------------------------------------------------------
+// Neutral-light bases: the per-variant tints multiply these into rust / ochre / indigo / sand.
+const R_TUNIC = 0xd2bf9c, R_TROUSER = 0xbfa47a, R_SCARF = 0xe0d3b8, R_SASH = 0xd8cbb8;
+function tunicDetail(ctx) {
   const k = ctx.part.data.kind;
   if (k === 'torso') {
-    folds(ctx, ctx.y - 41.2, 2.2, 0.05, 1.2, 3.3);  // blousing over the belt
-    // button placket at the front
-    if (ctx.nx > 0.93 && ctx.y > 41 && ctx.y < 59) {
+    // open placket at the throat, side seams, darker sweat patches under the arms
+    if (ctx.nx > 0.9 && ctx.y > 52 && ctx.y < 59.5) {
       const d = Math.abs(ctx.z);
-      stitch(ctx, Math.abs(d - 0.55), 0.05, 0.015);
-      if (d < 0.2 && frac(ctx.y / 3.2) < 0.1) { set3(ctx, C8); ctx.h += 0.04; ctx.rough = 0.4; }
+      if (d < 0.08) groove(ctx, 0.6, 0.05); else stitch(ctx, Math.abs(d - 0.45), 0.05, 0.015);
     }
+    if (Math.abs(ctx.nz) > 0.97) stitch(ctx, (1 - Math.abs(ctx.nz)) * 8, 0.08, 0.02);
+    if (ctx.y > 51 && ctx.y < 55 && Math.abs(ctx.nz) > 0.8) { ctx.r *= 0.9; ctx.g *= 0.88; ctx.b *= 0.86; }
+    folds(ctx, ctx.y - 44, 3.0, 0.05, 0.9, 3.3);
   } else if (k === 'sleeve') {
-    // rolled cuff band + folds; seam under the arm
-    const d = ctx.v - ctx.island.v1;
-    if (!ctx.part.data.full && d > -3.2) {
-      ctx.h += Math.sin((d / 1.1) * Math.PI * 2) * 0.05;
-      if (d > -2.9) { ctx.r *= 0.93; ctx.g *= 0.93; ctx.b *= 0.93; }
-    }
-    folds(ctx, ctx.v - ctx.island.v0 - 4, 3, 0.03, 0.9, 5.5);
+    folds(ctx, ctx.v - ctx.island.v0 - 13.5, 3, 0.08, 1.0, 1.1);
+    folds(ctx, ctx.v - ctx.island.v0 - 5, 4, 0.04, 0.6, 7.7);
+  } else if (k === 'skirt') {
+    // long drape folds running down from the waist, hem stitch and fraying
+    const is = ctx.island;
+    const dv = is.v1 - ctx.v;   // from the hem up (loft runs waist -> hem)
+    const drape = Math.sin(ctx.u * 1.15 + vnoise(ctx.u * 0.3, ctx.v * 0.08, 2) * 2.5);
+    ctx.h += drape * 0.06 * sstep(14, 2, dv);
+    if (dv < 0.8) { stitch(ctx, Math.abs(dv - 0.55), 0.05, 0.02); ctx.r *= 0.92; ctx.g *= 0.92; ctx.b *= 0.92; }
+    if (dv < 0.15) ctx.h -= vnoise(ctx.u * 6, 1, 1) * 0.03;
+    // side vents
+    const a = Math.atan2(-ctx.z, ctx.x);
+    if (Math.abs(Math.abs(a) - Math.PI / 2) < 0.04 && dv < 7) groove(ctx, 0.5, 0.06);
   }
 }
-function forearmPaint() {
-  const s = skin({ color: 0xa47658 });
-  return (ctx) => {
-    s(ctx);
-    // arm hair / veins hint: subtle darker mottling toward the wrist
-    const n = vnoise(ctx.x * 3, ctx.y * 3, ctx.z * 3);
-    ctx.r *= 0.97 + n * 0.03; ctx.g *= 0.96 + n * 0.03;
-  };
+function trouserDetail(ctx) {
+  legWrinkles(ctx);
+  // loose trousers gathered at the ankle: extra bunching
+  if (ctx.part.data.kind === 'leg') folds(ctx, ctx.y - 8.5, 3.5, 0.12, 1.7, 6.6);
 }
-function meshVest(color, o = {}) {
-  const base = hex(color), holeC = hex(o.hole ?? 0x6d6448), bind = hex(o.binding ?? 0x9d9170);
-  return (ctx) => {
-    set3(ctx, base);
-    const m = fbm(ctx.x * 0.5, ctx.y * 0.5, ctx.z * 0.5, 2);
-    const k = 1 + m * 0.1; ctx.r *= k; ctx.g *= k; ctx.b *= k;
-    ctx.rough = 0.85;
-    const is = ctx.island;
-    const edge = Math.min(ctx.v - is.v0, is.v1 - ctx.v);
-    const capU = Math.min(Math.abs(ctx.u - is.u0), Math.abs(ctx.u - is.u1));
-    if (edge < 0.55 || (o.caps && capU < 0.5)) {
-      // binding tape along the edges
-      set3(ctx, bind); ctx.h += 0.03; stitch(ctx, Math.abs(edge - 0.5), 0.04, 0.012);
-      return;
-    }
-    // open mesh: square holes
-    const cu = frac(ctx.u / 0.5) - 0.5, cv = frac(ctx.v / 0.5) - 0.5;
-    const hole = Math.max(Math.abs(cu), Math.abs(cv));
-    if (hole < 0.3) {
-      mix3(ctx, holeC, 0.75); ctx.h -= 0.05; ctx.occ = 0.7; ctx.rough = 0.95;
-    } else ctx.h += 0.01;
-    if (o.dust) mix3(ctx, VEST_DUST, clamp01(0.15 + m * 0.3) * 0.3);
-  };
-}
-function tanNylon(color) {
+const LEATHER_C = hex(0x5c3a22), BRASS_C = hex(0xb08a4a);
+function canvasPaint(color, o = {}) {
   return nylon({
-    color, detail: (ctx) => {
+    color, dust: 0.6, detail: (ctx) => {
+      ctx.h += vnoise(ctx.u * 5, ctx.v * 5, 4.4) * 0.006;   // coarse canvas
       const b = boxInfo(ctx);
-      if (b.face >= 0) {
-        if (b.e < 0.5) stitch(ctx, Math.abs(b.e - 0.18), 0.035, 0.015);
-        // flap edge on the outward face
-        if (b.face === 0 && Math.abs(b.s - 0.68) < 0.03) { ctx.h -= 0.05; ctx.r *= 0.7; ctx.g *= 0.7; ctx.b *= 0.7; }
-        if (b.face === 0 && b.s > 0.68) ctx.h += 0.02;
-      } else {
-        const is = ctx.island;
-        const e = Math.min(ctx.v - is.v0, is.v1 - ctx.v);
-        if (e < 0.4) stitch(ctx, Math.abs(e - 0.15), 0.03, 0.012);
+      const e = b.face >= 0 ? b.e : Math.min(ctx.v - ctx.island.v0, ctx.island.v1 - ctx.v);
+      if (e < 0.45) stitch(ctx, Math.abs(e - 0.17), 0.03, 0.015);
+      rubEdge(ctx, e, 0.2, 0.35);
+      if (o.flap && b.face === 0) {
+        // leather flap with a brass snap
+        if (b.s > o.flap) { mix3(ctx, LEATHER_C, 0.9); ctx.rough = 0.6; ctx.h += 0.03; rubEdge(ctx, Math.min(b.e, (b.s - o.flap) * 2), 0.15, 0.4); }
+        if (Math.abs(b.s - o.flap) < 0.025) groove(ctx, 0.6, 0.05);
+        if (Math.hypot(b.s - (o.flap + 0.1), b.t - 0.5) < 0.07) { set3(ctx, BRASS_C); ctx.metal = 0.9; ctx.rough = 0.35; ctx.h += 0.04; }
       }
     },
   });
 }
-
-// ---- CT paints ----------------------------------------------------------------------------------
-const CT_CAMO = { base: hex(0x6a7064), dark: hex(0x434a40), mid: hex(0x868a78), brown: hex(0x655a47), light: hex(0xa4a48e), black: hex(0x2c2e29) };
-function ctCamo(ctx) {
-  // multicam-style: small soft blobs in three tones over a mid base, thin dark branches
-  const s = 0.48;
-  set3(ctx, CT_CAMO.base);
-  const n1 = fbm(ctx.x * s, ctx.y * s * 0.7, ctx.z * s, 3);
-  const n2 = fbm(ctx.x * s * 1.25 + 17, ctx.y * s * 0.9, ctx.z * s * 1.25 + 3, 3);
-  const n3 = fbm(ctx.x * s * 1.6 + 41, ctx.y * s * 1.2, ctx.z * s * 1.6, 2);
-  const n4 = fbm(ctx.x * s * 2.1 + 7, ctx.y * s * 1.6, ctx.z * s * 2.1 + 9, 2);
-  if (n2 > 0.12) mix3(ctx, CT_CAMO.mid, sstep(0.12, 0.2, n2) * 0.85);
-  if (n1 > 0.16) mix3(ctx, CT_CAMO.dark, sstep(0.16, 0.24, n1) * 0.7);
-  if (n3 > 0.22) mix3(ctx, CT_CAMO.brown, sstep(0.22, 0.3, n3) * 0.8);
-  if (n4 > 0.3) mix3(ctx, CT_CAMO.light, sstep(0.3, 0.36, n4) * 0.4);
-  const br = Math.abs(fbm(ctx.x * 0.9 + 5, ctx.y * 0.9, ctx.z * 0.9, 2));
-  if (br < 0.025 && n1 > 0.05) mix3(ctx, CT_CAMO.black, 0.3 * sstep(0.025, 0.01, br));
+function leatherStrap(color) {
+  return leather({
+    color, rough: 0.55, detail: (ctx) => {
+      const is = ctx.island, e = Math.min(ctx.v - is.v0, is.v1 - ctx.v, ctx.u - is.u0, is.u1 - ctx.u);
+      if (e < 0.3) stitch(ctx, Math.abs(e - 0.12), 0.025, 0.012);
+      rubEdge(ctx, e, 0.12, 0.45);
+      const cr = vnoise(ctx.u * 6, ctx.v * 1.5, 8.8);   // cracking across the strap
+      if (cr > 0.55) { ctx.h -= 0.008; ctx.r *= 0.85; ctx.g *= 0.85; ctx.b *= 0.85; }
+    },
+  });
 }
-function ctShirtDetail(ctx) {
+
+// ---- WARDEN paints --------------------------------------------------------------------------------
+const W_NAVY = hex(0x1f2a3a), W_GOLD = hex(0xc9a24a), W_WHITE = hex(0xe6e3da), W_STRIPE = hex(0x6e2a2a), W_TEAL = hex(0x2e6b6e);
+/**
+ * Warden badge on a local (s, t) in [-1, 1] (t up): heater shield, navy field, gold rim, a
+ * white gate tower with three merlons and an arched gate, a gold half-sun rising behind it,
+ * teal base band. Returns true when the texel is on the badge.
+ */
+function wardenBadge(ctx, s, t) {
+  const half = t > -0.2 ? 0.8 : 0.8 * Math.sqrt(Math.max(0, 1 - ((t + 0.2) / 0.8) ** 2));
+  if (t > 1 || t < -1 || Math.abs(s) > half) return false;
+  const edge = Math.min(half - Math.abs(s), 1 - t);
+  set3(ctx, W_NAVY); ctx.rough = 0.85; ctx.h += 0.025;
+  const sr = Math.hypot(s, t - 0.15);
+  if (t > 0.15 && sr < 0.55) set3(ctx, W_GOLD);
+  else if (t > 0.15 && sr < 0.72 && frac(Math.atan2(t - 0.15, s) / Math.PI * 9) < 0.45) set3(ctx, W_GOLD);
+  const tw = Math.abs(s) < 0.26 && t > -0.5 && t < 0.42;
+  const mer = t >= 0.42 && t < 0.58 && Math.abs(s) < 0.3 && frac((s + 0.3) / 0.2) < 0.55;
+  if (tw || mer) set3(ctx, W_WHITE);
+  if (Math.abs(s) < 0.1 && t > -0.5 && t < -0.15 + 0.1 * Math.sqrt(Math.max(0, 1 - (s / 0.1) ** 2))) set3(ctx, W_NAVY);
+  if (t < -0.5 && t > -0.72) set3(ctx, W_TEAL);
+  if (edge < 0.1) { set3(ctx, W_GOLD); ctx.h += 0.01; ctx.rough = 0.6; }
+  if (edge < 0.04) ctx.h -= 0.02;
+  return true;
+}
+function uniformDetail(ctx) {
   const k = ctx.part.data.kind;
   if (k === 'sleeve') {
-    folds(ctx, ctx.v - ctx.island.v0 - 13.5, 2.5, 0.06, 1.2, 1.1);  // elbow
-    // shoulder pocket with velcro flag patch on the upper sleeve (outer side)
-    const out = Math.abs(ctx.nz);
+    folds(ctx, ctx.v - ctx.island.v0 - 13.5, 2.2, 0.05, 1.3, 1.1);
+    // shoulder badge on the outer upper sleeve
+    const out = ctx.nz * (ctx.z < 0 ? -1 : 1);
     const dv = ctx.v - ctx.island.v0;
-    if (out > 0.55 && dv > 3.2 && dv < 7.4 && ctx.ny > -0.5) {
-      const e = Math.min(dv - 3.2, 7.4 - dv);
-      ctx.h += 0.04; if (e < 0.25) stitch(ctx, Math.abs(e - 0.12), 0.03, 0.02);
-      if (dv > 4.0 && dv < 6.0 && out > 0.8) { set3(ctx, C9); ctx.h += 0.03; ctx.rough = 0.95; }
+    if (out > 0.3 && dv > 2.4 && dv < 6.4) {
+      const s = (ctx.nx - 0.05) / 0.42, t = (4.35 - dv) / 1.75;
+      if (wardenBadge(ctx, s, t)) return;
     }
-    // cuffs
+    if (out > 0.985) ctx.h += 0.01;   // pressed crease
     const de = ctx.island.v1 - ctx.v;
-    if (de < 1.3) { ctx.h += 0.02; stitch(ctx, Math.abs(de - 1.1), 0.04, 0.02); }
+    if (de < 1.4) { ctx.h += 0.015; stitch(ctx, Math.abs(de - 1.2), 0.035, 0.018); }
   } else if (k === 'torso') {
-    folds(ctx, ctx.y - 41.5, 2, 0.04, 1.3, 2.1);
-    if (ctx.y > 55.5) { // raglan shoulder seams
-      stitch(ctx, Math.abs(Math.abs(ctx.z) - 4.2) * 0.8, 0.06, 0.02);
+    folds(ctx, ctx.y - 41.6, 1.6, 0.03, 1.4, 2.1);
+    if (ctx.nx > 0.9) {
+      const d = Math.abs(ctx.z);
+      stitch(ctx, Math.abs(d - 0.5), 0.035, 0.014);
+      if (d < 0.14 && frac(ctx.y / 2.6) < 0.09) { set3(ctx, C_BLACK, 2.2); ctx.h += 0.035; ctx.rough = 0.35; }
     }
+    if (ctx.y > 55.5) stitch(ctx, Math.abs(Math.abs(ctx.z) - 4.6) * 0.8, 0.05, 0.02);   // yoke seams
+    if (Math.abs(ctx.nz) > 0.97) stitch(ctx, (1 - Math.abs(ctx.nz)) * 8, 0.07, 0.018);
+  } else if (k === 'collar') {
+    const is = ctx.island; const e = Math.min(ctx.v - is.v0, is.v1 - ctx.v);
+    if (e < 0.2) stitch(ctx, Math.abs(e - 0.1), 0.03, 0.015);
   }
 }
-function rangerNylon(color, o = {}) {
+function trouserStripe(ctx) {
+  legWrinkles(ctx);
+  if (ctx.part.data.kind === 'leg') {
+    const side = ctx.part.data.side === 'L' ? -1 : 1;
+    const o = ctx.nz * side;
+    if (o > 0.975 && ctx.y > 9.5) { mix3(ctx, W_STRIPE, 0.85 * sstep(0.975, 0.985, o)); ctx.h += 0.008; }
+  }
+}
+function carrierPaint(color, o = {}) {
   const base = nylon({ color });
   return (ctx) => {
     base(ctx);
     const b = boxInfo(ctx);
     const is = ctx.island;
-    if (o.molle) {
-      // PALS webbing rows: 1" strips every 2", bar-tacks every 1.5"
-      const ry = frac((ctx.y - 0.3) / 2.0);
-      if (ry < 0.5) {
-        ctx.h += 0.035; ctx.r *= 0.9; ctx.g *= 0.9; ctx.b *= 0.9;
-        if (Math.abs(ry - 0.02) < 0.03 || Math.abs(ry - 0.48) < 0.03) ctx.h -= 0.02;
-        if (frac((ctx.u - is.u0) / 1.5) < 0.05) { ctx.h -= 0.03; ctx.r *= 0.8; ctx.g *= 0.8; ctx.b *= 0.8; }
-      }
+    if (o.laser) {
+      // laser-cut slot rows (modern low-profile carrier)
+      const ry = frac((ctx.y - 0.2) / 1.25), rx = frac((ctx.u - is.u0) / 1.6);
+      if (ry > 0.42 && ry < 0.58 && rx > 0.12 && rx < 0.88) groove(ctx, 0.55, 0.035);
     }
     const e = b.face >= 0 ? b.e : Math.min(ctx.v - is.v0, is.v1 - ctx.v);
     if (e < 0.45) stitch(ctx, Math.abs(e - 0.16), 0.03, 0.015);
+    rubEdge(ctx, e, 0.12, 0.12);
     if (o.flap && b.face === 0) {
-      if (Math.abs(b.s - o.flap) < 0.025) { ctx.h -= 0.05; ctx.r *= 0.7; ctx.g *= 0.7; ctx.b *= 0.7; }
+      if (Math.abs(b.s - o.flap) < 0.025) groove(ctx, 0.7, 0.05);
       else if (b.s > o.flap) ctx.h += 0.025;
-      // velcro/label patch
-      if (o.label && b.s > 0.25 && b.s < 0.55 && b.t > 0.25 && b.t < 0.75) { ctx.r *= 0.82; ctx.g *= 0.82; ctx.b *= 0.82; ctx.rough = 0.95; }
+    }
+    if (o.badge && b.face === 0) {
+      // ID panel: pale name tape + badge on the chest
+      if (b.s > 0.12 && b.s < 0.88 && b.t > 0.08 && b.t < 0.92) {
+        const s = (b.t - 0.25) / 0.14, t = (b.s - 0.5) / 0.32;
+        if (!wardenBadge(ctx, s, t)) {
+          if (b.t > 0.42 && b.t < 0.88 && b.s > 0.3 && b.s < 0.7) { mix3(ctx, W_WHITE, 0.55); ctx.rough = 0.9; }   // name tape
+          else { ctx.r *= 0.85; ctx.g *= 0.85; ctx.b *= 0.85; ctx.rough = 0.95; }
+        }
+      }
     }
   };
 }
 function helmetPaint(color) {
-  const base = polymer({ color, rough: 0.72, mottle: 0.1, grain: 0.012, wear: 0.3, wearColor: 0x8c8e80 });
+  const base = polymer({ color, rough: 0.6, mottle: 0.08, grain: 0.01, wear: 0.35, wearColor: 0x9aa2a6 });
   return (ctx) => {
     base(ctx);
-    // velcro loop fields on the sides/back
     const a = Math.atan2(-ctx.z, ctx.x - 1.05);
-    const topBand = ctx.y > 70.2 && Math.abs(a) > 1.9;
-    const side = ctx.y > 68.6 && ctx.y < 70.8 && Math.abs(Math.abs(a) - 1.75) < 0.45;
-    if (topBand || side) { ctx.r *= 0.86; ctx.g *= 0.86; ctx.b *= 0.86; ctx.rough = 0.97; ctx.h += vnoise(ctx.x * 12, ctx.y * 12, ctx.z * 12) * 0.01; }
-    // bolt holes
-    if (Math.abs(ctx.y - 68.1) < 0.18 && Math.abs(Math.abs(a) - 1.2) < 0.06) { set3(ctx, C10); ctx.h -= 0.05; }
+    // rear reflective ID band, bolt heads
+    if (ctx.y > 67.6 && ctx.y < 68.3 && Math.abs(a) > 2.3) { set3(ctx, W_WHITE, 0.9); ctx.rough = 0.4; ctx.h += 0.01; }
+    if (Math.abs(ctx.y - 67.9) < 0.18 && Math.abs(Math.abs(a) - 1.25) < 0.06) { set3(ctx, C_BLACK); ctx.h += 0.04; ctx.metal = 0.6; ctx.rough = 0.4; }
+    if (Math.abs(a) < 0.32 && ctx.y > 69.4 && ctx.y < 70.8) wardenBadge(ctx, a / 0.24, (ctx.y - 70.1) / 0.68);
   };
 }
-const LENS_FRAME = hex(0x1b1d1e), LENS = hex(0x5a6470);
-function lensPaint() {
+function capPaint(color) {
+  const base = cloth({ color, mottle: 0.1 });
+  return (ctx) => {
+    base(ctx);
+    const is = ctx.island;
+    if (ctx.part.data.kind === 'cap') {
+      const a = Math.atan2(-ctx.z, ctx.x - 1.05);
+      const seam = Math.abs(frac((a + Math.PI) / (Math.PI / 3)) - 0.5);
+      if (ctx.y > 70.2) stitch(ctx, Math.abs(seam - 0.5) * 3, 0.06, 0.015);
+      if (ctx.y < 69.0) { ctx.r *= 0.82; ctx.g *= 0.82; ctx.b *= 0.82; if (Math.abs(ctx.y - 68.95) < 0.05) ctx.h -= 0.02; }
+      if (Math.abs(a) < 0.3 && ctx.y > 69.0 && ctx.y < 70.8) wardenBadge(ctx, a / 0.22, (ctx.y - 69.9) / 0.78);
+    } else {
+      const e = Math.min(ctx.v - is.v0, is.v1 - ctx.v, ctx.u - is.u0, is.u1 - ctx.u);
+      if (frac(e / 0.22) < 0.15) ctx.h -= 0.008;
+      ctx.r *= 0.85; ctx.g *= 0.85; ctx.b *= 0.85;
+    }
+  };
+}
+
+const LENS_GREY = hex(0x4b5560), LENS_AMBER = hex(0x8a5a1c);
+function lensPaint(o = {}) {
+  const frame = hex(o.frame ?? 0x1b1d1e), lens = o.amber ? LENS_AMBER : LENS_GREY;
   return (ctx) => {
     const b = boxInfo(ctx);
-    set3(ctx, LENS_FRAME); ctx.rough = 0.55;
+    set3(ctx, frame); ctx.rough = 0.6;
     if (b.face === 0) {
-      // smoked lens inside a rubber frame
       const inLens = b.s > 0.16 && b.s < 0.84 && b.t > 0.07 && b.t < 0.93 && Math.abs(b.t - 0.5) > 0.035;
-      if (inLens) { set3(ctx, LENS); ctx.rough = 0.08; ctx.metal = 0.85; ctx.h += 0.02; }
+      if (inLens) { set3(ctx, lens); ctx.rough = 0.06; ctx.metal = 0.8; ctx.h += 0.02; }
       else ctx.h -= 0.01;
-    }
+    } else if (o.worn) rubEdge(ctx, b.e, 0.2, 0.5);
   };
 }
 
@@ -435,7 +532,6 @@ function ringPts(y, rf, rb, rs, n, off, cnt, th0 = 0, th1 = Math.PI * 2, cx = 0)
   return out;
 }
 function limbBox(mb, H, R, side, which, t, ang, off, h, skinFn, o = {}) {
-  // box on a leg: which 't' thigh / 'c' calf, at fraction t, angle around (0 front, +90 outer)
   const L = side === 'L' ? H.LEG_L : H.LEG_R;
   const a = which === 't' ? L.hip : L.knee, b = which === 't' ? L.knee : L.ankle;
   const axis = b.clone().sub(a).normalize();
@@ -450,309 +546,356 @@ function limbBox(mb, H, R, side, which, t, ang, off, h, skinFn, o = {}) {
   mb.rbox(cen, h, o.r ?? 0.35, q, skinFn(cen), { seg: R.boxSeg, bend: o.bend, mid: o.mid });
   return { cen, q, out, up };
 }
-
-// ---- T gear -------------------------------------------------------------------------------------
-function tGear(mb, R, H) {
-  const { BONE, torsoSkin, rigid } = H;
-  const S = STYLE.T;
-  const chestSkin = (p) => torsoSkin(V(p.x, Math.max(p.y, 49), p.z));
-  // mesh vest: front + back panels with a V-neck, side panels below the armpits
-  mb.part('vest', S.vest, { group: 'core', data: { kind: 'vest' } });
-  const vtop = (th) => 56.6 - 5.0 * Math.max(0, 1 - Math.abs(th) / 0.42);   // V-neck
-  panel(mb, H, { th0: -1.25, th1: 1.25, offIn: 0.25, offOut: 0.75, bot: 43.6, top: vtop, nu: R.torsoU, nv: 7, skin: torsoSkin });
-  panel(mb, H, { th0: Math.PI - 1.25, th1: Math.PI + 1.25, offIn: 0.25, offOut: 0.75, bot: 43.6, top: 57.4, nu: R.torsoU, nv: 7, skin: torsoSkin });
-  panel(mb, H, { th0: 1.1, th1: Math.PI - 1.1, offIn: 0.2, offOut: 0.6, bot: 43.6, top: 51.2, nu: 10, nv: 5, skin: torsoSkin });
-  panel(mb, H, { th0: -Math.PI + 1.1, th1: -1.1, offIn: 0.2, offOut: 0.6, bot: 43.6, top: 51.2, nu: 10, nv: 5, skin: torsoSkin });
-  // shoulder straps
-  mb.part('vest_strap', S.webbing, { group: 'core' });
-  for (const s of [-1, 1]) {
-    const f = H.torsoSurf(56.0, 0.62 * -s, 0.9).p, b = H.torsoSurf(56.6, Math.PI + 0.55 * s, 0.9).p;
-    const pts = [f, V(1.6, 58.6, 4.3 * s), V(0.0, 59.5, 4.6 * s), V(-1.8, 58.9, 4.4 * s), b];
-    const sk = (p) => { const w = torsoSkin(V(p.x, 56, p.z)); return w; };
-    mb.tube(pts, 0, 6, sk, { rect: [1.15, 0.22], n: 6, smooth: 3, up: V(0, 1, 0) });
-  }
-  // pouches: two mag pouches each side of the zip, a radio pouch left, admin pouch right
-  mb.part('vest_pouch', S.pouch, { group: 'core' });
-  for (const [th, y] of [[0.36, 48.8], [0.72, 48.9], [-0.36, 48.8], [-0.72, 48.9]]) {
-    const h = V(0.7, 2.0, 1.2);
-    const [c, q] = onTorso(H, y, th, 0.6, h.x);
-    mb.rbox(c, h, 0.3, q, chestSkin(c), { seg: R.boxSeg, mid: 2 });
-  }
-  {
-    const h = V(0.75, 1.5, 1.05);
-    const [c, q] = onTorso(H, 53.6, 0.6, 0.65, h.x);
-    mb.rbox(c, h, 0.3, q, chestSkin(c), { seg: R.boxSeg });
-    // radio antenna stub
-    mb.part('radio', S.polymerDark, { group: 'core' });
-    const tip = c.clone().add(V(-0.2, 1.4, -0.3));
-    mb.tube([tip, tip.clone().add(V(-0.1, 2.2, -0.1))], 0.16, 6, chestSkin(c), {});
-  }
-  mb.part('vest_pouch2', S.pouch, { group: 'core' });
-  {
-    const h = V(0.8, 1.3, 1.4);
-    const [c, q] = onTorso(H, 45.8, -0.3, 0.65, h.x);
-    mb.rbox(c, h, 0.32, q, torsoSkin(c), { seg: R.boxSeg });
-  }
-  // shirt collar (pointed, open at the throat)
-  mb.part('collar', S.shirt, { group: 'core', data: { kind: 'collar' } });
-  {
-    const pts = ringPts(59.3, 3.2, 3.1, 3.2, 2, 0, 12, 0.5, Math.PI * 2 - 0.5, 0.3);
-    const sk = (p) => [[BONE.chest, 0.6], [BONE.neck, 0.4]];
-    mb.tube(pts, 0, 5, sk, { rect: [0.12, 0.75], n: 6, smooth: 2 });
-    for (const s of [-1, 1]) {
-      const c = V(2.75, 58.75, 1.2 * s);
-      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.35 * s, 0.35 * -s, -0.5, 'YXZ'));
-      mb.rbox(c, V(0.1, 0.75, 0.55), 0.08, q, sk, { seg: 1 });
-    }
-  }
-  // belt + buckle + hip pouch
-  mb.part('belt', S.belt, { group: 'core' });
-  const beltPts = ringPts(40.7, 4.62, 4.95, 7.15, 2.4, 0.06, 28);
-  mb.tube(beltPts, 0, 4, (p) => [[BONE.pelvis, 1]], { rect: [0.1, 0.62], n: 10, closed: true });
-  mb.part('buckle', S.metal, { group: 'core' });
-  mb.rbox(V(4.95, 40.7, 0), V(0.18, 0.72, 1.0), 0.12, null, rigid('pelvis'), { seg: 1 });
-  mb.part('hip_pouch', S.pouch, { group: 'core' });
-  mb.rbox(V(-1.2, 38.4, 7.9), V(1.15, 2.1, 1.55), 0.4, new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 1.35, 0.05)), rigid('pelvis'), { seg: R.boxSeg });
-  // cargo pockets
-  for (const side of ['L', 'R']) {
-    mb.part('cargo_' + side, S.pants, { group: 'leg' + side, data: { kind: 'pocket' } });
-    limbBox(mb, H, R, side, 't', 0.48, 1.35, 3.55, V(0.45, 2.6, 1.95), (c) => [[BONE['thigh_' + side], 1]], { r: 0.4, bend: 0.12 });
-  }
-  // variant gear: knee pads and goggles pushed up on the forehead (toggle bones)
-  kneePads(mb, H, R, S, 'tog_knee', 3.55);
-  mb.part('t_goggles', S.goggles, { group: 'head', data: { kind: 'goggles' } });
-  {
-    const tg = [[BONE.tog_head1, 1]];
-    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, 0.62, 'YXZ'));
-    mb.rbox(V(4.55, 69.35, 0), V(0.4, 0.85, 3.05), 0.34, q, tg, { seg: R.boxSeg2, bend: 0.26, mid: 3 });
-    mb.part('t_goggle_strap', S.strap, { group: 'head' });
-    const pts = [];
-    for (let k = 0; k <= 12; k++) {
-      const th = 1.0 + (k / 12) * (Math.PI * 2 - 2.0);
-      pts.push(V(1.0 + Math.cos(th) * 4.05, 69.0 - 0.6 * Math.cos(th), -Math.sin(th) * 3.55));
-    }
-    mb.tube(pts, 0, 4, tg, { rect: [0.06, 0.45], n: 8, smooth: 2 });
-  }
-  // drop-leg pouch on the right thigh (as in the CS2 reference)
-  mb.part('thigh_pouch', S.pouch, { group: 'legR' });
-  limbBox(mb, H, R, 'R', 't', 0.3, 1.2, 4.3, V(0.9, 2.2, 1.6), (c) => [[BONE.thigh_R, 1]], { r: 0.4 });
-  // hanger strap from the belt to the drop-leg pouch
-  mb.part('thigh_strap', S.belt, { group: 'legR' });
-  mb.tube([V(-0.3, 40.2, 7.35), V(-0.25, 37.2, 7.75), V(-0.2, 34.2, 7.9)], 0, 4, [[BONE.thigh_R, 0.6], [BONE.pelvis, 0.4]], { rect: [0.08, 0.5], n: 8, up: V(1, 0, 0) });
-}
-
-// ---- CT gear ------------------------------------------------------------------------------------
-function ctGear(mb, R, H) {
-  const { BONE, torsoSkin, rigid } = H;
-  const S = STYLE.CT;
-  const chestSkin = (p) => torsoSkin(V(p.x, Math.max(p.y, 49.5), p.z));
-  // plate carrier
-  mb.part('plates', S.carrier, { group: 'core', data: { kind: 'plate' } });
-  const ftop = (th) => 56.4 - 1.6 * Math.max(0, (Math.abs(th) - 0.35) / 0.55) ** 2;
-  panel(mb, H, { th0: -0.92, th1: 0.92, offIn: 0.3, offOut: 1.75, bot: 45.3, top: ftop, nu: R.torsoU, nv: 8, skin: chestSkin });
-  panel(mb, H, { th0: Math.PI - 0.95, th1: Math.PI + 0.95, offIn: 0.3, offOut: 1.6, bot: 45.6, top: (th) => 57.2 - 1.2 * Math.max(0, (Math.abs(Math.PI - Math.abs(th)) - 0.4) / 0.55) ** 2, nu: R.torsoU, nv: 8, skin: chestSkin });
-  mb.part('cummerbund', S.carrierMolle, { group: 'core', data: { kind: 'cummer' } });
-  panel(mb, H, { th0: 0.75, th1: Math.PI - 0.75, offIn: 0.2, offOut: 1.0, bot: 44.6, top: 50.4, nu: 12, nv: 6, skin: torsoSkin });
-  panel(mb, H, { th0: -Math.PI + 0.75, th1: -0.75, offIn: 0.2, offOut: 1.0, bot: 44.6, top: 50.4, nu: 12, nv: 6, skin: torsoSkin });
-  // shoulder straps (padded)
-  mb.part('pc_strap', S.carrierStrap, { group: 'core' });
-  for (const s of [-1, 1]) {
-    const f = H.torsoSurf(55.4, 0.55 * -s, 1.5).p, b = H.torsoSurf(56.0, Math.PI + 0.55 * s, 1.4).p;
-    const pts = [f, V(2.0, 58.6, 4.4 * s), V(0.1, 59.8, 4.8 * s), V(-2.0, 59.1, 4.5 * s), b];
-    mb.tube(pts, 0, 6, (p) => torsoSkin(V(p.x, 56, p.z)), { rect: [1.25, 0.42], n: 5, smooth: 3, up: V(0, 1, 0) });
-  }
-  // front: 3 rifle mag pouches + mags, admin pouch
-  mb.part('mag_pouch', S.pouch, { group: 'core' });
-  const magTops = [];
-  for (const th of [-0.38, 0, 0.38]) {
-    const h = V(0.8, 2.0, 1.25);
-    const [c, q] = onTorso(H, 47.9, th, 1.75, h.x);
-    mb.rbox(c, h, 0.3, q, chestSkin(c), { seg: R.boxSeg, mid: 2 });
-    magTops.push([c.clone().add(V(0, 2.1, 0)), q]);
-  }
-  mb.part('admin', S.pouchLabel, { group: 'core' });
-  {
-    const h = V(0.5, 1.45, 2.6);
-    const [c, q] = onTorso(H, 53.4, 0, 1.75, h.x);
-    mb.rbox(c, h, 0.3, q, chestSkin(c), { seg: R.boxSeg, bend: 0.03 });
-  }
-  mb.part('mags', S.polymerDark, { group: 'core' });
-  for (const [c, q] of magTops) mb.rbox(c, V(0.55, 0.45, 0.95), 0.18, q, chestSkin(c), { seg: 1 });
-  // radio on the left side + antenna, utility pouch on the right
-  mb.part('radio_pouch', S.pouch, { group: 'core' });
-  let radioTop;
-  {
-    const h = V(1.05, 2.3, 1.35);
-    const [c, q] = onTorso(H, 48.4, 1.52, 1.0, h.x);
-    mb.rbox(c, h, 0.35, q, chestSkin(c), { seg: R.boxSeg });
-    radioTop = c.clone().add(V(0, h.y, 0));
-    const [c2, q2] = onTorso(H, 48.0, -1.5, 1.0, 1.0);
-    mb.rbox(c2, V(1.0, 1.7, 1.4), 0.35, q2, chestSkin(c2), { seg: R.boxSeg });
-    const [c3, q3] = onTorso(H, 51.3, Math.PI, 1.6, 1.2);
-    mb.rbox(c3, V(1.2, 4.0, 2.9), 0.55, q3, chestSkin(c3), { seg: R.boxSeg, bend: 0.02 });
-  }
-  mb.part('radio', S.polymerDark, { group: 'core' });
-  {
-    const c = radioTop.clone().add(V(0, 0.7, 0));
-    mb.rbox(c, V(0.75, 0.9, 1.0), 0.25, null, chestSkin(c), { seg: 1 });
-    const a0 = c.clone().add(V(-0.3, 0.8, 0.2));
-    mb.tube([a0, a0.clone().add(V(-0.6, 4.0, -0.2)), a0.clone().add(V(-1.4, 9.5, -0.6))], (t) => 0.2 - 0.08 * t, 5, chestSkin(c), { smooth: 3 });
-    // PTT cable to the chest
-    const p1 = c.clone().add(V(0.6, 0.6, 0.6)), p2 = H.torsoSurf(55.5, 0.6, 1.9).p;
-    mb.tube([p1, p1.clone().lerp(p2, 0.5).add(V(0.8, 1.5, 0)), p2], 0.12, 4, chestSkin(p2), { smooth: 3 });
-  }
-  // helmet
-  mb.part('helmet', S.helmet, { group: 'head', data: { kind: 'helmet' } });
-  const hc = V(1.05, 67.25, 0), rx = 4.95, ry = 5.25, rz = 4.65;
-  const lat0 = (th) => 0.03 + 0.26 * Math.cos(th) + 0.24 * Math.sin(th) ** 2;
-  const hpt = (th, la, out = V(0, 0, 0)) => out.set(hc.x + Math.cos(la) * Math.cos(th) * rx, hc.y + Math.sin(la) * ry, hc.z - Math.cos(la) * Math.sin(th) * rz);
-  const hs = rigid('head');
-  mb.surface(R.headU, 7, (i, j, out) => {
-    const th = Math.PI + (i / R.headU) * Math.PI * 2;
-    const l0 = lat0(th);
-    const t = j / 7;
-    hpt(th, l0 + (Math.PI / 2 - l0) * (1 - (1 - t) ** 1.3), out);
-  }, hs, { wrap: true });
-  // rim trim
-  mb.part('helmet_rim', S.rubber, { group: 'head' });
-  const rim = [];
-  for (let k = 0; k < 32; k++) { const th = (k / 32) * Math.PI * 2; rim.push(hpt(th, lat0(th) + 0.01)); }
-  mb.tube(rim, 0.32, 5, hs, { closed: true });
-  // NVG shroud, mount and folded-up NVG; side rails
-  mb.part('helmet_hw', S.polymerDark, { group: 'head' });
-  {
-    const la = 0.62, p = hpt(0, la);
-    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, la, 'YXZ'));
-    mb.rbox(p.clone().add(V(0.2, 0, 0)), V(0.3, 0.85, 1.1), 0.18, q, hs, { seg: 1 });
-    const nv = p.clone().add(V(0.9, 1.25, 0));
-    const q2 = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, 0.95, 'YXZ'));
-    const tg1 = [[BONE.tog_head1, 1]];
-    mb.rbox(nv, V(0.75, 0.6, 1.35), 0.3, q2, tg1, { seg: 1 });
-    for (const s of [-1, 1]) {
-      const e0 = nv.clone().add(V(0.35, 0.2, 0.72 * s));
-      mb.tube([e0, e0.clone().add(V(0.75, 0.75, 0))], 0.4, 8, tg1, {});
-    }
-    for (const s of [-1, 1]) {
-      const pr = hpt(Math.PI / 2 * s * -1, 0.3);
-      const q3 = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -0.05, 'YXZ'));
-      mb.rbox(pr.add(V(0.2, 0, 0.12 * s)), V(2.2, 0.32, 0.22), 0.1, q3, hs, { seg: 1, bend: 0.0 });
-    }
-  }
-  // ear-pro cups
-  mb.part('earpro', S.earpro, { group: 'head' });
-  for (const s of [-1, 1]) {
-    const c = V(0.95, 65.9, 3.95 * s);
-    mb.ellipsoid(c, V(1.7, 2.05, 1.05), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, 0.1)), R.limbU, 6, hs, {});
-    mb.tube([c.clone().add(V(0.2, 1.7, 0.3 * s)), c.clone().add(V(0.2, 3.3, -0.2 * s))], 0.28, 5, hs, {});
-  }
-  // goggles over the eyes + strap around the helmet
-  mb.part('goggles', S.goggles, { group: 'head', data: { kind: 'goggles' } });
-  const tg2 = [[BONE.tog_head2, 1]];
-  mb.rbox(V(5.3, 66.85, 0), V(0.42, 0.92, 3.2), 0.36, null, tg2, { seg: R.boxSeg2, bend: 0.24, mid: 3 });
-  mb.part('goggle_strap', S.strap, { group: 'head' });
-  {
-    const pts = [];
-    for (let k = 0; k <= 12; k++) {
-      const th = 1.25 + (k / 12) * (Math.PI * 2 - 2.5);
-      const la = 0.02;
-      pts.push(hpt(th, la).add(V(0, -0.3 - 0.4 * Math.cos(th), 0)).multiplyScalar(1).addScaledVector(V(Math.cos(th), 0, -Math.sin(th)), 0.12));
-    }
-    mb.tube(pts, 0, 4, tg2, { rect: [0.08, 0.5], n: 8, smooth: 2 });
-  }
-  // belt, holster on right thigh, knee pads
-  mb.part('belt', S.belt, { group: 'core' });
-  mb.tube(ringPts(40.8, 4.7, 5.0, 7.25, 2.4, 0.3, 28), 0, 4, [[BONE.pelvis, 1]], { rect: [0.3, 0.9], n: 8, closed: true });
-  mb.part('belt_pouch', S.pouch, { group: 'core' });
-  mb.rbox(V(-2.8, 40.3, -7.3), V(1.0, 1.6, 1.4), 0.35, new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -1.9, 0)), rigid('pelvis'), { seg: R.boxSeg });
-  mb.part('holster', S.polymerDark, { group: 'legR' });
-  limbBox(mb, H, R, 'R', 't', 0.28, 1.45, 4.25, V(0.85, 3.2, 1.6), () => [[BONE.thigh_R, 1]], { r: 0.45 });
-  mb.part('cargo', S.pants, { group: 'legL', data: { kind: 'pocket' } });
-  limbBox(mb, H, R, 'L', 't', 0.48, 1.35, 3.55, V(0.45, 2.6, 1.95), () => [[BONE.thigh_L, 1]], { r: 0.4, bend: 0.12 });
-  kneePads(mb, H, R, S, 'calf_', 3.25);
-}
-
-/** Knee pads (polymer shell + strap) skinned to `prefix` + side (calf bones or toggles). */
-function kneePads(mb, H, R, S, prefix, fwd) {
-  const V2 = (x, y, z) => new THREE.Vector3(x, y, z);
+/** Knee pads (shell + strap) skinned to `prefix` + side (calf bones or toggles). */
+function kneePads(mb, H, R, S, prefix, fwd, o = {}) {
   for (const side of ['L', 'R']) {
     mb.part('kneepad_' + side, S.kneepad, { group: 'leg' + side, data: { kind: 'kneepad' } });
     const L = side === 'L' ? H.LEG_L : H.LEG_R;
     const s = side === 'L' ? -1 : 1;
     const sk = [[H.BONE[prefix + side], 1]];
-    const c = L.knee.clone().add(V2(fwd, -0.9, 0.15 * s));
-    mb.ellipsoid(c, V2(0.95, 2.35, 2.05), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -0.06)), R.limbU, 6, sk, { lat0: -Math.PI / 2, lat1: Math.PI / 2 });
+    const c = L.knee.clone().add(V(fwd, -0.9, 0.15 * s));
+    mb.ellipsoid(c, V(o.depth ?? 0.95, o.h ?? 2.35, o.w ?? 2.05), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -0.06)), R.limbU, 6, sk, { lat0: -Math.PI / 2, lat1: Math.PI / 2 });
     const st = L.knee.clone().lerp(L.ankle, 0.17);
     const pts = ringPts(st.y, fwd + 0.1, fwd + 0.1, fwd - 0.2, 2, 0, 14, 0, Math.PI * 2);
     for (const p of pts) { p.x += st.x; p.z += st.z; }
+    mb.part('kneestrap_' + side, S.strap, { group: 'leg' + side });
     mb.tube(pts, 0, 4, sk, { rect: [0.1, 0.4], n: 8, closed: true });
   }
+}
+
+// Skull-hugging shell: ellipsoid about `hc` with a lower edge latitude lat0(th) (th 0 = front).
+function shell(mb, R, hc, rx, ry, rz, lat0, skin, o = {}) {
+  const nu = o.nu ?? R.headU, nv = o.nv ?? 7;
+  const pt = (th, la, out) => {
+    let k = 1;
+    if (o.bump) k += o.bump(th, la);
+    const fy = o.flatTop ? Math.min(1, 1.1 - 0.1 * Math.sin(la)) : 1;
+    return out.set(hc.x + Math.cos(la) * Math.cos(th) * rx * k, hc.y + Math.sin(la) * ry * fy * k, hc.z - Math.cos(la) * Math.sin(th) * rz * k);
+  };
+  const lat1 = o.lat1 ?? Math.PI / 2;
+  mb.surface(nu, nv, (i, j, out) => {
+    const th = Math.PI + (i / nu) * Math.PI * 2;
+    const l0 = lat0(th);
+    const t = j / nv;
+    pt(th, l0 + (lat1 - l0) * (1 - (1 - t) ** 1.3), out);
+  }, skin, { wrap: true });
+  return pt;
+}
+
+// ---- RAIDER gear -----------------------------------------------------------------------------------
+function raiderGear(mb, R, H) {
+  const { BONE, torsoSkin, rigid } = H;
+  const S = STYLE.T;
+  const chestSkin = (p) => torsoSkin(V(p.x, Math.max(p.y, 49), p.z));
+  const hs = rigid('head');
+
+  // long shirt skirt: A-line from the waist to above the knee, follows the thighs below
+  mb.part('skirt', S.shirt, { group: 'core', data: { kind: 'skirt' } });
+  const skirtSkin = (p) => {
+    const t = clamp01((40.5 - p.y) / 12) ** 1.2 * 0.85;
+    const s = sstep(-2.6, 2.6, p.z);
+    return [[BONE.pelvis, 1 - t], [BONE.thigh_L, t * (1 - s)], [BONE.thigh_R, t * s]];
+  };
+  const sk = (y, rf, rb, rs, n = 2.3) => ({ c: V(0, y, 0), t: V(0, -1, 0), f: V(1, 0, 0), rf, rb, rl: rs, rr: rs, n });
+  mb.loft([
+    sk(43.2, 4.4, 4.6, 6.75, 2.4), sk(40.6, 4.95, 5.25, 7.65), sk(37.5, 5.45, 5.85, 8.9),
+    sk(33.5, 5.75, 6.15, 9.45), sk(29.5, 5.95, 6.35, 9.6), sk(26.4, 6.05, 6.45, 9.7), sk(26.1, 5.7, 6.1, 9.35),
+  ], R.torsoU, skirtSkin, { sub: R.sub, seam: Math.PI });
+
+  // wide cloth sash (variant accent) + leather belt with a pouch and a sheathed blade
+  mb.part('sash', S.sash, { group: 'core', data: { kind: 'sash' } });
+  mb.tube(ringPts(41.6, 5.05, 5.35, 7.75, 2.4, 0.12, 30), 0, 4, [[BONE.pelvis, 0.6], [BONE.spine1, 0.4]], { rect: [0.22, 1.3], n: 6, closed: true });
+  {
+    const k0 = V(1.6, 41.4, -7.55);
+    mb.ellipsoid(k0, V(0.9, 0.85, 0.6), null, 10, 6, rigid('pelvis'), {});
+    const tailSkin = () => [[BONE.pelvis, 0.5], [BONE.thigh_L, 0.5]];
+    mb.tube([k0.clone().add(V(0, -0.5, -0.2)), V(2.0, 38.0, -8.6), V(2.3, 34.2, -9.6), V(2.1, 31.0, -9.95)], 0, 4, tailSkin, { rect: [0.12, 0.85], n: 6, smooth: 3, up: V(1, 0, 0) });
+    mb.tube([k0.clone().add(V(-0.4, -0.5, -0.1)), V(0.6, 38.4, -8.5), V(0.4, 35.6, -9.5)], 0, 4, tailSkin, { rect: [0.1, 0.7], n: 6, smooth: 3, up: V(1, 0, 0) });
+  }
+  mb.part('belt', S.belt, { group: 'core' });
+  mb.tube(ringPts(39.9, 5.25, 5.55, 8.05, 2.4, 0.06, 30), 0, 4, [[BONE.pelvis, 1]], { rect: [0.12, 0.5], n: 10, closed: true });
+  mb.part('buckle', S.metal, { group: 'core' });
+  mb.rbox(V(5.4, 39.9, -0.6), V(0.16, 0.62, 0.9), 0.14, null, rigid('pelvis'), { seg: 1 });
+  mb.part('hip_pouch', S.pouchFlap, { group: 'core' });
+  mb.rbox(V(-1.8, 38.2, 8.35), V(1.1, 1.9, 1.5), 0.45, new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 1.3, 0.08)), rigid('pelvis'), { seg: R.boxSeg });
+  mb.part('sheath', S.belt, { group: 'core' });
+  mb.rbox(V(-4.6, 36.2, 6.4), V(0.45, 3.4, 0.95), 0.4, new THREE.Quaternion().setFromEuler(new THREE.Euler(0.15, 0.9, -0.35)), rigid('pelvis'), { seg: 1, taper: 0.4 });
+
+  // canvas chest rig: one row of four magazine pouches with leather flaps
+  mb.part('rig', S.canvas, { group: 'core', data: { kind: 'rig' } });
+  panel(mb, H, { th0: -1.05, th1: 1.05, offIn: 0.35, offOut: 0.95, bot: 45.4, top: 50.6, nu: R.torsoU, nv: 6, skin: chestSkin });
+  mb.part('rig_pouch', S.pouchFlap, { group: 'core' });
+  for (const th of [-0.68, -0.23, 0.23, 0.68]) {
+    const h = V(0.75, 2.25, 1.05);
+    const [c, q] = onTorso(H, 48.6, th, 0.95, h.x);
+    mb.rbox(c, h, 0.3, q, chestSkin(c), { seg: R.boxSeg, mid: 2 });
+  }
+  // leather X harness over the shoulders
+  mb.part('harness', S.strap, { group: 'core' });
+  for (const s of [-1, 1]) {
+    const f = H.torsoSurf(50.6, 0.8 * -s, 1.0).p, b = H.torsoSurf(47.0, Math.PI - 0.7 * s, 0.7).p;
+    const pts = [f, H.torsoSurf(55.5, 0.75 * -s, 0.85).p, V(1.4, 59.0, 4.2 * s), V(-0.6, 59.6, 4.4 * s), V(-2.5, 58.6, 3.6 * s), H.torsoSurf(53.5, Math.PI - 0.25 * s, 0.75).p, b];
+    mb.tube(pts, 0, 5, (p) => torsoSkin(V(p.x, Math.min(p.y, 56), p.z)), { rect: [0.75, 0.13], n: 6, smooth: 3, up: V(0, 1, 0) });
+  }
+  mb.part('harness_hw', S.metal, { group: 'core' });
+  for (const s of [-1, 1]) {
+    const [c, q] = onTorso(H, 52.3, 0.78 * -s, 0.85, 0.08);
+    mb.rbox(c, V(0.08, 0.45, 0.55), 0.06, q, chestSkin(c), { seg: 1 });
+  }
+
+  // head wrap: a bulky wound turban over the skull, down over the ears, knotted at the back
+  mb.part('scarf_wrap', S.scarf, { group: 'head', data: { kind: 'turban', texScale: 1.25 } });
+  const hc = V(0.95, 66.55, 0);
+  const lat0 = (th) => {
+    const a = Math.abs(Math.atan2(Math.sin(th), Math.cos(th)));
+    return -0.02 + 0.2 * Math.cos(a) * (a < 1.2 ? 1 : 0.2) - 0.35 * sstep(1.1, 2.4, a);
+  };
+  const wpt = shell(mb, R, hc, 4.9, 6.1, 4.4, lat0, hs, {
+    nv: 9,
+    bump: (th, la) => 0.035 * Math.sin(la * 9 + th * 1.6) + 0.025 * Math.sin(la * 5 - th * 2.3 + 1.3) + 0.04 * Math.max(0, Math.cos(th - 2.6)) * Math.max(0, Math.sin(la)),
+  });
+  {
+    // rolled brow band: the last turn of cloth across the forehead (follows the wrap surface)
+    const pts = [];
+    for (let k = 0; k <= 16; k++) {
+      const th = -1.6 + (k / 16) * 3.2;
+      pts.push(wpt(th, lat0(th) + 0.05, V(0, 0, 0)).add(V(0, -0.08, 0)));
+    }
+    mb.tube(pts, (t) => 0.36 * Math.sqrt(Math.max(0.05, 1 - (2 * t - 1) ** 6)), 6, hs, { smooth: 2 });
+    // a second, diagonal turn crossing the crown
+    const pts2 = [];
+    for (let k = 0; k <= 14; k++) {
+      const th = 0.9 - (k / 14) * 3.6, la = 0.35 + 0.75 * Math.sin((k / 14) * Math.PI);
+      pts2.push(wpt(th, la, V(0, 0, 0)));
+    }
+    mb.tube(pts2, (t) => 0.3 * Math.sqrt(Math.max(0.05, 1 - (2 * t - 1) ** 6)), 6, hs, { smooth: 2 });
+    // knot + tail at the back of the head falling to the left shoulder blade
+    const kn = V(-3.6, 66.2, -1.4);
+    mb.ellipsoid(kn, V(1.0, 1.0, 1.05), null, 10, 6, hs, {});
+    const tailSkin = (p) => { const t = clamp01((65 - p.y) / 6); return [[BONE.head, 1 - t], [BONE.chest, t]]; };
+    mb.tube([kn.clone().add(V(-0.3, -0.5, 0)), V(-4.4, 63.0, -2.0), V(-4.6, 59.5, -2.8), V(-4.4, 56.0, -3.2)], 0, 4, tailSkin, { rect: [0.16, 1.35], n: 6, smooth: 3, up: V(1, 0, 0) });
+  }
+  // face veil: drawn up over the nose, loose under the chin, tucked into the wrap at the sides
+  mb.part('scarf_veil', S.scarf, { group: 'head', data: { kind: 'veil', texScale: 1.25 } });
+  {
+    const veilSkin = (p) => { const t = clamp01((61.8 - p.y) / 2.5); return [[BONE.head, 1 - t], [BONE.neck, t]]; };
+    // nose drape + diagonal folds running from the bridge back under the ears, sagging below
+    const vb = (amp) => (th, r) => {
+      const a = Math.atan2(Math.sin(th), Math.cos(th));
+      const sag = clamp01((65.6 - r.c.y) / 5);
+      return amp * Math.exp(-((a / 0.5) ** 2)) + (0.1 + 0.08 * sag) * Math.sin(Math.abs(a) * 5.5 + r.c.y * 0.9) * sstep(0.2, 0.7, Math.abs(a)) + 0.12 * sag * Math.sin(a * 3 + 1.1);
+    };
+    const vrg = (y, cx, rf, rb, rs, nose = 0) => ({ c: V(cx, y, 0), t: V(0, 1, 0), f: V(1, 0, 0), rf, rb, rl: rs, rr: rs, n: 2.1, bump: vb(nose) });
+    mb.loft([
+      vrg(58.4, 0.6, 4.3, 3.6, 4.6), vrg(59.6, 0.6, 3.75, 3.2, 3.8), vrg(60.9, 0.85, 3.65, 3.35, 3.6), vrg(62.2, 1.25, 3.9, 3.5, 3.75),
+      vrg(63.5, 1.35, 4.25, 3.85, 3.95, 0.15), vrg(64.7, 1.25, 4.45, 4.15, 4.05, 0.55), vrg(65.55, 1.2, 4.35, 4.3, 4.1, 0.65),
+      vrg(65.75, 1.2, 4.05, 4.25, 3.95, 0.5),
+    ], R.headU, veilSkin, { sub: R.sub, seam: Math.PI });
+  }
+  // neck cowl: loose scarf gathered around the neck and over the collarbones
+  mb.part('scarf_cowl', S.scarf, { group: 'core', data: { kind: 'cowl' } });
+  {
+    const cs = (p) => { const t = clamp01((p.y - 57.5) / 3); return [[BONE.chest, 1 - t * 0.6], [BONE.neck, t * 0.6]]; };
+    const cr = (y, cx, rf, rb, rs) => ({ c: V(cx, y, 0), t: V(0, 1, 0), f: V(1, 0, 0), rf, rb, rl: rs, rr: rs, n: 2.3 });
+    mb.loft([cr(55.6, 0.2, 3.9, 3.6, 5.2), cr(57.0, 0.3, 4.3, 3.9, 5.3), cr(58.6, 0.4, 3.9, 3.6, 4.4), cr(59.8, 0.4, 3.3, 3.2, 3.6), cr(60.2, 0.45, 2.9, 2.8, 3.1)], R.torsoU, cs, { sub: R.sub, seam: Math.PI });
+  }
+
+  // sand goggles: pushed up on the wrap (tog_head1) or down over the eyes (tog_head2)
+  mb.part('goggles_up', S.goggles, { group: 'head', data: { kind: 'goggles' } });
+  mb.rbox(V(5.15, 69.4, 0), V(0.5, 0.95, 3.0), 0.42, new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, 0.55, 'YXZ')), [[BONE.tog_head1, 1]], { seg: R.boxSeg2, bend: 0.22, mid: 3 });
+  mb.part('goggles_down', S.goggles, { group: 'head', data: { kind: 'goggles' } });
+  mb.rbox(V(5.1, 66.75, 0), V(0.5, 0.92, 2.95), 0.42, null, [[BONE.tog_head2, 1]], { seg: R.boxSeg2, bend: 0.24, mid: 3 });
+  mb.part('goggle_strap', S.belt, { group: 'head' });
+  for (const [bone, y0, tilt] of [[BONE.tog_head1, 69.2, 0.5], [BONE.tog_head2, 66.75, 0.12]]) {
+    const pts = [];
+    for (let k = 0; k <= 12; k++) {
+      const th = 1.05 + (k / 12) * (Math.PI * 2 - 2.1);
+      pts.push(V(0.95 + Math.cos(th) * 4.95, y0 - tilt * Math.cos(th) * 1.4 + (Math.cos(th) < 0 ? -0.4 : 0), -Math.sin(th) * 4.5));
+    }
+    mb.tube(pts, 0, 4, [[bone, 1]], { rect: [0.07, 0.4], n: 8, smooth: 2 });
+  }
+
+  // cargo pockets low on the thighs + leather knee patches (toggle) + water flask on the hip
+  for (const side of ['L', 'R']) {
+    mb.part('cargo_' + side, S.pants, { group: 'leg' + side, data: { kind: 'pocket' } });
+    limbBox(mb, H, R, side, 't', 0.66, 1.4, 3.9, V(0.5, 2.2, 1.8), () => [[BONE['thigh_' + side], 1]], { r: 0.45, bend: 0.12 });
+  }
+  kneePads(mb, H, R, S, 'tog_knee', 3.9, { depth: 0.7, h: 2.1, w: 2.0 });
+  mb.part('flask', S.flask, { group: 'core' });
+  mb.ellipsoid(V(-3.2, 35.6, 8.0), V(1.5, 2.1, 0.9), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.75, 0)), 12, 7, rigid('pelvis'), {});
+}
+
+// ---- WARDEN gear -----------------------------------------------------------------------------------
+function wardenGear(mb, R, H) {
+  const { BONE, torsoSkin, rigid } = H;
+  const S = STYLE.CT;
+  const chestSkin = (p) => torsoSkin(V(p.x, Math.max(p.y, 49.5), p.z));
+
+  // standing (mandarin) collar
+  mb.part('collar', S.shirt, { group: 'core', data: { kind: 'collar' } });
+  {
+    const pts = ringPts(59.9, 2.75, 2.85, 3.05, 2.1, 0.05, 20, 0.18, Math.PI * 2 - 0.18, 0.35);
+    mb.tube(pts, 0, 5, () => [[BONE.chest, 0.55], [BONE.neck, 0.45]], { rect: [0.12, 0.75], n: 6, smooth: 2 });
+  }
+  // epaulettes
+  mb.part('epaulette', S.shirt, { group: 'core', data: { kind: 'collar' } });
+  for (const s of [-1, 1]) {
+    const c = V(-0.1, 58.55, 5.25 * s);
+    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.38 * -s, 0, 0, 'XYZ'));
+    mb.rbox(c, V(1.0, 0.11, 2.1), 0.1, q, (p) => torsoSkin(V(p.x, 57, p.z)), { seg: 1 });
+  }
+
+  // low-profile plate carrier: crisp front/back plates, laser-cut cummerbund, flat pouches
+  mb.part('plates', S.carrier, { group: 'core', data: { kind: 'plate' } });
+  const ftop = (th) => 55.8 - 2.1 * Math.max(0, (Math.abs(th) - 0.3) / 0.55) ** 2;
+  panel(mb, H, { th0: -0.88, th1: 0.88, offIn: 0.3, offOut: 1.45, bot: 45.0, top: ftop, nu: R.torsoU, nv: 8, skin: chestSkin });
+  panel(mb, H, { th0: Math.PI - 0.92, th1: Math.PI + 0.92, offIn: 0.3, offOut: 1.35, bot: 45.4, top: (th) => 56.6 - 1.4 * Math.max(0, (Math.abs(Math.PI - Math.abs(th)) - 0.4) / 0.52) ** 2, nu: R.torsoU, nv: 8, skin: chestSkin });
+  mb.part('cummerbund', S.carrierLaser, { group: 'core', data: { kind: 'cummer' } });
+  panel(mb, H, { th0: 0.72, th1: Math.PI - 0.72, offIn: 0.2, offOut: 0.75, bot: 44.8, top: 50.0, nu: 12, nv: 6, skin: torsoSkin });
+  panel(mb, H, { th0: -Math.PI + 0.72, th1: -0.72, offIn: 0.2, offOut: 0.75, bot: 44.8, top: 50.0, nu: 12, nv: 6, skin: torsoSkin });
+  mb.part('pc_strap', S.carrierStrap, { group: 'core' });
+  for (const s of [-1, 1]) {
+    const f = H.torsoSurf(55.1, 0.52 * -s, 1.25).p, b = H.torsoSurf(55.8, Math.PI + 0.52 * s, 1.2).p;
+    const pts = [f, V(2.1, 58.3, 4.0 * s), V(0.1, 59.4, 4.45 * s), V(-2.0, 58.8, 4.15 * s), b];
+    mb.tube(pts, 0, 6, (p) => torsoSkin(V(p.x, 56, p.z)), { rect: [1.05, 0.3], n: 6, smooth: 3, up: V(0, 1, 0) });
+  }
+  // ID panel with the badge, two flat mag pouches, radio + handset
+  mb.part('id_panel', S.idPanel, { group: 'core' });
+  {
+    const h = V(0.18, 1.25, 2.6);
+    const [c, q] = onTorso(H, 52.8, 0, 1.45, h.x);
+    mb.rbox(c, h, 0.15, q, chestSkin(c), { seg: 1, bend: 0.03 });
+  }
+  mb.part('mag_pouch', S.pouch, { group: 'core' });
+  for (const th of [-0.27, 0.27]) {
+    const h = V(0.55, 1.55, 1.2);
+    const [c, q] = onTorso(H, 47.4, th, 1.45, h.x);
+    mb.rbox(c, h, 0.22, q, chestSkin(c), { seg: R.boxSeg, mid: 2 });
+  }
+  mb.part('radio', S.polymerDark, { group: 'core' });
+  {
+    const [c, q] = onTorso(H, 48.2, 1.45, 0.75, 0.75);
+    mb.rbox(c, V(0.75, 1.9, 1.05), 0.3, q, chestSkin(c), { seg: 1 });
+    const a0 = c.clone().add(V(-0.2, 1.9, 0.1));
+    mb.tube([a0, a0.clone().add(V(-0.2, 2.6, 0))], (t) => 0.17 - 0.05 * t, 5, chestSkin(c), {});
+    const [c2, q2] = onTorso(H, 54.3, 0.62, 1.4, 0.35);
+    mb.rbox(c2, V(0.35, 0.75, 0.55), 0.18, q2, chestSkin(c2), { seg: 1 });
+  }
+  // duty belt + holster on the right thigh + pouch
+  mb.part('belt', S.belt, { group: 'core' });
+  mb.tube(ringPts(40.8, 4.7, 5.0, 7.25, 2.4, 0.3, 28), 0, 4, [[BONE.pelvis, 1]], { rect: [0.25, 0.8], n: 8, closed: true });
+  mb.part('buckle', S.metal, { group: 'core' });
+  mb.rbox(V(5.15, 40.8, 0), V(0.18, 0.62, 1.05), 0.1, null, rigid('pelvis'), { seg: 1 });
+  mb.part('belt_pouch', S.pouch, { group: 'core' });
+  mb.rbox(V(-2.8, 40.3, -7.3), V(0.85, 1.3, 1.2), 0.28, new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -1.9, 0)), rigid('pelvis'), { seg: R.boxSeg });
+  mb.part('holster', S.polymerDark, { group: 'legR' });
+  limbBox(mb, H, R, 'R', 't', 0.2, 1.45, 4.0, V(0.8, 3.0, 1.5), () => [[BONE.thigh_R, 1]], { r: 0.35 });
+
+  // headgear: peaked field cap (tog_head1) or open helmet with a short visor peak (tog_head2)
+  const capSkin = [[BONE.tog_head1, 1]];
+  mb.part('cap', S.cap, { group: 'head', data: { kind: 'cap' } });
+  shell(mb, R, V(1.05, 67.0, 0), 4.3, 4.55, 3.78, (th) => 0.33 + 0.05 * Math.cos(th), capSkin, { nv: 6, flatTop: true });
+  mb.part('cap_brim', S.cap, { group: 'head', data: { kind: 'brim' } });
+  mb.rbox(V(5.55, 68.45, 0), V(1.35, 0.07, 2.75), 0.06, new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -0.16, 'YXZ')), capSkin, { seg: 1, bend: 0.17, mid: 3 });
+  const helmSkin = [[BONE.tog_head2, 1]];
+  mb.part('helmet', S.helmet, { group: 'head', data: { kind: 'helmet' } });
+  const lat0 = (th) => 0.05 + 0.22 * Math.cos(th) + 0.28 * Math.sin(th) ** 2;
+  const hpt = shell(mb, R, V(1.05, 67.25, 0), 4.95, 5.2, 4.6, lat0, helmSkin, { nv: 7, bump: (th, la) => 0.035 * Math.exp(-((Math.sin(th) / 0.12) ** 2)) * Math.max(0, Math.sin(la)) });
+  mb.part('helmet_rim', S.rubber, { group: 'head' });
+  {
+    const rim = [];
+    for (let k = 0; k < 32; k++) { const th = (k / 32) * Math.PI * 2; rim.push(hpt(th, lat0(th) + 0.01, V(0, 0, 0))); }
+    mb.tube(rim, 0.26, 5, helmSkin, { closed: true });
+    // short visor peak (brow guard), side rails, one comms earpiece
+    mb.part('helmet_hw', S.polymerDark, { group: 'head' });
+    mb.rbox(hpt(0, lat0(0) + 0.07, V(0, 0, 0)).add(V(0.75, -0.05, 0)), V(0.95, 0.1, 2.7), 0.08, new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -0.25, 'YXZ')), helmSkin, { seg: 1, bend: 0.2, mid: 3 });
+    for (const s of [-1, 1]) {
+      const pr = hpt(Math.PI / 2 * -s, 0.32, V(0, 0, 0));
+      mb.rbox(pr.add(V(0.2, 0, 0.12 * s)), V(2.0, 0.3, 0.2), 0.08, null, helmSkin, { seg: 1 });
+    }
+    mb.ellipsoid(V(0.95, 66.0, -4.0), V(1.0, 1.25, 0.65), null, 10, 6, helmSkin, {});
+  }
+  // clear ballistic glasses with the helmet
+  mb.part('glasses', S.glasses, { group: 'head', data: { kind: 'goggles' } });
+  mb.rbox(V(5.18, 66.82, 0), V(0.16, 0.48, 2.75), 0.14, null, helmSkin, { seg: 1, bend: 0.2, mid: 3 });
+
+  // trouser pocket + knee pads
+  mb.part('cargo', S.pants, { group: 'legL', data: { kind: 'pocket' } });
+  limbBox(mb, H, R, 'L', 't', 0.45, 1.4, 3.35, V(0.35, 2.4, 1.75), () => [[BONE.thigh_L, 1]], { r: 0.3, bend: 0.12 });
+  kneePads(mb, H, R, S, 'calf_', 3.25);
 }
 
 // ---- styles -------------------------------------------------------------------------------------
 export const STYLE = {
   T: {
-    sleeve: 'rolled',
-    pantsBag: 0.55,
-    pants: cloth({ color: 0x5e5f3f, pattern: tPantsPattern, wrinkle: legWrinkles, dust: 1.0, dustTop: 20 }),
-    shirt: cloth({ color: 0xbdb8ae, pattern: plaid, wrinkle: shirtWrinkles, mottle: 0.08 }),
-    neck: knitPaint(0x737452),
-    head: knitPaint(0x737452, { holes: true, mouth: false, skin: 0xa77a5c }),
-    skin: forearmPaint(),
-    glove: glovePaint(0x8c8c88),
-    boot: bootPaint(0x3d3128, { dust: 0.45 }),
-    sole: rubberSole(),
-    vest: meshVest(0xc3b896, { hole: 0x7a7055, binding: 0xa49675, dust: true }),
-    webbing: tanNylon(0xa09372),
-    pouch: tanNylon(0xa39675),
-    belt: nylon({ color: 0x3a3c3f }),
-    metal: metal({ color: 0x5a5a58, rough: 0.35, metal: 0.9 }),
-    polymerDark: polymer({ color: 0x252525, rough: 0.55 }),
-    goggles: lensPaint(),
-    strap: nylon({ color: 0x2a2a28 }),
-    kneepad: polymer({ color: 0x3c3a33, rough: 0.6, wear: 0.4, wearColor: 0x7a7262 }),
-    gear: tGear,
+    sleeve: 'full',
+    sleeveBag: 1.22,
+    pantsBag: 0.85,
+    pants: faded(R_TROUSER, { wrinkle: trouserDetail, dust: 1.1, dustTop: 22 }),
+    shirt: faded(R_TUNIC, { detail: tunicDetail, dust: 0.5, dustTop: 30, fadeAmt: 0.25 }),
+    neck: facePaint({ skin: 0x8c6650, stubble: 0.7, iris: 0x3a2818 }),
+    head: facePaint({ skin: 0x8c6650, stubble: 0.7, iris: 0x3a2818 }),
+    skin: leather({ color: 0x5a3c26, rough: 0.7 }),
+    wrap: scarfPaint(0xc7b597, { line: 0x6b5a44, band: false, dust: 0.25 }),
+    scarf: scarfPaint(R_SCARF, { line: 0x6a4e36, band: 0x7a3524, dust: 0.2 }),
+    sash: faded(R_SASH, { dust: 0.2, fadeAmt: 0.1 }),
+    glove: glovePaint(0x5c3d26),
+    boot: bootPaint(0x9a7a56, { dust: 0.8, suede: true, toeCap: 0x6e5038, scuff: true }),
+    sole: rubberSole(0x2a2520),
+    canvas: canvasPaint(0xa58e68),
+    pouchFlap: canvasPaint(0xa58e68, { flap: 0.62 }),
+    strap: leatherStrap(0x6a4529),
+    belt: leatherStrap(0x4e3220),
+    flask: leather({ color: 0x7a5a3a, rough: 0.5 }),
+    metal: metal({ color: 0x9c7c44, rough: 0.4, metal: 0.9 }),
+    goggles: lensPaint({ frame: 0x4a3626, amber: true, worn: true }),
+    kneepad: leather({ color: 0x4e3826, rough: 0.7 }),
+    gear: raiderGear,
   },
   CT: {
     sleeve: 'full',
-    pantsBag: 0.45,
-    pants: cloth({ color: 0x5d635a, pattern: ctCamo, wrinkle: legWrinkles, dust: 0.7, dustTop: 14 }),
-    shirt: cloth({ color: 0x5d635a, pattern: ctCamo, detail: ctShirtDetail }),
-    neck: knitPaint(0x2a2b2d),
-    head: knitPaint(0x2a2b2d, { holes: true, mouth: false, skin: 0x9a7058 }),
-    skin: skin({ color: 0x9a7058 }),
-    glove: glovePaint(0x8c8c88, { pad: 0xa0a094 }),
-    boot: bootPaint(0x2a2826, { dust: 0.4, lace: 0x1a1a1a, rough: 0.55 }),
-    sole: rubberSole(),
-    carrier: rangerNylon(0x454b3c, { molle: true }),
-    carrierMolle: rangerNylon(0x454b3c, { molle: true }),
-    carrierStrap: rangerNylon(0x41473a),
-    pouch: rangerNylon(0x4a503f, { flap: 0.7 }),
-    pouchLabel: rangerNylon(0x4a503f, { flap: 0.8, label: true }),
-    belt: rangerNylon(0x3c4135),
-    helmet: helmetPaint(0x4a5045),
+    pantsBag: 0.18,
+    pants: cloth({ color: 0x4b5763, wrinkle: trouserStripe, dust: 0.55, dustTop: 13, mottle: 0.08 }),
+    shirt: cloth({ color: 0x5b6a78, detail: uniformDetail, mottle: 0.07 }),
+    neck: facePaint({ skin: 0xa47f6c, stubble: 0.3, iris: 0x4a5a5e, hair: 0x2a2018 }),
+    head: facePaint({ skin: 0xa47f6c, stubble: 0.3, iris: 0x4a5a5e, hair: 0x2a2018 }),
+    skin: leather({ color: 0x242628, rough: 0.6 }),
+    glove: glovePaint(0x2a2c2e, { pad: 0x3a3c3e }),
+    boot: bootPaint(0x1e1e20, { dust: 0.35, lace: 0x111111, rough: 0.4, toeCap: 0x151517 }),
+    sole: rubberSole(0x18181a),
+    carrier: carrierPaint(0x3b434c),
+    carrierLaser: carrierPaint(0x3b434c, { laser: true }),
+    carrierStrap: carrierPaint(0x363e46),
+    idPanel: carrierPaint(0x3b434c, { badge: true }),
+    pouch: carrierPaint(0x3f4750, { flap: 0.72 }),
+    belt: carrierPaint(0x1e2124),
+    cap: capPaint(0x4f5d6b),
+    helmet: helmetPaint(0x4c5866),
     rubber: flat(0x1c1c1c, 0.85),
-    polymerDark: polymer({ color: 0x232426, rough: 0.5, wear: 0.2 }),
-    earpro: polymer({ color: 0x3b4036, rough: 0.6, wear: 0.15 }),
-    goggles: lensPaint(),
-    strap: nylon({ color: 0x1e1f1d }),
-    kneepad: polymer({ color: 0x222325, rough: 0.5, wear: 0.35, wearColor: 0x6e6a60 }),
-    gear: ctGear,
+    polymerDark: polymer({ color: 0x202224, rough: 0.5, wear: 0.2 }),
+    metal: metal({ color: 0x8a8d90, rough: 0.3, metal: 0.95 }),
+    glasses: lensPaint({ frame: 0x1a1c1e }),
+    strap: nylon({ color: 0x1e1f21 }),
+    kneepad: polymer({ color: 0x25292d, rough: 0.5, wear: 0.35, wearColor: 0x7a8088 }),
+    gear: wardenGear,
   },
 };
 
 /**
  * Per-variant looks on a shared atlas: vertex-colour tints multiply baked parts (matched by part
  * name), and `hide` collapses gear toggle bones. Index = variant % length.
+ * Raider bases are painted pale so the tints set the hue: rust / ochre / faded indigo / sand,
+ * with one saturated accent each (the sash).
  */
 export const VARIANTS = {
   T: [
-    { name: 'phoenix', tint: { '^(shirt|sleeve|collar)': [1, 1, 1], '^glove': [0.2, 0.2, 0.2] }, hide: ['tog_head1', 'tog_kneeL', 'tog_kneeR'] },
-    { name: 'phoenix_blue', tint: { '^(shirt|sleeve|collar)': [0.5, 0.72, 1.3], '^glove': [1.0, 0.82, 0.6], '^vest': [0.92, 0.96, 0.86] }, hide: [] },
-    { name: 'phoenix_brown', tint: { '^(shirt|sleeve|collar)': [1.12, 0.78, 0.52], '^glove': [0.24, 0.22, 0.2], '^(hips|leg|cargo)': [0.9, 0.86, 0.8] }, hide: ['tog_head1'] },
+    { name: 'raider_indigo', tint: { '^scarf': [0.26, 0.36, 0.72], '^(shirt|sleeve|skirt)': [1.0, 0.86, 0.66], '^(hips|leg|cargo)': [0.98, 0.88, 0.72], '^sash': [0.88, 0.22, 0.16], '^wrap': [0.62, 0.66, 0.82] }, hide: ['tog_head2', 'tog_kneeL', 'tog_kneeR'] },
+    { name: 'raider_rust', tint: { '^scarf': [1.0, 0.92, 0.8], '^(shirt|sleeve|skirt)': [0.88, 0.5, 0.32], '^(hips|leg|cargo)': [0.86, 0.78, 0.64], '^sash': [0.2, 0.62, 0.62], '^wrap': [0.95, 0.82, 0.66] }, hide: ['tog_head1'] },
+    { name: 'raider_ochre', tint: { '^scarf': [0.98, 0.72, 0.36], '^(shirt|sleeve|skirt)': [0.98, 0.9, 0.74], '^(hips|leg|cargo)': [0.5, 0.55, 0.72], '^sash': [0.95, 0.66, 0.1], '^wrap': [0.78, 0.6, 0.42], '^(head|neck)$': [0.86, 0.8, 0.76] }, hide: ['tog_head1', 'tog_head2', 'tog_kneeL', 'tog_kneeR'] },
   ],
   CT: [
-    { name: 'seal', tint: { '^glove': [0.32, 0.32, 0.32] }, hide: [] },
-    { name: 'seal_coyote', tint: { '^(shirt|sleeve|hips|leg|cargo)': [1.4, 1.15, 0.78], '^glove': [0.95, 0.8, 0.6], '^(plates|cummer|pc_strap|mag_pouch|admin|radio_pouch|belt)': [1.75, 1.38, 0.95], '^helmet$': [1.5, 1.3, 0.95] }, hide: ['tog_head1'] },
-    { name: 'sas', tint: { '^(shirt|sleeve|hips|leg|cargo)': [0.42, 0.44, 0.48], '^glove': [0.22, 0.22, 0.22], '^(plates|cummer|pc_strap|mag_pouch|admin|radio_pouch)': [0.42, 0.42, 0.42], '^helmet$': [0.45, 0.45, 0.45] }, hide: ['tog_head2'] },
+    { name: 'warden_patrol', tint: {}, hide: ['tog_head2'] },
+    { name: 'warden_line', tint: { '^(shirt|sleeve|collar|epaulette|hips|leg|cargo)': [0.82, 0.86, 0.92], '^(plates|cummer|pc_strap|mag_pouch|id_panel)': [0.78, 0.8, 0.84], '^(head|neck)$': [0.84, 0.74, 0.68] }, hide: ['tog_head1'] },
+    { name: 'warden_post', tint: { '^(plates|cummer|pc_strap|mag_pouch|id_panel)': [2.15, 1.9, 1.45], '^helmet$': [1.35, 1.28, 1.12], '^(shirt|sleeve|collar|epaulette)': [1.12, 1.1, 1.06], '^(head|neck)$': [0.7, 0.58, 0.5] }, hide: ['tog_head1'] },
   ],
 };

@@ -188,5 +188,166 @@
   "pitch": 2,
   "yaw": 205,
   "desc": "CT spawn looking SW toward CT mid"
+ },
+ "qasr_overview": {
+  "eye": [
+   -300,
+   2300,
+   3900
+  ],
+  "pitch": 30,
+  "yaw": 80,
+  "desc": "Qasr: high oblique from beyond the wadi looking north over the whole town to the citadel"
+ },
+ "qasr_topdown": {
+  "eye": [
+   0,
+   7600,
+   450
+  ],
+  "pitch": 89.5,
+  "yaw": 90,
+  "desc": "Qasr: straight-down layout overview",
+  "fov": 40
+ },
+ "qasr_wadi": {
+  "eye": [
+   -60,
+   64,
+   2480
+  ],
+  "pitch": -2,
+  "yaw": 88,
+  "desc": "Qasr: Raider spawn in the dry riverbed looking north at the three exits"
+ },
+ "qasr_potters": {
+  "eye": [
+   -1400,
+   64,
+   1900
+  ],
+  "pitch": 0,
+  "yaw": 82,
+  "desc": "Qasr: West Ford looking north up Potters' Row"
+ },
+ "qasr_olive_yard": {
+  "eye": [
+   -1250,
+   160,
+   930
+  ],
+  "pitch": 2,
+  "yaw": 128,
+  "desc": "Qasr: top of the Olive Steps looking NW across the yard to Fountain Gate"
+ },
+ "qasr_a_gate": {
+  "eye": [
+   -1640,
+   160,
+   230
+  ],
+  "pitch": 2,
+  "yaw": 62,
+  "desc": "Qasr: inside Fountain Gate looking out into the sunlit A court"
+ },
+ "qasr_a_hero": {
+  "eye": [
+   -1820,
+   256,
+   -1030
+  ],
+  "pitch": 10,
+  "yaw": -38,
+  "desc": "Qasr: A hero, upper terrace looking SE over the dry fountain and shade tree"
+ },
+ "qasr_a_roof": {
+  "eye": [
+   -1040,
+   288,
+   -120
+  ],
+  "pitch": 12,
+  "yaw": 190,
+  "desc": "Qasr: Rooftops drop edge looking down into A"
+ },
+ "qasr_mid_steps": {
+  "eye": [
+   0,
+   64,
+   1830
+  ],
+  "pitch": -6,
+  "yaw": 80,
+  "desc": "Qasr: foot of the Steps looking up toward the landing"
+ },
+ "qasr_plaza": {
+  "eye": [
+   240,
+   192,
+   830
+  ],
+  "pitch": 0,
+  "yaw": 108,
+  "desc": "Qasr: Gatehouse mouth looking north across the Plaza"
+ },
+ "qasr_tower": {
+  "eye": [
+   390,
+   256,
+   120
+  ],
+  "pitch": 8,
+  "yaw": 215,
+  "desc": "Qasr: Tower Ledge (power position) looking SW over the Plaza"
+ },
+ "qasr_souk": {
+  "eye": [
+   1600,
+   128,
+   180
+  ],
+  "pitch": 0,
+  "yaw": 98,
+  "desc": "Qasr: B souk hall from the south door: columns, stalls, skylight shafts"
+ },
+ "qasr_souk_side": {
+  "eye": [
+   1220,
+   128,
+   -470
+  ],
+  "pitch": 4,
+  "yaw": -35,
+  "desc": "Qasr: B souk from the NW corner looking SE through the columns"
+ },
+ "qasr_dye_alley": {
+  "eye": [
+   1030,
+   128,
+   760
+  ],
+  "pitch": 2,
+  "yaw": 88,
+  "desc": "Qasr: Dye Alley looking north: broken pipe, puddles, hanging cloth"
+ },
+ "qasr_awnings": {
+  "eye": [
+   1250,
+   64,
+   1930
+  ],
+  "pitch": -3,
+  "yaw": 92,
+  "desc": "Qasr: foot of the Awnings street looking north under coloured awnings"
+ },
+ "qasr_citadel": {
+  "eye": [
+   0,
+   320,
+   -1600
+  ],
+  "pitch": 4,
+  "yaw": 270,
+  "desc": "Qasr: Warden spawn in the citadel looking south"
  }
 }

@@ -12,6 +12,25 @@
 //   TextureLib.decal(type) -> Texture (RGBA, sRGB) with .normalMap (and .userData.normalMap)
 //   TextureLib.detailNormal() -> tiling high-frequency normal map
 //
+// Next-gen surface options (all compile-time per material, cached by option set):
+//   pom: bool      parallax occlusion through ORM.a (default on for stone/brick/adobe keys
+//                  at high/ultra; cvars r_pom 0/1, r_pom_shadow 0..1, r_pom_scale)
+//   detail: bool   micro detail normal (plaster grain / stone pitting / wood fibre), default
+//                  on at medium+
+//   grime: bool    world-space masks from the ground height field: dirt at wall feet,
+//                  run-off under wall tops, sand banked against walls (default on for
+//                  masonry/ground keys at medium+; cvar r_grime)
+//   paint: bool    read the `paint` vertex attribute (vec4, 0..1 per channel):
+//                    R = reveal the layer material (opts.layer)   G = dust / sand drift
+//                    B = grime / soot                              A = wetness -> puddles
+//                  every channel fills the base surface's low areas (joints, mortar) first
+//   layer: key | { key, amount, feet, soft }   second material height-blended under/over
+//                  the base (plaster over brick, sand into paving joints); amount = constant
+//                  coverage, feet = extra coverage at wall feet (needs grime)
+//   dust: color    tint of the dust/sand channel (default pale sand)
+//   TextureLib.bakeGround(root) builds the ground field (done automatically from World.map
+//   the first time a grime material compiles); TextureLib.setSunDir(v) for labs.
+//
 // Every map comes from one height field + masks per material (src/art/gen/*.js), so
 // albedo, normal, roughness and AO correlate. Baked into render targets on the game's
 // WebGLRenderer (zero copy); with no renderer available it bakes on a private context
@@ -20,8 +39,10 @@ import * as THREE from 'three';
 import { World } from '../core/world.js';
 import { Dbg } from '../core/debug.js';
 import { Baker } from './gpu.js';
-import { installPatch, atNoiseTexture } from './antitile.js';
-import { DEFS, DECALS, DETAIL, FALLBACK } from './gen/index.js';
+import { installPatch, atNoiseTexture, SHARED } from './antitile.js';
+import { bakeGround } from './groundfield.js';
+import { defCvar } from '../core/cvars.js';
+import { DEFS, DECALS, DETAIL, DETAILS, FALLBACK } from './gen/index.js';
 import { LIB, LIB_GROUND, LIB_WOOD } from './gen/lib.js';
 
 const state = {
@@ -29,6 +50,9 @@ const state = {
   promise: null,
   baked: new Map(),       // key -> { map, normalMap, orm, target }
   decals: new Map(),
+  details: new Map(),     // detail_grain / detail_stone / detail_fibre -> normal texture
+  detailUsers: new Map(), // detail key -> Set(uniform set)
+  layerUsers: new Map(),  // layer material key -> Set(uniform set)
   detail: null,
   mats: new Map(),        // cacheKey -> material
   byKey: new Map(),       // key -> Set(material) for late binding
@@ -36,6 +60,16 @@ const state = {
 };
 
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+
+defCvar('r_pom', 1, 0, 1, 'parallax occlusion mapping on stone/brick/adobe (high/ultra)');
+defCvar('r_pom_shadow', 1, 0, 1, 'parallax self-shadowing toward the sun');
+defCvar('r_pom_scale', 1, 0, 3, 'parallax depth multiplier');
+defCvar('r_grime', 1, 0, 1, 'world-space grime: dirt at wall feet, run-off, sand banks');
+
+const Q = () => World.quality || 'high';
+const hiQ = () => Q() === 'high' || Q() === 'ultra';
+// POM march budget per quality: max linear steps (grazing), min steps (head-on)
+const POM_STEPS = { high: [12, 4], ultra: [20, 6] };
 
 function qualityScale() {
   const q = World.quality || 'high';
@@ -123,10 +157,15 @@ function initBaker() {
   for (const [key, def] of Object.entries(DEFS)) add('mat', key, def);
   for (const [key, def] of Object.entries(DECALS)) add('decal', key, def);
   add('detail', 'detail_normal', DETAIL);
+  for (const [key, def] of Object.entries(DETAILS)) add('detail', key, def);
+  const ultra = q === 'ultra';
   for (const j of state.jobs.values()) {
     j.def.key = j.key;
     j.def.lib = LIB + LIB_GROUND + LIB_WOOD;
-    j.size = Math.max(64, Math.round((j.def.size || (j.def.hero ? 1024 : 512)) * state.qs));
+    // ultra: hero materials at 2048², parallax keys at >= 1024² (close-up detail at 50u)
+    let base = j.def.size || (j.def.hero ? 1024 : 512);
+    if (ultra && j.kind === 'mat') base = j.def.hero ? 2048 : j.def.pom ? Math.max(base, 1024) : base;
+    j.size = Math.max(64, Math.round(base * state.qs));
   }
   state.baker = baker;
   return baker;
@@ -163,7 +202,8 @@ function bakeJob(j) {
   if (baked) {
     if (j.kind === 'mat') { state.baked.set(j.key, baked); bindLate(j.key); }
     else if (j.kind === 'decal') state.decals.set(j.key, finishDecal(baked, j.def));
-    else state.detail = baked.normalMap;
+    else if (j.key === 'detail_normal') state.detail = baked.normalMap;
+    else { state.details.set(j.key, baked.normalMap); bindDetail(j.key); }
   }
   state.stats.perKey[j.key] = +(performance.now() - tk).toFixed(1);
   state.stats.baked = (state.stats.baked || 0) + 1;
@@ -216,6 +256,15 @@ function normOpts(opts) {
   if (opts.macro != null) o.macro = opts.macro;
   if (opts.side != null) o.side = opts.side;
   if (opts.alphaTest != null) o.alphaTest = opts.alphaTest;
+  if (opts.pom != null) o.pom = !!opts.pom;
+  if (opts.detail != null) o.detail = !!opts.detail;
+  if (opts.grime != null) o.grime = !!opts.grime;
+  if (opts.paint) o.paint = true;
+  if (opts.layer) {
+    const l = typeof opts.layer === 'string' ? { key: opts.layer } : opts.layer;
+    o.layer = { key: l.key, amount: l.amount ?? 0, feet: l.feet ?? 0, soft: l.soft ?? 0.12 };
+  }
+  if (opts.dust != null) o.dust = new THREE.Color(opts.dust).getHex();
   return o;
 }
 
@@ -235,7 +284,42 @@ function applyMaps(m, key) {
 function bindLate(key) {
   const set = state.byKey.get(key);
   if (set) for (const m of set) applyMaps(m, key);
+  const lu = state.layerUsers.get(key);
+  if (lu) for (const u of lu) bindLayer(u, key);
 }
+
+function bindLayer(u, key) {
+  const b = state.baked.get(key);
+  if (!b) return;
+  u.atLMap.value = b.map; u.atLNrm.value = b.normalMap; u.atLOrm.value = b.orm;
+}
+
+function bindDetail(key) {
+  const users = state.detailUsers.get(key);
+  const t = state.details.get(key);
+  if (users && t) for (const u of users) u.atDetail.value = t;
+}
+
+// The first grime material to compile while World.map exists bakes the ground field right
+// after the current render returns (never inside it).
+let groundQueued = false;
+function requestGround() {
+  if (groundQueued || SHARED.groundReady) return;
+  const root = World.map?.root;
+  const r = resolveRenderer();
+  if (!root || !r) return;
+  groundQueued = true;
+  queueMicrotask(() => {
+    try {
+      const info = bakeGround(r, root);
+      state.stats.ground = info;
+      if (info) Dbg.log('[TextureLib] ground field', info);
+    } catch (e) { Dbg.warn('[TextureLib] ground field failed', e); }
+  });
+}
+
+const GRIME_SURF = new Set(['plaster', 'rock', 'brick', 'concrete', 'sand', 'gravel', 'tile', 'dirt']);
+const DETAIL_OF = { plaster: 'grain', concrete: 'grain', sand: 'grain', gravel: 'stone', rock: 'stone', brick: 'stone', tile: 'stone', wood: 'fibre', crate: 'fibre', cloth: 'grain' };
 
 function createMaterial(key, o) {
   const def = DEFS[key];
@@ -255,15 +339,51 @@ function createMaterial(key, o) {
   m.userData.tint = o.tint;
   if (def) {
     const world = o.world ? (o.world === 1 ? def.world : o.world) * (o.scale ?? 1) : 0;
-    installPatch(m, {
-      antiTile: (o.antiTile ?? !!def.antiTile) && World.quality !== 'low',   // 2 extra taps/map
+    const q = Q();
+    const lowQ = q === 'low';
+    // world units one base-uv unit spans (mesh uvs follow TextureLib.info().world)
+    const tileWorld = (o.world ? world : def.world) / (o.repeat ? Math.max(o.repeat[0], o.repeat[1]) : 1);
+    let pom = null;
+    if (def.pom && (o.pom ?? hiQ()) && !lowQ) {
+      const [steps, minSteps] = POM_STEPS[q] || POM_STEPS.high;
+      pom = { depth: def.pom.depth / tileWorld, fade: def.pom.fade || [280, 560], steps, minSteps, shadow: def.pom.shadow !== false };
+    }
+    const dk = def.detail === false ? null : (def.detail || DETAIL_OF[def.surface]);
+    let detail = null;
+    if (dk && (o.detail ?? !lowQ)) {
+      const dkey = 'detail_' + dk;
+      const dw = def.detailWorld || DETAILS[dkey]?.world || 24;
+      detail = { tex: null, scale: tileWorld / dw, strength: def.detailStrength ?? 0.6, fade: [90, 360], key: dkey };
+    }
+    const grime = (o.grime ?? (def.grime ?? GRIME_SURF.has(def.surface))) && !lowQ;
+    let layer = null;
+    if (o.layer && DEFS[o.layer.key]) {
+      const lw = DEFS[o.layer.key].world;
+      layer = { ...o.layer, scale: tileWorld / lw };
+    }
+    const u = installPatch(m, {
+      antiTile: (o.antiTile ?? !!def.antiTile) && !lowQ,   // 2 extra taps/map
       macro: o.macro != null ? [o.macro, o.macro * 0.4] : def.macro,
       macroScale: def.macroScale,
       blendDepth: def.blendDepth,
       world,
       repeat: o.repeat,
       offset: o.offset,
+      pom, detail, layer, grime, paint: !!o.paint, dust: o.dust ?? def.dust,
+      onGrime: requestGround,
     });
+    if (detail) {
+      if (!state.detailUsers.has(detail.key)) state.detailUsers.set(detail.key, new Set());
+      state.detailUsers.get(detail.key).add(u);
+      ensure(detail.key);
+      u.atDetail.value = state.details.get(detail.key) || null;
+    }
+    if (layer) {
+      if (!state.layerUsers.has(layer.key)) state.layerUsers.set(layer.key, new Set());
+      state.layerUsers.get(layer.key).add(u);
+      ensure(layer.key);
+      bindLayer(u, layer.key);
+    }
     applyMaps(m, key);
   }
   if (def?.normalScale) m.normalScale.set(def.normalScale, def.normalScale);
@@ -289,6 +409,15 @@ export const TextureLib = {
   setProfile(on) { state.profile = !!on; },
   /** Bake every material during ready instead of on first use (labs, benchmarks). */
   setEager(on) { state.eager = !!on; },
+  /** Labs: world-space direction to the sun used by POM self-shadowing when there is no
+   *  render pipeline (the game uses World.renderer.sunDir). */
+  setSunDir(v) { SHARED.sunFallback.copy(v).normalize(); },
+  /** Build the top-down ground field the grime masks read (default: World.map.root). */
+  bakeGround(root = World.map?.root, renderer = resolveRenderer()) {
+    const info = bakeGround(renderer, root);
+    if (info) { state.stats.ground = info; groundQueued = true; }
+    return info;
+  },
   /** Bake these keys now (e.g. during a loading screen) so first use never hitches. */
   preload(keys) { for (const k of keys) ensure(k); },
 
@@ -316,10 +445,16 @@ export const TextureLib = {
   /** Authoring hints: world units covered by one tile, surface key, hero resolution. */
   info(key) {
     const d = DEFS[key];
-    return d ? { world: d.world, surface: d.surface, hero: !!d.hero, metal: !!d.metal, alpha: !!d.mat?.alphaTest || !!d.mat?.transparent } : null;
+    return d ? {
+      world: d.world, surface: d.surface, hero: !!d.hero, metal: !!d.metal,
+      alpha: !!d.mat?.alphaTest || !!d.mat?.transparent,
+      pom: !!d.pom, pomDepth: d.pom?.depth ?? 0, tile: d.world,
+    } : null;
   },
 
   decal(type) { ensure(type); return state.decals.get(type) || null; },
+  /** Suggested quad size (world units) and placement hint for a decal type. */
+  decalInfo(type) { const d = DECALS[type]; return d ? { size: d.worldSize || 4, place: d.place || 'any', aspect: d.aspect || 1 } : null; },
   decalTypes() { return Object.keys(DECALS); },
   detailNormal() { ensure('detail_normal'); return state.detail; },
   stats() { if (state.baker?.stages) state.stats.stages = state.baker.stages; return state.stats; },
