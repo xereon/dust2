@@ -395,11 +395,11 @@ function dyeWorks(K) {
   P(K, 'pipe', [[1094, z + 92, 336], [1090, z + 84, 330]], 0, 0, 0, 0);
   for (const y of [-650, -480, -120, 60]) K.box([1093, y - 3, z + 86], [1100, y + 3, z + 98], 'metal_beam', { col: false, color: 0.5 });
   const WET = 'wet_stone';
-  puddle(K, WET, [1060, -330], z, 34, 3);
-  puddle(K, WET, [1010, -400], z, 26, 4);
-  puddle(K, WET, [1040, -250], z, 22, 5);
-  puddle(K, WET, [1000, -520], z, 18, 6);
-  puddle(K, WET, [1050, -110], z, 16, 7);
+  K.puddles = K.puddles || [];
+  for (const [c, r, sd] of [[[1060, -330], 34, 3], [[1010, -400], 26, 4], [[1040, -250], 22, 5], [[1000, -520], 18, 6], [[1050, -110], 16, 7]]) {
+    puddle(K, WET, c, z, r, sd);
+    K.puddles.push({ pos: [c[0], c[1], z], radius: r * 1.15 });
+  }
   K.poly('wet_stone', orient([[1099.4, -345, z], [1099.4, -315, z], [1099.4, -318, z + 88], [1099.4, -340, z + 88]], [-1, 0, 0]), { col: 1, normal: [-1, 0, 0] });
   P(K, 'jerrycan', [1], 1070, -760, z, 30);
   P(K, 'barrel', [3], 1075, 170, z, 0);
@@ -473,13 +473,13 @@ function citadel(K) {
   P(K, 'banner', [70, 170, 'wardens', 'madder'], -205, 1100, z + 330, N);
   P(K, 'banner', [70, 170, 'wardens', 'indigo'], -205, 980, z + 330, Sd);
   // ---- the well: octagonal kerb, timber frame, rope and bucket
-  const wc = [0, 1600];
+  const wc = [380, 1270];
   K.prismSolid(ngon(wc, 34, 10), z, z + 32, 'stone_block', { color: 0.92 });
   K.prismSolid(ngon(wc, 26, 10), z + 32, z + 33, 'window_frame', { col: false, color: 0.1 });
   for (const s of [-1, 1]) K.box([wc[0] + s * 30 - 3, wc[1] - 3, z + 32], [wc[0] + s * 30 + 3, wc[1] + 3, z + 104], 'cedar', { col: false, color: 0.7 });
   K.box([wc[0] - 36, wc[1] - 3, z + 98], [wc[0] + 36, wc[1] + 3, z + 104], 'cedar', { col: false, color: 0.7 });
   P(K, 'hangingRope', [36], wc[0], wc[1] - 3, z + 98, 0);
-  P(K, 'jerrycan', [0], 40, 1585, z, 20);
+  P(K, 'jerrycan', [0], 420, 1250, z, 20);
   // ---- supplies along the walls
   P(K, 'crate', [[64, 64, 64], 2], 430, 1590, z, 0);
   P(K, 'crate', [[48, 48, 48], 2], 370, 1600, z, 15);
@@ -487,7 +487,7 @@ function citadel(K) {
   P(K, 'metalCrate', [[80, 56, 56], 1], -430, 1600, z, 0);
   P(K, 'barrel', [0], -500, 1560, z, 0);
   P(K, 'barrel', [1], -470, 1595, z, 0);
-  P(K, 'sacks', [4, false, 51], 480, 1180, z, 0);
+  P(K, 'sacks', [4, false, 51], 480, 1600, z, 0);
   P(K, 'bench', [64], -470, 1180, z, 90);
   P(K, 'urn', [1], -510, 1450, z, 0);
   P(K, 'plant', [2], 500, 1450, z, 0);

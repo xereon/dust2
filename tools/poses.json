@@ -359,5 +359,15 @@
   "pitch": 24,
   "yaw": 140,
   "desc": "Qasr: B souk looking NW down at the floor under the skylights (sun patches)"
+ },
+ "qasr_citadel_keep": {
+  "eye": [
+   -150,
+   320,
+   -1180
+  ],
+  "pitch": -8,
+  "yaw": 75,
+  "desc": "Qasr: citadel court looking north at the keep wall: Warden banners, buttresses, corbelled crenellations"
  }
 }

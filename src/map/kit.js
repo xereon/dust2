@@ -62,8 +62,8 @@ const SURF_OF = {
   window_frame: 'wood', glass: 'glass', poster: 'plaster', crate_label: 'crate',
   plaster_white: 'plaster', plaster_band_ochre: 'plaster', plaster_band_teal: 'plaster', cobblestone: 'rock',
   paving_setts: 'rock', asphalt: 'concrete', curb_redwhite: 'concrete', flagstone: 'rock', adobe: 'plaster',
-  wood_shutter: 'wood', shutter_blue: 'wood', shutter_green: 'wood', cedar: 'wood', zellige: 'tile', brass: 'metal',
-  polished_stone: 'tile', wet_stone: 'water', rug: 'cloth', canvas_stripe: 'cloth', limewash: 'plaster', ochre_plaster: 'plaster',
+  wood_shutter: 'wood', shutter_blue: 'wood', shutter_green: 'wood', cedar: 'cedar', zellige: 'zellige', brass: 'metal',
+  polished_stone: 'stone_polished', wet_stone: 'stone_wet', rug: 'rug', canvas_stripe: 'cloth', limewash: 'plaster', ochre_plaster: 'plaster',
 };
 const FALLBACK_COL = {
   sand_floor: 0xcbb285, sand_blend: 0xc4a97a, gravel: 0xa99a82, concrete_floor: 0xa89c88, plaster_wall: 0xe2d6bf,

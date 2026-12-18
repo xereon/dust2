@@ -66,6 +66,8 @@ export async function buildMap(opts = {}) {
     ambient: { sky: new THREE.Color(0xa7c6ea), ground: new THREE.Color(0xc0a27a), intensity: 1.0 },
     fog: { color: new THREE.Color(0xe2d3b6), density: 0.00005 },
     walkable: out.walkable,
+    // standing water near the broken pipe in Dye Alley (audio: splash footsteps)
+    puddles: (K.puddles || []).map((q) => ({ pos: S(q.pos[0], q.pos[1], q.pos[2]), radius: q.radius })),
     callouts,
     calloutNames: names,
     soundEmitters: K.emitters.map((e) => ({ name: e.type, type: e.type, pos: S(e.pos[0], e.pos[1], e.pos[2]), radius: e.radius })),
