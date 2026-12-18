@@ -32,9 +32,14 @@ function thumbRest() {
 }
 const THUMB_REST = thumbRest();
 
+// Faction gloves + sleeves.
+//   Wardens: slate stretch-fabric backs, dark goatskin palms and finger sides, a padded leather
+//            knuckle strip, slate-blue uniform sleeve with a buttoned cuff.
+//   Raiders: sun-faded canvas backs with oiled-leather palms, open (fingerless) tips, a leather
+//            knuckle strap, long-shirt sleeve with indigo cloth wound round the forearm.
 const STYLE = {
-  CT: { glove: 'glove_ct', palm: 'leather_ct', armor: 'armor_ct', sleeve: 'sleeve_ct', bareTips: 0, skin: 'skin', cuff: 'glove_ct' },
-  T: { glove: 'glove_t2', palm: 'glove_t', armor: null, knuckleStrip: 'glove_t', sleeve: 'sleeve_t', bareTips: 1, skin: 'skin', cuff: 'glove_t2' },
+  CT: { glove: 'glove_w', palm: 'palm_w', knuckle: 'palm_w', sleeve: 'sleeve_w', bareTips: 0, skin: 'skin', cuff: 'glove_w', seam: 'palm_w' },
+  T: { glove: 'glove_r', palm: 'palm_r', knuckle: 'palm_r', sleeve: 'sleeve_r', wrap: 'wrap_r', bareTips: 1, skin: 'skin', cuff: 'palm_r', seam: 'palm_r' },
 };
 
 // Tapered capsule along -Z from 0 (radius r0) to L (radius r1), flattened dorsally.
@@ -150,19 +155,12 @@ function template(team) {
     // subtle knuckle bumps (mostly buried in the back of the hand)
     sb.add(st.glove, G.sphere(f.R[0] * 0.72, 12, 8), root, world[root], { m: M([f.k[0], f.k[1], f.k[2] + 0.1], [0, 0, 0], [1.0, 0.62, 1.0]) });
   });
-  if (st.knuckleStrip) {
-    // T: stitched leather reinforcement strip across the knuckles + thumb-side palm patch
-    const strip = G.deform(G.box(2.5, 0.06, 0.5, { r: 0.025 }), (v) => { v.y -= 0.14 * v.x * v.x; v.z += 0.11 * v.x; }, 60);
-    sb.add(st.knuckleStrip, strip, root, world[root], { m: M([-0.02, 0.44, -3.15], [4, 0, -1]) });
+  if (st.knuckle) {
+    // padded strip across the knuckles (stitched leather) + a seam line down the back of the hand
+    const strip = G.deform(G.box(2.55, 0.12, 0.62, { r: 0.05 }), (v) => { v.y -= 0.15 * v.x * v.x; v.z += 0.11 * v.x; }, 60);
+    sb.add(st.knuckle, strip, root, world[root], { m: M([-0.02, 0.46, -3.2], [4, 0, -1]) });
+    for (const x of [-0.62, 0.0, 0.62]) sb.add(st.seam, G.capsule(0.03, 2.0, { cap: 2, rad: 4 }), root, world[root], { m: M([x, 0.5 - 0.1 * x * x, -1.75], [6, 0, 0]) });
   }
-  if (st.armor) {
-    // hard knuckle guard across the MCP line + wrist-side vent plate
-    const guard = G.deform(G.box(2.5, 0.09, 0.62, { r: 0.04 }), (v) => { v.y -= 0.17 * v.x * v.x; v.z += 0.12 * v.x; }, 60);
-    sb.add(st.armor, guard, root, world[root], { m: M([-0.02, 0.5, -3.25], [4, 0, -1]) });
-    // vented ridges on the guard
-    sb.add(st.glove, G.deform(G.box(2.1, 0.08, 1.3, { r: 0.04 }), (v) => { v.y -= 0.14 * v.x * v.x; }, 60), root, world[root], { m: M([0.05, 0.44, -1.75], [2, 0, 0]) });
-  }
-
   // --- fingers ---
   FINGERS.forEach((f, i) => {
     for (let j = 0; j < 3; j++) {
@@ -184,10 +182,13 @@ function template(team) {
         sb.add(st.palm === st.glove ? st.glove : st.palm, G.capsule(0.035, f.L[j] * 0.85, { cap: 2, rad: 5 }), fingerIdx[i][j], world[fingerIdx[i][j]],
           { m: M([sx * r0 * 0.97, -r0 * 0.1, -f.L[j] * 0.5]) });
       }
-      if (st.armor && j === 0) {
-        sb.add(st.armor, G.deform(G.box(r0 * 1.45, 0.08, f.L[0] * 0.5, { r: 0.035 }), (v) => { v.y -= 0.55 * v.x * v.x; }, 70),
-          fingerIdx[i][j], world[fingerIdx[i][j]], { m: M([0, r0 * 0.84, -f.L[0] * 0.55]) });
+      // articulated joints: a dorsal knuckle bump at the base of each segment + a palmar crease
+      if (j > 0) {
+        sb.add(mat, G.sphere(r0 * 0.82, 10, 6), fingerIdx[i][j], world[fingerIdx[i][j]], { m: M([0, r0 * 0.38, 0.02], [0, 0, 0], [1.0, 0.7, 0.9]) });
+        if (!bare) sb.add(st.palm, G.torus(r0 * 0.92, 0.035, { rs: 4, ts: 12, arc: Math.PI }), fingerIdx[i][j], world[fingerIdx[i][j]], { m: M([0, 0, -0.04], [0, 0, 180], [1, 0.85, 1]) });
       }
+      // leather finger pads on the palm side of gloved segments
+      if (!bare) sb.add(st.palm, G.deform(G.capsule(r0 * 0.62, f.L[j] * 0.55, { cap: 3, rad: 8 }), (v) => { v.y *= 0.45; }, 70), fingerIdx[i][j], world[fingerIdx[i][j]], { m: M([0, -r0 * 0.6, -f.L[j] * 0.5]) });
     }
     // palm-side finger crease pads (fabric seam at the joints)
     sb.add(st.palm, G.sphere(f.R[1] * 0.85, 10, 6), fingerIdx[i][1], world[fingerIdx[i][1]], { m: M([0, -0.1, -0.02], [0, 0, 0], [0.95, 0.7, 1]) });
@@ -227,15 +228,26 @@ function template(team) {
     const cb = G.lathe([[1.3, 1.45], [1.48, 1.5], [1.53, 1.65], [1.53, 2.25], [1.47, 2.4]], 28, { crease: 70 });
     cb.scale(1, 0.85, 1);
     sb.add(st.sleeve, cb, arm, world[arm], { m: toBack, c: 0xcfcfcf });
-    if (team === 'CT') sb.add(st.sleeve, G.deform(G.box(0.8, 0.12, 0.75, { r: 0.06 }), (v) => { v.y -= 0.25 * v.x * v.x; }, 70), arm, world[arm], { m: M([-0.5, 1.26, 1.9], [0, 0, 25]), c: 0xb8b8b8 });
-    else for (const a of [0.6, 2.2]) sb.add('brass', G.cyl(0.09, 0.09, 0.08, 10, { axis: 'y' }), arm, world[arm], { m: M([Math.cos(a) * 1.53, Math.sin(a) * 1.3, 2.0]) });
+    if (team === 'CT') {
+      // buttoned cuff tab + button
+      sb.add(st.sleeve, G.deform(G.box(0.8, 0.12, 0.75, { r: 0.06 }), (v) => { v.y -= 0.25 * v.x * v.x; }, 70), arm, world[arm], { m: M([-0.5, 1.26, 1.9], [0, 0, 25]), c: 0xb8b8b8 });
+      sb.add('dark', G.cyl(0.1, 0.1, 0.06, 10, { axis: 'y' }), arm, world[arm], { m: M([-0.62, 1.36, 1.9], [0, 0, 25]) });
+    }
   }
   // glove cuff around the wrist, with a strap on top
   const cuff = G.lathe([[0.82, -0.75], [0.98, -0.5], [1.1, -0.1], [1.13, 0.3], [1.14, cuffLen - 0.2], [1.06, cuffLen]], 20, { crease: 70 });
   cuff.scale(1, 0.78, 1);
   sb.add(st.cuff, cuff, arm, world[arm], { m: toBack });
   sb.add(st.palm, G.deform(G.box(1.3, 0.1, 0.8, { r: 0.06 }), (v) => { v.y -= 0.3 * v.x * v.x; }, 70), arm, world[arm], { m: M([0.1, 0.9, cuffLen * 0.45]) });
-  if (st.armor) sb.add(st.armor, G.box(0.26, 0.08, 0.26, { r: 0.03 }), arm, world[arm], { m: M([0.1, 0.98, cuffLen * 0.45]) });
+  sb.add('steel', G.box(0.26, 0.08, 0.26, { r: 0.03 }), arm, world[arm], { m: M([0.1, 0.98, cuffLen * 0.45]) });
+  if (st.wrap) {
+    // cloth strips wound round the forearm over the sleeve: overlapping tilted turns
+    for (let i = 0; i < 9; i++) {
+      const u = 2.5 + i * 0.62, r = 1.66 + 0.05 * (u - 2) - 0.0012 * (u - 2) * (u - 2);
+      const g = G.deform(G.torus(r, 0.2, { rs: 5, ts: 22 }), (v) => { v.z *= 0.55; v.y *= 0.86; }, 70);
+      sb.add(st.wrap, g, arm, world[arm], { m: M([0, 0, u], [i % 2 ? 12 : -10, 0, i * 37]) });
+    }
+  }
 
   const t = { ...sb.build(), bones };
   cache.set(team, t);

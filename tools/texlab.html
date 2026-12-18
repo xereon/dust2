@@ -58,8 +58,9 @@ const t0 = performance.now();
 if (P.has('eager')) TextureLib.setEager(true);
 await TextureLib.ready;
 const readyMs = performance.now() - t0;
-const keys = (P.get('keys') || TextureLib.keys().join(',')).split(',').filter(Boolean);
-TextureLib.preload([...keys, 'sand_floor', 'plaster_wall', 'wood_crate', 'concrete_wall', ...(view === 'decals' ? (P.get('decals') || TextureLib.decalTypes().join(',')).split(',') : [])]);
+// decal views only need their wall materials (baking all 52 at once exhausts SwiftShader)
+const keys = (P.get('keys') || (view.startsWith('decal') || view === 'layer' ? '' : TextureLib.keys().join(','))).split(',').filter(Boolean);
+TextureLib.preload([...keys, 'sand_floor', 'plaster_wall', 'wood_crate', 'concrete_wall', ...(view === 'decals' || view === 'decalmaps' ? (P.get('decals') || TextureLib.decalTypes().join(',')).split(',') : [])]);
 // force GPU completion so the timing is honest
 { const px = new Uint8Array(4); const rt = new THREE.WebGLRenderTarget(1, 1); renderer.setRenderTarget(rt); renderer.readRenderTargetPixels(rt, 0, 0, 1, 1, px); renderer.setRenderTarget(null); rt.dispose(); }
 const bakeMs = performance.now() - t0;
@@ -298,6 +299,17 @@ if (view === 'bench') {
   renderCell(c.sc, c.cam2, 0, CH, CW, CH, H);
   label(4, 4, `layered walls · ground field ${c.info ? c.info.res.join('x') + ' in ' + c.info.ms + 'ms' : 'n/a'}`);
   label(4, CH + 4, 'paint channels on flagstone: R sand layer · G dust · B grime · A wet (0 far -> 1 near)');
+} else if (view === 'decalmaps') {
+  const types = (P.get('decals') || TextureLib.decalTypes().join(',')).split(',');
+  const [, H] = layout(3, types.length);
+  types.forEach((t, i) => {
+    const d = TextureLib.decal(t);
+    [[d, 0, 'albedo'], [d, 4, 'alpha'], [d?.normalMap, 0, 'normal']].forEach(([tex, mode, nm], j) => {
+      flatMat.uniforms.t.value = tex; flatMat.uniforms.mode.value = mode; flatMat.uniforms.enc.value = j === 0 ? 1 : 0;
+      renderCell(flatScene, flatCam, j * CW, i * CH, CW, CH, H);
+      label(j * CW + 2, i * CH + 2, `${t} <small>${nm}</small>`);
+    });
+  });
 } else if (view === 'decals') {
   const types = (P.get('decals') || TextureLib.decalTypes().join(',')).split(',');
   const per = Math.min(types.length, 5);

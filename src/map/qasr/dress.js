@@ -3,7 +3,7 @@
 // placed in SOURCE coordinates. Kit-built pieces (fountain, columns, planters, the tower)
 // collide; props bring their own colliders (CONTRACT §6a).
 import { rng } from '../../core/mathx.js';
-import { Z } from './layout.js';
+import { Z, wadiZ } from './layout.js';
 import { ngon, orient, clipWall } from './util.js';
 
 /** yaw (deg) that turns a wall prop's local +z toward Source direction (mx, my). */
@@ -87,13 +87,24 @@ export function build(K) {
 // ============================================================================ WADI (Raider spawn)
 function wadi(K) {
   const R = rng(0x3ad1);
-  // river stones and gravel bars along the bed
-  for (let i = 0; i < 26; i++) {
-    const x = -2600 + R() * 5300, y = -2230 + R() * 260;
-    if (x > -700 && x < 700 && R() < 0.5) continue;
-    P(K, 'rubble', [14 + R() * 22], x, y, x < -1500 || x > 1400 ? -8 : 0, R() * 360);
+  // river stones in the channel, boulders and dry scrub on the slopes
+  for (let i = 0; i < 40; i++) {
+    const x = -2700 + R() * 5400, y = -2195 + R() * 130;
+    P(K, 'rubble', [12 + R() * 26], x, y, wadiZ(y), R() * 360);
   }
-  for (let i = 0; i < 10; i++) P(K, 'rubble', [16 + R() * 18], -650 + R() * 1300, -2530 + R() * 90, 0, R() * 360);
+  for (let i = 0; i < 14; i++) {
+    const x = -2600 + R() * 5200, y = R() < 0.5 ? -2225 + R() * 20 : -2045 + R() * 20;
+    P(K, 'plant', [1], x, y, wadiZ(y) - 2, R() * 360);
+  }
+  for (const [x, y, s] of [[-520, -2130, 34], [380, -2150, 40], [-1080, -2110, 30], [960, -2140, 36], [-180, -2090, 26]]) P(K, 'rubble', [s], x, y, wadiZ(y), R() * 360);
+  for (let i = 0; i < 8; i++) P(K, 'rubble', [14 + R() * 16], -650 + R() * 1300, -2530 + R() * 90, 0, R() * 360);
+  // washing lines strung across the riverbed on timber posts
+  for (const [x, ph] of [[-260, 5], [240, 6], [-1200, 7]]) {
+    for (const y of [-2215, -2045]) K.box([x - 2, y - 2, wadiZ(y)], [x + 2, y + 2, wadiZ(y) + 120], 'wood_planks', { col: true, color: 0.6 });
+    P(K, 'clothLine', [170, 'laundry', 14, ph], x, -2130, 112, 90);
+  }
+  // stepping stones across the channel
+  for (let i = 0; i < 5; i++) K.obox([60 + (i % 2) * 14, -2172 + i * 22, -33], [30, 20, 8], 10 * i, 'stone_block', { col: false, color: 0.85 });
   // spawn-side clutter: a cart, pallets, sacks, tyres
   P(K, 'handCart', [0], -420, -2150, 0, 20);
   P(K, 'pallet', [48, 40], 420, -2120, 0, 12);

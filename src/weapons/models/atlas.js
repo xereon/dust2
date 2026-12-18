@@ -42,7 +42,6 @@ function atlasRifle(b, P) {
     // left: recessed oval lightening pocket + a riveted teal repair plate
     // milled pocket: bare steel floor, sharp painted rim
     b.add('steel', side([[1.0, -0.75], [3.9, -0.75], [4.3, -0.2], [3.9, 0.35], [1.0, 0.35], [0.7, -0.2]].map((p) => [...p, 0.3]), 0.04, { x: -0.6, bevel: 0.015 }), { c: 0x9a9a9a });
-    b.add(R, deform(torus(1, 0.06, { rs: 4, ts: 24 }), (v) => v, 60), { p: [-0.6, -0.2, -2.5], r: [0, 90, 0], s: [0.58, 1.9, 1] });
     b.add('paint_teal', side([[E - 3.4, -1.15], [E - 1.6, -1.15], [E - 1.6, -0.35], [E - 3.4, -0.35]].map((p) => [...p, 0.12]), 0.06, { x: -0.64, bevel: 0.02 }));
     rivets(b, [[[-0.68, -1.0, -(E - 3.2)], -1], [[-0.68, -0.5, -(E - 3.2)], -1], [[-0.68, -1.0, -(E - 1.8)], -1], [[-0.68, -0.5, -(E - 1.8)], -1]], 0.07);
     // screws along both sides

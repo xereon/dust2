@@ -31,6 +31,17 @@
 //   TextureLib.bakeGround(root) builds the ground field (done automatically from World.map
 //   the first time a grime material compiles); TextureLib.setSunDir(v) for labs.
 //
+// Per-pixel budget (fragment taps on top of the 3-4 a plain anti-tiled material costs):
+//   POM (high): 4..12 linear + 4 refine ORM taps, x2 on anti-tiled keys, + 6 for the sun
+//     self-shadow; ultra 6..20. Fewer layers head-on (min steps), skipped past 560u and
+//     at grazing < ~5 deg. On the stone/brick/adobe keys only. Typical frame: floors and
+//     walls inside ~300u cover ~30-40% of the screen -> ~6-10M extra taps at 1080p, about
+//     0.3-0.6 ms on a mid-range desktop GPU; r_pom 0 removes it at runtime (uniform branch).
+//   grime: 1 noise + 2-3 ground taps on walls, 13 on floors (low-res, nearest, cached).
+//   detail normal: 1 tap, faded out past 360u. layer: 3 taps where its mask > 0.
+//   Boot: everything is still baked lazily on first use; ground field ~5-40 ms once.
+//   Ultra: hero keys bake at 2048² (~22 MB each with mips), POM keys at 1024².
+//
 // Every map comes from one height field + masks per material (src/art/gen/*.js), so
 // albedo, normal, roughness and AO correlate. Baked into render targets on the game's
 // WebGLRenderer (zero copy); with no renderer available it bakes on a private context

@@ -124,7 +124,7 @@ export const ROUTES = {
 };
 
 // one-way checks: the Rooftops must NOT be reachable from A (the drop is one-way)
-const ONE_WAY = { a_to_roof: [[-1150, 50, 110], [-900, 50, 0]], wadi_to_ford_far: [[-1300, -2100, 20], [-1700, -2100, 0]] };
+const ONE_WAY = { a_to_roof: [[-1150, 50, 110], [-900, 50, 0]], wadi_to_ford_far: [[-1300, -2120, 20], [-1700, -2120, 0]] };
 
 let fails = 0;
 console.log(`qasr: built in ${buildMs} ms, ${map.stats.brushes} brushes, ${map.walkable.length / 9} walkable tris, ${map.stats.props} props`);
@@ -166,12 +166,19 @@ if (badSpawns) fails++;
 // void probe: every walkable triangle must have solid floor under it
 let probes = 0, leaks = 0;
 const W = map.walkable;
+const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
 for (let i = 0; i < W.length; i += 9) {
-  const cx = (W[i] + W[i + 3] + W[i + 6]) / 3, cy = (W[i + 1] + W[i + 4] + W[i + 7]) / 3, cz = (W[i + 2] + W[i + 5] + W[i + 8]) / 3;
-  const p = new THREE.Vector3(cx, cy + 40, cz);
-  const tr = col.rayTrace(p, new THREE.Vector3(cx, cy - 2000, cz), 1);
-  probes++;
-  if (tr.fraction >= 1) { leaks++; if (VERBOSE) console.log('  leak at', src(p)); }
+  A.set(W[i], W[i + 1], W[i + 2]); B.set(W[i + 3], W[i + 4], W[i + 5]); C.set(W[i + 6], W[i + 7], W[i + 8]);
+  const n = Math.max(1, Math.ceil(Math.max(A.distanceTo(B), B.distanceTo(C), C.distanceTo(A)) / 48));
+  for (let a = 0; a <= n; a++) for (let b = 0; a + b <= n; b++) {
+    const u = (a + 0.33) / (n + 1), v = (b + 0.33) / (n + 1), w = 1 - u - v;
+    if (w < 0) continue;
+    const p = new THREE.Vector3().addScaledVector(A, u).addScaledVector(B, v).addScaledVector(C, w);
+    p.y += 40;
+    const tr = col.rayTrace(p, new THREE.Vector3(p.x, p.y - 2000, p.z), 1);
+    probes++;
+    if (tr.fraction >= 1) { leaks++; if (VERBOSE) console.log('  leak at', src(p)); }
+  }
 }
 console.log(`void probes: ${probes}, leaks: ${leaks}`);
 process.exit(fails || leaks ? 1 : 0);

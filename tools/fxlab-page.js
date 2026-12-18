@@ -76,6 +76,7 @@ async function bootScene() {
   World.scene = pipe.scene; World.camera = pipe.camera;
   World.viewScene = pipe.viewScene; World.viewCamera = pipe.viewCamera;
   World.harness = true;
+  World.cvar.r_drawviewmodel ??= 1;
 
   let T = null;
   try { T = (await import('../src/art/textures.js')).TextureLib; await T.ready; } catch (e) { console.warn('[fxlab] no TextureLib', e); }
@@ -252,7 +253,19 @@ const SHOTS = {
   muzzle_classes: {
     cam: [v3(40, 64, 170), 0, 90], t: 0.017,
     acts: (fx) => [[0, () => {
-      ['glock', 'ak47', 'nova', 'awp', 'usp'].forEach((k, i) => fx.muzzleFlash(v3(-160 + i * 80, 64, 0), v3(1, 0, -0.15).normalize(), k));
+      ['glock', 'deagle', 'mp9', 'ak47', 'negev', 'nova', 'awp', 'mp5sd'].forEach((k, i) => fx.muzzleFlash(v3(-210 + i * 60, 64, 0), v3(1, 0, -0.15).normalize(), k));
+    }]],
+  },
+  muzzle_grid: {
+    cam: [v3(0, 75, 120), 0, 90, 50], t: 0.017,
+    acts: (fx) => [[0, () => {
+      ['glock', 'deagle', 'mp9', 'ak47', 'negev', 'nova', 'awp', 'mp5sd'].forEach((k, i) => fx.muzzleFlash(v3(-50 + (i % 2) * 60, 30 + (i >> 1) * 26, 0), v3(1, 0, 0.12).normalize(), k));
+    }]],
+  },
+  muzzle_front: {
+    cam: [v3(0, 64, 140), 0, 90, 50], t: 0.017,
+    acts: (fx) => [[0, () => {
+      ['ak47', 'awp', 'nova', 'deagle'].forEach((k, i) => fx.muzzleFlash(v3(-45 + i * 30, 64, 0), v3(0.15, 0, 1).normalize(), k));
     }]],
   },
   muzzle_viewmodel: {
@@ -352,7 +365,7 @@ const SHOTS = {
   smoke_top: { cam: [v3(0, 900, 10), 89, 90], t: 3, acts: (fx) => [[0, () => { L.smoke = fx.smoke(v3(0, 2, -440)); }]] },
   flash_3p: { cam: [v3(0, 64, 350), 0, 90], t: 0.03, dead: true, acts: (fx) => [[0, () => fx.flash(v3(0, 90, 0))]] },
   muzzle_close: {
-    cam: [v3(-10, 66, 45), 2, 90 - 30], t: 0.017,
+    cam: [v3(-10, 66, 45), 2, 90 + 30], t: 0.017,
     acts: (fx) => [[0, () => fx.muzzleFlash(v3(-40, 64, 0), v3(1, 0, -0.1).normalize(), 'ak47')]],
   },
   flash: { cam: [v3(0, 64, 350), 0, 90], t: 0.03, acts: (fx) => [[0, () => fx.flash(v3(0, 90, 0))]] },

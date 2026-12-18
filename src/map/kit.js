@@ -596,12 +596,28 @@ export class Kit {
     const all = contour.concat(...holes);
     const tris = THREE.ShapeUtils.triangulateShape(contour, holes);
     const z0 = R.ceil, z1 = R.ceilTop;
+    const rectRegion = P.length === 4 && P.every((p) => (p.x === R.minx || p.x === R.maxx) && (p.y === R.miny || p.y === R.maxy));
     for (const t of tris) {
       let A = all[t[0]], B = all[t[1]], C = all[t[2]];
       if ((B.x - A.x) * (C.y - A.y) - (B.y - A.y) * (C.x - A.x) > 0) { const tmp = B; B = C; C = tmp; }
       this.poly(cmat, [[A.x, A.y, z0], [B.x, B.y, z0], [C.x, C.y, z0]], { uv: (p) => [p[0] / cS, -p[1] / cS], col: cc });
       if (o.roof !== false) this.poly(o.roofMat ?? 'plaster_wall', [[C.x, C.y, z1], [B.x, B.y, z1], [A.x, A.y, z1]], { col: 0.95 });
-      this.colPrism([[A.x, A.y], [C.x, C.y], [B.x, B.y]], z0, z1, surfOf(cmat));
+      if (!rectRegion) this.colPrism([[A.x, A.y], [C.x, C.y], [B.x, B.y]], z0, z1, surfOf(cmat));
+    }
+    if (rectRegion) {
+      // axis-aligned region: collide the slab as boxes on the grid of hole edges, so there are
+      // no sliver brushes (the GI voxeliser is conservative and would seal the openings)
+      const xs = [...new Set([R.minx, R.maxx, ...o.skylights.flatMap((h) => [h.x0, h.x1])])].sort((a, b) => a - b);
+      const ys = [...new Set([R.miny, R.maxy, ...o.skylights.flatMap((h) => [h.y0, h.y1])])].sort((a, b) => a - b);
+      const inHole = (x, y) => o.skylights.some((h) => x > h.x0 && x < h.x1 && y > h.y0 && y < h.y1);
+      for (let j = 0; j < ys.length - 1; j++) {
+        let start = null;
+        for (let i = 0; i <= xs.length - 1; i++) {
+          const solid = i < xs.length - 1 && !inHole((xs[i] + xs[i + 1]) / 2, (ys[j] + ys[j + 1]) / 2);
+          if (solid && start == null) start = xs[i];
+          if (!solid && start != null) { this.colBox([start, ys[j], z0], [xs[i], ys[j + 1], z1], surfOf(cmat)); start = null; }
+        }
+      }
     }
     const rmat = o.skylightMat ?? 'plaster_wall', rS = this.texWorld(rmat);
     for (const h of o.skylights) {

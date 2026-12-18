@@ -349,5 +349,15 @@
   "pitch": 4,
   "yaw": 270,
   "desc": "Qasr: Warden spawn in the citadel looking south"
+ },
+ "qasr_souk_floor": {
+  "eye": [
+   1760,
+   150,
+   150
+  ],
+  "pitch": 24,
+  "yaw": 140,
+  "desc": "Qasr: B souk looking NW down at the floor under the skylights (sun patches)"
  }
 }

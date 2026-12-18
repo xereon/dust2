@@ -1,10 +1,13 @@
-// Facade dressing: windows with frames/sills/shutters, street doors, lamps, meter boxes, AC
-// units, awnings and the web of overhead wires Dust II is full of. Runs after the kit has
-// resolved every wall, walks them deterministically and places detail on the street faces.
+// Qasr facade dressing: windows with frames/sills/painted shutters (blue / green / rust),
+// iron balconies, street doors, shop shutters with awnings and invented shop signs, meter
+// boxes, AC units, cables, climbing bougainvillea, laundry and the web of overhead wires.
+// Runs after the kit has resolved every wall, walks them deterministically and places detail
+// on the street faces.
 import { rng } from '../../core/mathx.js';
 
-const SHUTTER = ['green', 'blue', 'green', 'brown', 'teal', 'red'];
-const DOORPAINT = [null, 'teal', 'blue', null, 'green', 'red'];
+const SHUTTER = ['shutterblue', 'shuttergreen', 'rust', 'shutterblue', 'teal', 'shuttergreen'];
+const DOORPAINT = [null, 'shutterblue', 'teal', null, 'shuttergreen', 'rust'];
+const SIGN_NAMES = ['epices', 'boulangerie', 'tissus', 'cafe', 'quincaillerie', 'poterie', 'coiffeur'];
 
 /** True when any Source-space [x,y] point at height z lies inside a solid brush (props placed so far). */
 function blocked(K, pts, z) {
@@ -24,7 +27,7 @@ export function decorate(K, walls) {
   const wires = [];
   let nWin = 0, nDoor = 0, nLamp = 0;
   for (const w of walls) {
-    if (w.header || !w.e || w.R.ceil != null || w.R.o.decor === false || w.R.o.stairOf) continue;
+    if (w.header || !w.e || w.R.ceil != null || w.R.o.decor === false || w.R.o.stairOf || w.R.o.nav === false) continue;
     if ((w.thick ?? 64) < 40) continue;                         // low/thin walls: ledges, rails, parapets
     const L = Math.hypot(w.B.x - w.A.x, w.B.y - w.A.y);
     const zf = Math.max(w.zfA, w.zfB);
@@ -97,12 +100,14 @@ export function decorate(K, walls) {
         const [px, py] = at(d);
         K.prop('shopShutter', [sw, 100, r() < 0.25 ? 0.35 : 0, r() < 0.5 ? 'grey' : 'teal'], [px, py, z], yaw);
         take(d, sw / 2 + 10);
-        if (r() < 0.5) { const [ax, ay] = at(d); K.prop('awning', [sw + 30, 34, { color: r() < 0.5 ? 'teal' : 'stripe' }], [ax, ay, z + 132], yaw); }
+        const [ax, ay] = at(d);
+        if (r() < 0.6) K.prop('awning', [sw + 30, 34, { color: 'stripe', stripe: ['madder', 'indigo', 'saffron', 'shuttergreen'][seed % 4] }], [ax, ay, z + 132], yaw);
+        if (r() < 0.55) K.prop('shopSign', [SIGN_NAMES[(seed >> 2) % SIGN_NAMES.length], 76], [ax, ay, z + 142], yaw);
       }
     }
     // ---- wall lamps (one or two per wall)
     for (let q = 0; q < (L > 360 ? 2 : 1); q++) {
-      if (!(L > 120 && H > 170 && r() < 0.62)) continue;
+      if (!(L > 120 && H > 170 && r() < 0.18)) continue;
       const d = 40 + r() * (L - 80);
       if (free(d, 16)) { const [px, py] = at(d); K.prop('lamp', [], [px, py, floorAt(d) + 150], yaw); take(d, 16); nLamp++; }
     }
@@ -153,6 +158,11 @@ export function decorate(K, walls) {
         take(d, 30);
       }
     }
+    // climbing bougainvillea on some street walls
+    if (L > 200 && H > 200 && r() < 0.16) {
+      const d = 80 + r() * (L - 160);
+      if (free(d, 50)) { const [px, py] = at(d); K.prop('bougainvillea', [100 + r() * 80, 150 + r() * 90, seed % 17], [px, py, floorAt(d)], yaw); take(d, 50); }
+    }
     // wire anchor candidates
     if (H > 150 && L > 100) wires.push({ w, L, ux, uy, mx, my });
   }
@@ -176,6 +186,13 @@ export function decorate(K, walls) {
     const qz = best.s.zfA + (best.s.zfB - best.s.zfA) * best.u;
     if (z - Math.max(c.w.zfA, c.w.zfB, qz) < 150) continue;
     const a = [px, z, -py], b = [px + c.mx * best.t, z - 6 + R() * 12, -(py + c.my * best.t)];
+    if (best.t < 420 && R() < 0.3) {
+      // laundry line across a narrow street (prop runs along local x; rotate it onto the span)
+      const mx2 = px + c.mx * best.t / 2, my2 = py + c.my * best.t / 2;
+      K.prop('clothLine', [best.t - 8, 'laundry', 10, nWire], [mx2, my2, z - 10], Math.atan2(c.my, c.mx) * 180 / Math.PI);
+      nWire++;
+      continue;
+    }
     K.prop('wireSpan', [a, b, 18 + best.t * 0.035], [0, 0, 0], 0);
     if (R() < 0.35) K.prop('wireSpan', [[a[0], a[1] - 9, a[2]], [b[0], b[1] - 11, b[2]], 22 + best.t * 0.04], [0, 0, 0], 0);
     nWire++;

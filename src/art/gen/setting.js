@@ -141,7 +141,7 @@ void surface(vec2 uv, inout Surf o) {
     float ex = abs(p.x) > abs(p.y) ? sign(p.x) : 2.0 * sign(p.y);
     region = 3.0; pid = uid * 16.0 + vec2(5.0 + ex, 7.0);
     gd = min(min(sr, dm), 0.5 - max(abs(p.x), abs(p.y)));
-    base = par < 0.5 ? ${C('#2a2522')} : ${C('#2b7f80')};
+    base = par < 0.5 ? ${C('#3a332e')} : ${C('#2b7f80')};
   }
   vec3 hr = hash3(pid, 5.0);
   float grout = 1.0 - smoothstep(0.006, 0.013, gd);

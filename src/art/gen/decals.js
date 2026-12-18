@@ -161,9 +161,9 @@ void surface(vec2 uv, inout Surf o) {
   float streak = smoothstep(0.1, 0.6, fbm(vec2(uv.x * 40.0, uv.y * 4.0), vec2(40.0, 4.0), 3, 0.5, 3.0));
   float a = body * (0.55 + 0.45 * streak);
   // tide line: darker rim where evaporating water left its minerals
-  float rim = body * (1.0 - smoothstep(0.0, 0.25, body)) + (1.0 - smoothstep(0.0, 0.04, abs(y - len + 0.22))) * body * 2.0;
-  o.col = mix(${C('#6e6556')}, ${C('#4c463d')}, sat(rim + 0.3 * streak));
-  o.alpha = sat(a * 0.7 + rim * 0.4);
+  float rim = body * (1.0 - smoothstep(0.0, 0.3, body)) * 0.6 + (1.0 - smoothstep(0.0, 0.05, abs(y - len + 0.22))) * body * 0.5;
+  o.col = mix(${C('#7a705f')}, ${C('#5e554a')}, sat(rim + 0.3 * streak));
+  o.alpha = sat(a * 0.6 + rim * 0.25);
   o.h = -0.02 * rim;
   o.rough = 0.86;
 }
@@ -332,9 +332,9 @@ void surface(vec2 uv, inout Surf o) {
   vec4 ink = texture(uCanvas, uv);
   // paper outline (matches the canvas rect) with torn, ragged corners
   vec2 q = (uv - vec2(0.5)) / vec2(0.34, 0.46);
-  float rag = 0.02 * fbmU(uv, 40.0, 3, 0.5, 1.0);
+  float rag = 0.008 * fbmU(uv, 40.0, 3, 0.5, 1.0);
   float inside = (1.0 - smoothstep(0.985 + rag, 1.0 + rag, abs(q.x))) * (1.0 - smoothstep(0.985 + rag, 1.0 + rag, abs(q.y)));
-  float tear = smoothstep(1.55, 1.6, abs(q.x) + abs(q.y) + 0.25 * fbmU(uv, 12.0, 3, 0.5, 2.0) + 0.3 * hashf(floor(uv.x * 2.0) + floor(uv.y * 2.0) * 2.0, 3.0));
+  float tear = smoothstep(1.7, 1.74, abs(q.x) + abs(q.y) + 0.12 * fbmU(uv, 12.0, 3, 0.5, 2.0) + 0.25 * hashf(floor(uv.x * 2.0) + floor(uv.y * 2.0) * 2.0, 3.0));
   float paper = inside * (1.0 - tear);
   float wr = fbm(uv * vec2(3.0, 9.0), vec2(3.0, 9.0), 3, 0.5, 4.0);       // paste wrinkles
   float fade = 0.35 + 0.3 * smoothstep(0.2, 1.0, uv.y);                   // sun-bleached toward the top
@@ -343,7 +343,7 @@ void surface(vec2 uv, inout Surf o) {
   float tide = smoothstep(0.25, 0.75, fbmU(uv, 3.0, 4, 0.5, 5.0)) * (1.0 - smoothstep(0.0, 0.5, uv.y));
   c *= mix(vec3(1.0), vec3(0.78, 0.72, 0.62), tide * 0.6);
   c *= 0.94 + 0.08 * wr;
-  float scuff = smoothstep(0.45, 0.7, fbmU(uv, 24.0, 3, 0.5, 6.0));
+  float scuff = smoothstep(0.6, 0.8, fbmU(uv, 24.0, 3, 0.5, 6.0));
   c = mix(c, ${C('#d8ccb4')}, scuff * 0.5);                                // paper fibres showing
   o.h = 0.05 * paper + 0.03 * wr * paper;
   o.col = c;

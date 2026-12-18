@@ -97,7 +97,7 @@ export function buildSidearm(b, o) {
     if (cuts === 'scallops') {
       // fish-scale scallops: rows of shallow ovals (dark floor, lit rim)
       for (let i = 0; i < 6; i++) for (const sx of [1, -1]) {
-        b.add('dark', sphere(0.16, 8, 6), { p: [sx * (W / 2 - 0.035), vb + Hh * 0.45, -(0.35 + i * 0.22)], s: [0.4, 1.9, 0.62] });
+        b.add('steel', sphere(0.13, 8, 6), { p: [sx * (W / 2 - 0.03), vb + Hh * 0.45, -(0.35 + i * 0.22)], s: [0.35, 2.2, 0.62], c: 0x6a6a6a });
       }
     } else if (cuts === 'slots') {
       // angled through-slots (Kestrel): raked forward

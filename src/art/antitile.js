@@ -351,7 +351,7 @@ void atLayers(inout vec3 col) {
       float above = wp.y - gy;
       float splash = texture2D(atNoise, vec2(dot(wp.xz, vec2(-n2.y, n2.x)) * 0.03, wp.y * 0.01)).b;
       float rag = texture2D(atNoise, vec2(dot(wp.xz, vec2(-n2.y, n2.x)) * 0.09, wp.y * 0.06)).g;
-      feet = wall * atGrime.y * (1.0 - smoothstep(2.0, 16.0 + 30.0 * nz + 22.0 * splash + 12.0 * rag, above)) * step(-8.0, above);
+      feet = wall * atGrime.y * (1.0 - smoothstep(2.0, 10.0 + 18.0 * nz + 16.0 * splash + 8.0 * rag, above)) * step(-8.0, above);
       // run-off streaks hanging from the top of this wall (parapet, roof edge, ledge)
       float dTop = atGroundAt(wp.xz - n2 * 4.0).x - wp.y;
       float along = dot(wp.xz, vec2(-n2.y, n2.x));
@@ -378,7 +378,7 @@ void atLayers(inout vec3 col) {
       }
       near = min(1.0, near + 0.35 * (sum - near));                     // corners collect more
       float bank = texture2D(atNoise, wp.xz * 0.011).b;                  // drifts come and go along a wall
-      dust = max(dust, near * flo * (1.0 - roof) * atGrime.w * (0.3 + 1.1 * bank) * (0.7 + 0.6 * nz));
+      dust = max(dust, near * flo * (1.0 - roof) * atGrime.w * (0.2 + 0.9 * bank) * (0.7 + 0.6 * nz));
     }
   }
   #endif
@@ -401,14 +401,14 @@ void atLayers(inout vec3 col) {
   float dirt = clamp(grime + feet, 0.0, 1.0);
   if (dirt > 0.0) {
     float w = atFill(dirt, lo * 1.2, 0.3) * (0.75 + 0.25 * nz);
-    col *= mix(vec3(1.0), vec3(0.6, 0.53, 0.45), w * 0.8);      // umber soil / soot
+    col *= mix(vec3(1.0), vec3(0.62, 0.55, 0.47), w * 0.65);     // umber soil / soot
     at_orm.g = min(1.0, at_orm.g + 0.05 * w);
     at_orm.r *= 1.0 - 0.12 * w;
   }
   if (runs > 0.0) col *= 1.0 - runs * vec3(0.2, 0.21, 0.23);
   if (dust > 0.0) {
     float w = atFill(dust, lo * 1.3, 0.22);
-    col = mix(col, atDustCol * (0.9 + 0.2 * nz), w * 0.92);
+    col = mix(col, atDustCol * (0.9 + 0.2 * nz), w * 0.8);
     at_orm.g = mix(at_orm.g, 0.95, w);
     at_flat = max(at_flat, w * 0.65);
   }
@@ -564,7 +564,7 @@ export function installPatch(mat, cfg) {
     flags.push('AT_GRIME');
     u.atGround = SHARED.atGround; u.atGroundXf = SHARED.atGroundXf; u.atGrime = SHARED.atGrime;
   }
-  if (cfg.layer || cfg.paint || cfg.grime) u.atDustCol = { value: new THREE.Color(cfg.dust ?? 0xc4a374) };
+  if (cfg.layer || cfg.paint || cfg.grime) u.atDustCol = { value: new THREE.Color(cfg.dust ?? 0xb9a17c) };
   Object.defineProperty(mat, '_atUniforms', { value: u, enumerable: false, configurable: true });
 
   // Chain instead of overwrite: anything later assigned to onBeforeCompile runs after us

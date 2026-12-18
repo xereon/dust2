@@ -7,8 +7,9 @@ import { fsMaterial } from './common.js';
 import { DEPTH_GLSL } from './common.js';
 import { SKY_GLSL, skyUniforms } from '../sky.js';
 import { lightUniforms } from '../lighting.js';
+import { GBUF_GLSL } from './ssr.js';
 
-const FS = DEPTH_GLSL + SKY_GLSL + /* glsl */`
+const FS = DEPTH_GLSL + SKY_GLSL + GBUF_GLSL + /* glsl */`
 uniform sampler2D tColor, tDepth, tAO, tAOZ;
 uniform vec2 uAOTexel;
 uniform float uAOOn, uAOHalf;
@@ -18,7 +19,8 @@ uniform vec3 uCamPos;
 uniform vec4 uFog;       // x density, y height falloff (1/H), z base height, w max opacity
 uniform vec3 uFogTint;
 uniform float uDebug;
-uniform sampler2D tVol, tSSIL;
+uniform sampler2D tVol, tSSIL, tGB, tSSR;
+uniform vec2 uSSR;        // x on, y env-probe intensity the materials use
 uniform vec4 uVolOn;      // x vol on, y ssil on, z ssil strength, w vol strength
 uniform vec2 uVolTexel;
 uniform vec4 uCS;         // x on, y length (units), z thickness (units), w fade distance
@@ -131,6 +133,33 @@ void main() {
     aoc = multiBounce(ao, alb);
     if (uDebug > 0.5 && uDebug < 1.5) { gl_FragColor = vec4(aoc, 1.0); return; }
   }
+  vec3 rdw = normalize((uCamWorld * vec4(vp / length(vp), 0.0)).xyz);
+  if (uSSR.x > 0.5) {
+    vec4 g = texture(tGB, vUv);
+    if (rpGBufValid(g)) {
+      vec4 s = texture(tSSR, vUv);
+      if (s.a > 0.002 && !bad(s.rgb)) {
+        float rough = g.b, metal = clamp((g.a - 0.5) * 4.0, 0.0, 1.0);
+        vec3 N = rpOctDecode(g.rg);
+        float NoV = clamp(dot(N, -rdw), 0.0, 1.0);
+        vec3 F0 = mix(vec3(0.04), clamp(alb * 1.9, 0.0, 1.0), metal);
+        // environment BRDF (Karis' analytic fit)
+        vec4 r = rough * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04);
+        float a004 = min(r.x * r.x, exp2(-9.28 * NoV)) * r.x + r.y;
+        vec2 AB = vec2(-1.04, 1.04) * a004 + r.zw;
+        vec3 spec = F0 * AB.x + AB.y;
+        // what the material already reflects from the sky probe (occluded by sky visibility)
+        vec3 refl = reflect(rdw, N);
+        refl.y = max(refl.y, 0.02);
+        vec3 wpS = uCamPos + rdw * length(vp);
+        float sv = rpGIOn > 0.5 ? clamp(texture(rpGI3, (wpS - rpGIMin) * rpGIInvSize).r, 0.0, 1.0) : 1.0;
+        vec3 envEst = uSSR.y * rpSkyRadiance(normalize(refl), 0.0) * sv * sv * (1.0 - rough * rough * 0.85);
+        vec3 add = s.a * spec * (s.rgb - envEst);
+        if (uDebug > 4.5) { gl_FragColor = vec4(s.rgb * s.a * spec * 3.0, 1.0); return; }
+        base = max(base + add, base * 0.25);
+      }
+    }
+  }
   // AO scales the ambient fraction, contact shadows the direct (sun) fraction
   float cs = uCS.x > 0.5 && ind < 0.98 ? contactShadow(vp, z) : 1.0;
   c.rgb = base * (ind * aoc + (1.0 - ind) * cs);
@@ -161,7 +190,7 @@ void main() {
   if (uVolOn.x > 0.5) {
     vec3 vl = volUpsample(vUv, z);
     if (!bad(vl)) c.rgb += vl * uVolOn.w * uFogTint;
-    if (uDebug > 3.5) { gl_FragColor = vec4(vl * uVolOn.w * 4.0, 1.0); return; }
+    if (uDebug > 3.5 && uDebug < 4.5) { gl_FragColor = vec4(vl * uVolOn.w * 4.0, 1.0); return; }
   }
   gl_FragColor = vec4(c.rgb, 1.0);
 }`;
@@ -181,7 +210,8 @@ export class AtmospherePass {
         uFog: { value: new THREE.Vector4(1.2e-4, 1 / 700, 0, 0.82) },
         uFogTint: { value: new THREE.Color(1, 1, 1) },
         uDebug: { value: 0 },
-        tVol: { value: null }, tSSIL: { value: null },
+        tVol: { value: null }, tSSIL: { value: null }, tGB: { value: null }, tSSR: { value: null },
+        uSSR: { value: new THREE.Vector2(0, 0.6) },
         uVolOn: { value: new THREE.Vector4(0, 0, 0.5, 1) }, uVolTexel: { value: new THREE.Vector2(1, 1) },
         uCS: { value: new THREE.Vector4(0, 10, 14, 2200) }, uSunView: { value: new THREE.Vector3(0, 1, 0) }, uFrame: { value: 0 },
         rpGI3: lightUniforms.rpGI3, rpGIMin: lightUniforms.rpGIMin,

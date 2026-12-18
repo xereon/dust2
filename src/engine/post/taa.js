@@ -35,9 +35,9 @@ vec2 rpReproject(vec2 uv, float d) {
 `;
 
 const RESOLVE_FS = REPROJ_GLSL + /* glsl */`
-uniform sampler2D tCur, tHist, tDepth;
+uniform sampler2D tCur, tHist, tDepth, tVel;
 uniform vec2 uTexel;
-uniform float uFeedback, uReset;
+uniform float uFeedback, uReset, uVelOn;
 varying vec2 vUv;
 
 vec3 toY(vec3 c) { return vec3(0.25 * c.r + 0.5 * c.g + 0.25 * c.b, 0.5 * c.r - 0.5 * c.b, -0.25 * c.r + 0.5 * c.g - 0.25 * c.b); }
@@ -76,6 +76,8 @@ void main() {
     if (dq < bd) { bd = dq; best = q; }
   }
   vec2 prev = vUv + (rpReproject(best, bd) - best);
+  // per-object motion (characters, grenades): overrides the camera reprojection
+  if (uVelOn > 0.5) { vec4 ov = texture(tVel, best); if (ov.a > 0.5) prev = vUv + ov.xy; }
 
   // neighbourhood moments (tonemapped YCoCg)
   vec3 cur = vec3(0.0), m1 = vec3(0.0), m2 = vec3(0.0), mn = vec3(1e9), mx = vec3(-1e9);
@@ -182,7 +184,7 @@ export class TAA {
     this.reproj = reprojUniforms();
     this.resolve = fsMaterial({ name: 'rp.taa.resolve', fragmentShader: RESOLVE_FS, uniforms: {
       ...this.reproj,
-      tCur: { value: null }, tHist: { value: null }, tDepth: { value: null },
+      tCur: { value: null }, tHist: { value: null }, tDepth: { value: null }, tVel: { value: null }, uVelOn: { value: 0 },
       uTexel: { value: new THREE.Vector2() }, uFeedback: { value: 0.9 }, uReset: { value: 1 },
     } });
     this.out = fsMaterial({ name: 'rp.taa.out', fragmentShader: OUT_FS, uniforms: {

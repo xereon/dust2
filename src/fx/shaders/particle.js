@@ -52,6 +52,8 @@ varying vec2 vRot;
 varying float vSun;
 varying float vSize;
 varying float vHeat;
+varying float vAtlas2;
+uniform float uAtlas2Texel;
 #include <fog_pars_vertex>
 ${ATLAS_GLSL}
 
@@ -182,8 +184,17 @@ void main() {
   float f = min(x * frames, frames - 0.001);
   float fa = floor(f);
   vBlend = frames > 1.0 ? f - fa : 0.0;
-  vec2 cuv = (corner * 0.5 + 0.5) * (0.125 - 2.0 * uAtlasTexel) + uAtlasTexel;
-  vUvAB = vec4(spriteOrigin(a6.x + fa) + cuv, spriteOrigin(a6.x + min(fa + 1.0, frames - 1.0)) + cuv);
+  vAtlas2 = 0.0;
+  if (a6.x >= 63.5) {
+    // fireball flipbook atlas: 4x4 frames
+    vAtlas2 = 1.0;
+    vec2 cuv2 = (corner * 0.5 + 0.5) * (0.25 - 2.0 * uAtlas2Texel) + uAtlas2Texel;
+    float s0 = a6.x - 64.0 + fa, s1 = a6.x - 64.0 + min(fa + 1.0, frames - 1.0);
+    vUvAB = vec4(vec2(mod(s0, 4.0), floor(s0 / 4.0)) * 0.25 + cuv2, vec2(mod(s1, 4.0), floor(s1 / 4.0)) * 0.25 + cuv2);
+  } else {
+    vec2 cuv = (corner * 0.5 + 0.5) * (0.125 - 2.0 * uAtlasTexel) + uAtlasTexel;
+    vUvAB = vec4(spriteOrigin(a6.x + fa) + cuv, spriteOrigin(a6.x + min(fa + 1.0, frames - 1.0)) + cuv);
+  }
   vColor = col;
   vColor1 = a5;
   vFlags = a6.z;
@@ -201,6 +212,7 @@ export const PARTICLE_FRAG = /* glsl */`
 precision highp float;
 precision highp int;
 uniform sampler2D uAtlas;
+uniform sampler2D uAtlas2;
 uniform vec3 uSunDirV;
 uniform vec3 uSunCol;
 uniform vec3 uSkyCol;
@@ -224,6 +236,7 @@ varying vec2 vRot;
 varying float vSun;
 varying float vSize;
 varying float vHeat;
+varying float vAtlas2;
 #include <fog_pars_fragment>
 ${ATLAS_GLSL}
 const float PI = 3.14159265;
@@ -237,12 +250,24 @@ float linDepth(float d) {
 
 void main() {
   int flags = int(vFlags + 0.5);
-  vec4 t = mix(texture2D(uAtlas, vUvAB.xy), texture2D(uAtlas, vUvAB.zw), vBlend);
+  vec4 t = vAtlas2 > 0.5 ? mix(texture2D(uAtlas2, vUvAB.xy), texture2D(uAtlas2, vUvAB.zw), vBlend)
+                         : mix(texture2D(uAtlas, vUvAB.xy), texture2D(uAtlas, vUvAB.zw), vBlend);
   float a = t.r * vColor.a;
   if (a < 0.003) discard;
   vec3 col;
   float addMix = (flags & F_ADD) != 0 ? 1.0 : 0.0;
-  if ((flags & F_FIRE) != 0) {
+  if (vAtlas2 > 0.5) {
+    // baked fireball: self-lit soot + blackbody emission (c.r temperature scale, c.g emission gain)
+    vec3 V = normalize(-vViewPos);
+    vec3 amb = mix(uGroundCol, uSkyCol, 0.65);
+    vec3 soot = vColor1.rgb;
+    float fwd = pow(max(0.0, dot(-V, uSunDirV)), 5.0) * t.a * 1.6;
+    col = soot * (uSunCol * (t.b + fwd) * vSun + amb * (0.45 + 0.55 * t.b)) / PI;
+    float T = clamp(t.g * vColor.r, 0.0, 1.0);
+    vec3 e = fireRamp(T) * uEmissive * vColor.g;
+    col += e;
+    addMix = clamp(T * vColor.g, 0.0, 1.0) * 0.45;
+  } else if ((flags & F_FIRE) != 0) {
     float T = clamp(t.a * vColor.r, 0.0, 1.0);
     col = fireRamp(T) * uEmissive * vColor.g;
     a = t.r * vColor.a * smoothstep(0.02, 0.25, T);

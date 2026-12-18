@@ -39,8 +39,30 @@ export function explosionFx(fx, pos, opts = {}) {
   S.sprite = SPR.FLARE; S.flags = PF.ADD; S.fadeIn = 0; S.fadeOut = 0.3;
   pool.emit(S, now);
 
-  // fireball puffs: emissive smoke frames cooling into soot
-  const nFire = Math.round(12 * k * sc);
+  // fireball: baked self-lit flipbook (expands, cools, turns to soot); fallback: emissive smoke frames
+  if (fx.fireball) {
+    const nB = Math.max(3, Math.round(7 * k * sc));
+    for (let i = 0; i < nB; i++) {
+      S.reset();
+      randCone(_up, 1.2, R, _d);
+      if (ground && _d.y < 0.15) _d.y = 0.15 + R() * 0.3;
+      _d.normalize();
+      S.pos.copy(pos).addScaledVector(_d, i === 0 ? 0 : 10 + R() * 16);
+      S.pos.y += (i === 0 ? 22 : 16) * sc;
+      S.vel.copy(_d).multiplyScalar((i === 0 ? 40 : 160 + R() * 200) * sc);
+      S.drag = 5; S.gravity = -0.12;
+      S.life = 1.0 + R() * 0.5;
+      S.size0 = (i === 0 ? 48 : 26 + R() * 12) * sc; S.size1 = (i === 0 ? 120 : 70 + R() * 30) * sc;
+      S.sizePow = 6;
+      S.rot = (R() - 0.5) * 0.5; S.rotVel = (R() - 0.5) * 0.3;
+      S.c0.set(1.25, 2.4, 0, 1); S.c1.set(0.085, 0.075, 0.068, 0.85);
+      S.sprite = 64; S.frames = 16;
+      S.flags = PF.LIT | PF.SOFT;
+      S.fadeIn = 0.0; S.fadeOut = 0.7; S.sun = sun; S.floorY = floorY; S.seed = R();
+      pool.emit(S, now);
+    }
+  }
+  const nFire = Math.round((fx.fireball ? 6 : 12) * k * sc);
   for (let i = 0; i < nFire; i++) {
     S.reset();
     randCone(_up, 1.4, R, _d);
@@ -54,10 +76,11 @@ export function explosionFx(fx, pos, opts = {}) {
     S.sizePow = 7;
     S.rot = R() * 6.283; S.rotVel = (R() - 0.5) * 0.8;
     S.c0.set(0.9, 0.75, 0.6, 0.95); S.c1.set(0.075, 0.07, 0.065, 0.5);
-    S.restitution = 0.16 + R() * 0.08; // heat fraction of life
+    S.restitution = (fx.fireball ? 0.08 : 0.16) + R() * 0.08; // heat fraction of life
     S.sprite = SPR.SMOKE0; S.frames = 16;
     S.flags = PF.FIREBALL | PF.SOFT | PF.TURB;
     S.fadeIn = 0.0; S.fadeOut = 0.55; S.sun = sun; S.floorY = floorY; S.seed = R();
+    S.delay = fx.fireball ? 0.08 : 0;
     pool.emit(S, now);
   }
   // licking flames
@@ -85,7 +108,8 @@ export function explosionFx(fx, pos, opts = {}) {
     S.pos.copy(pos).addScaledVector(_d, 4); S.pos.y += 4;
     S.vel.copy(_d).multiplyScalar((260 + R() * 520) * sc);
     S.gravity = 1; S.drag = 0.3;
-    S.flags = PF.LIT | PF.BOUNCE;
+    S.flags = PF.LIT | PF.BOUNCE | PF.STRETCH;   // velocity-stretched = motion blur
+    S.stretch = 0.0035;
     S.floorY = floorY; S.restitution = 0.3;
     S.life = 1.6 + R() * 1.4;
     S.size0 = S.size1 = 0.6 + R() * 1.4;
@@ -166,6 +190,15 @@ export function explosionFx(fx, pos, opts = {}) {
   _p.copy(pos).setY(pos.y + 30);
   fx.lights.spawn(now, _p, 0xffa24a, 3.0e5 * sc, 1300 * sc, 0.45, { prio: 3, hold: 0.04 });
   fx.smokes.blast(pos, now);
+  // shock ring + rising hot air (screen-space refraction)
+  if (fx.distort) {
+    _p.copy(pos).setY(pos.y + 24 * sc);
+    fx.distort.emit(now, _p, 0.32, 20 * sc, 520 * sc, 1.6, 0, 0, 0, 1);
+    for (let i = 0; i < 3; i++) {
+      _p.set(pos.x + (R() - 0.5) * 60, pos.y + 40 + i * 30, pos.z + (R() - 0.5) * 60);
+      fx.distort.emit(now, _p, 1.4 + R() * 0.6, 40 * sc, 110 * sc, 1.2, 0, 60, 0, 0, 0.05 + i * 0.1);
+    }
+  }
   const L = World.local;
   if (L?.viewPunch) {
     const eye = L.eyePos ? L.eyePos(_e) : _e.copy(L.origin || pos).setY((L.origin?.y || 0) + 64);

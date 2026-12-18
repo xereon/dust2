@@ -14,8 +14,12 @@ import { REPROJ_GLSL } from './taa.js';
 const FS = REPROJ_GLSL + NOISE_GLSL + /* glsl */`
 precision highp sampler2DShadow;
 uniform sampler2D tDepth, tHist;
-uniform sampler2DShadow rpShadowMap3;
+uniform sampler2DShadow rpShadowMap0, rpShadowMap1, rpShadowMap2, rpShadowMap3;
 uniform mat4 rpShadowMat[4];
+uniform vec4 rpShadowParams[4];
+uniform vec4 rpShadowSplit;
+uniform int rpShadowDyn;
+uniform float uDynCasters;
 uniform highp sampler3D rpGI3;
 uniform vec3 rpGIMin, rpGIInvSize;
 uniform float rpGIOn;
@@ -27,10 +31,24 @@ varying vec2 vUv;
 
 float hg(float c, float g) { float g2 = g * g; return (1.0 - g2) / (12.566371 * pow(max(1.0 + g2 - 2.0 * g * c, 1e-4), 1.5)); }
 
-float sunVis(vec3 p) {
+float staticVis(vec3 p) {
   vec4 c = rpShadowMat[3] * vec4(p, 1.0);
   if (c.x <= 0.0 || c.x >= 1.0 || c.y <= 0.0 || c.y >= 1.0 || c.z >= 1.0) return 1.0;
   return texture(rpShadowMap3, vec3(c.xy, c.z - 0.0008));
+}
+// near the camera, the dynamic cascades add props / characters / doors to the shafts
+float sunVis(vec3 p, float vz) {
+  float st = staticVis(p);
+  if (uDynCasters < 0.5) return st;
+  int i = -1;
+  if (rpShadowDyn > 0 && vz < rpShadowSplit.x) i = 0;
+  else if (rpShadowDyn > 1 && vz < rpShadowSplit.y) i = 1;
+  if (i < 0) return st;
+  vec4 c = rpShadowMat[i] * vec4(p, 1.0);
+  if (c.x <= 0.0 || c.x >= 1.0 || c.y <= 0.0 || c.y >= 1.0 || c.z >= 1.0) return st;
+  vec3 q = vec3(c.xy, c.z - rpShadowParams[i].y);
+  float s = i == 0 ? texture(rpShadowMap0, q) : texture(rpShadowMap1, q);
+  return rpShadowParams[i].w > 0.5 ? min(s, st) : s;
 }
 float enclosed(vec3 p) {
   if (rpGIOn < 0.5) return 0.0;
@@ -47,6 +65,7 @@ void main() {
   // sky already carries its own in-scatter: only the near part adds the sun glow there
   float dist = min(z * vlen, d >= 1.0 ? uMaxDist * 0.35 : uMaxDist);
   float n = uSteps;
+  float fz = -(uCamWorld[2].xyz).x * rd.x - (uCamWorld[2].xyz).y * rd.y - (uCamWorld[2].xyz).z * rd.z; // view depth per unit t
   float jit = rpIGN(gl_FragCoord.xy + uFrame * 5.588238);
   float acc = 0.0, tau = 0.0;
   float prevT = 0.0;
@@ -59,7 +78,7 @@ void main() {
     vec3 p = uCamPos + rd * t;
     float h = p.y - uDens.z;
     float dens = uDens.x * exp(-max(h, 0.0) * uDens.y) * (1.0 + uDens.w * enclosed(p));
-    acc += sunVis(p) * dens * exp(-tau) * dt;
+    acc += sunVis(p, t * fz) * dens * exp(-tau) * dt;
     tau += dens * dt;
   }
   float cosT = dot(rd, uSunDir);
@@ -90,7 +109,10 @@ export class Volumetrics {
     this.material = fsMaterial({ name: 'rp.volumetric', fragmentShader: FS, uniforms: {
       ...reproj,
       tDepth: { value: null }, tHist: { value: null },
-      rpShadowMap3: shadowUniforms.rpShadowMap3, rpShadowMat: shadowUniforms.rpShadowMat,
+      rpShadowMap0: shadowUniforms.rpShadowMap0, rpShadowMap1: shadowUniforms.rpShadowMap1,
+      rpShadowMap2: shadowUniforms.rpShadowMap2, rpShadowMap3: shadowUniforms.rpShadowMap3,
+      rpShadowMat: shadowUniforms.rpShadowMat, rpShadowParams: shadowUniforms.rpShadowParams,
+      rpShadowSplit: shadowUniforms.rpShadowSplit, rpShadowDyn: shadowUniforms.rpShadowDyn, uDynCasters: { value: 1 },
       rpGI3: lightUniforms.rpGI3, rpGIMin: lightUniforms.rpGIMin, rpGIInvSize: lightUniforms.rpGIInvSize, rpGIOn: lightUniforms.rpGIOn,
       uCamPos: { value: new THREE.Vector3() }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color() },
       uDens: { value: new THREE.Vector4(2e-5, 1 / 500, 0, 6) },

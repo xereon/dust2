@@ -146,12 +146,12 @@ float density(vec3 q, bool wantLight, out vec4 light, out vec3 ambU, out vec3 am
     vec4 nb = texture(tNoise, q * (1.0 / 300.0) + gWarp + vec3(0.0, -rise, 0.0));
     float big = smoothstep(0.2, 0.8, nb.r * 0.75 + nb.b * 0.25);
     float young = 1.0 - smoothstep(0.4, 2.5, ageMin);
-    float rim = 1.0 - smoothstep(0.42 - 0.12 * young, 1.0, e + (big - 0.5) * (0.75 + 0.3 * young));
+    float rim = 1.0 - smoothstep(0.58 - 0.12 * young, 1.06, e + (big - 0.5) * (0.6 + 0.25 * young));
     gDbg = uDebug > 2.5 ? nb.b : uDebug > 1.5 ? nb.r : big;
     den *= rim;
     // fine erosion at the edges (wisps), solid core
     vec4 n2 = texture(tNoise, q * (1.0 / 125.0) + gWarp * 2.3 + vec3(uTime * 0.004, -rise * 2.5, 0.0));
-    float er = (1.0 - n2.g) * (0.42 + 0.2 * young);
+    float er = (1.0 - n2.g) * (0.32 + 0.2 * young) * (0.4 + 0.6 * smoothstep(0.3, 0.9, e));
     den = clamp((den - er) / max(1.0 - er, 0.05), 0.0, 1.0) * (0.8 + 0.4 * n2.b);
   } else {
     den *= 1.0 - smoothstep(0.75, 1.02, e);

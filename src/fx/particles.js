@@ -57,6 +57,7 @@ export class ParticlePool {
       uTime: shared.uTime,
       uAtlas: { value: atlas },
       uAtlasTexel: { value: 1 / size },
+      uAtlas2: { value: null }, uAtlas2Texel: { value: 1 / 1024 },
       uViewport: { value: new THREE.Vector2(1920, 1080) },
       uCamWorld: { value: new THREE.Matrix4() },
       uSunDirV: { value: new THREE.Vector3(0, 1, 0) },

@@ -367,7 +367,7 @@ export class SmokeVolume {
     const r = this.revealT(d);
     const f = this.fadeT(d, c);
     // same shape as the raymarch: reveal front, dissipation, noise-free rim falloff, blasts
-    const rim = 1 - smooth(0.42, 1.0, d / Math.max(this.maxD, 1));
+    const rim = 1 - smooth(0.58, 1.06, d / Math.max(this.maxD, 1));
     return smooth(r - 0.15, r + 0.45, t) * (1 - smooth(f, f + 1.8, t)) * rim * this.sys.blastFactor(this.cellCenter(c, _d), t);
   }
 

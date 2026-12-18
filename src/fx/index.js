@@ -22,6 +22,8 @@ import { Tracers } from './tracers.js';
 import { Shells } from './shells.js';
 import { LightPool } from './lights.js';
 import { SmokeSystem } from './smoke.js';
+import { Distortion } from './distort.js';
+import { bakeFireball } from './fireball.js';
 import { FireSystem } from './fire.js';
 import { Flash } from './flash.js';
 import { impactFx, bloodFx, feetDust } from './impacts.js';
@@ -41,6 +43,7 @@ defCvar('fx_softparticles', 1, 0, 1, 'depth-softened particles');
 defCvar('fx_shake', 1, 0, 3, 'explosion view punch scale');
 defCvar('fx_flash_whiteout', 0, 0, 1, 'FX draws the flash white-out itself (HUD normally does)');
 defCvar('fx_decals', 1, 0, 1, 'impact decals');
+defCvar('fx_distort', 1, 0, 2, 'heat haze / shock distortion strength (0 = off)');
 defCvar('fx_smoke_vol', 1, 0, 1, 'raymarched volumetric smoke (0 = billboard fallback)');
 defCvar('fx_smoke_steps', 48, 12, 96, 'smoke raymarch steps');
 defCvar('fx_smoke_res', 0.5, 0.25, 1, 'smoke raymarch resolution scale');
@@ -50,10 +53,10 @@ defCvar('fx_smoke_ambient', 1, 0, 3, 'smoke ambient (sky/GI) multiplier');
 
 // Quality presets for every FX cvar (applied when World.quality changes; still tweakable after).
 export const FX_PRESETS = {
-  low: { fx_smoke_vol: 0, fx_smoke_steps: 24, fx_smoke_res: 0.5, fx_smoke_shadow: 0 },
-  medium: { fx_smoke_vol: 1, fx_smoke_steps: 32, fx_smoke_res: 0.5, fx_smoke_shadow: 0 },
-  high: { fx_smoke_vol: 1, fx_smoke_steps: 48, fx_smoke_res: 0.5, fx_smoke_shadow: 1 },
-  ultra: { fx_smoke_vol: 1, fx_smoke_steps: 64, fx_smoke_res: 0.67, fx_smoke_shadow: 1 },
+  low: { fx_smoke_vol: 0, fx_smoke_steps: 24, fx_smoke_res: 0.5, fx_smoke_shadow: 0, fx_distort: 0 },
+  medium: { fx_smoke_vol: 1, fx_smoke_steps: 32, fx_smoke_res: 0.5, fx_smoke_shadow: 0, fx_distort: 1 },
+  high: { fx_smoke_vol: 1, fx_smoke_steps: 48, fx_smoke_res: 0.5, fx_smoke_shadow: 1, fx_distort: 1 },
+  ultra: { fx_smoke_vol: 1, fx_smoke_steps: 64, fx_smoke_res: 0.67, fx_smoke_shadow: 1, fx_distort: 1 },
 };
 
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _n = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
@@ -88,6 +91,21 @@ export class FX {
     this.lights = new LightPool(scene, 3);
     this.smokes = new SmokeSystem(scene, this.textures.particles);
     this.smokes.onVolumeFilled = (v) => this._smokeVsFires(v);
+    this.distort = new Distortion(scene);
+    // boot-time bakes that need the GPU: smoke noise volume, then the fireball flipbook
+    this.fireball = null;
+    if (r?.render) {
+      try {
+        if (this.smokes.vr._ensureNoise(r)) {
+          this.fireballRT = bakeFireball(r, this.smokes.vr.U.tNoise.value, World.quality === 'low' ? 512 : 1024);
+          this.fireball = this.fireballRT?.texture || null;
+          for (const p of [this.pool, this.vpool]) if (p && this.fireball) {
+            p.uniforms.uAtlas2.value = this.fireball;
+            p.uniforms.uAtlas2Texel.value = 1 / this.fireballRT.width;
+          }
+        }
+      } catch (e) { console.warn('[fx] fireball bake failed', e); this.fireball = null; }
+    }
     this.fires = new FireSystem(this);
     this.flashes = new Flash(this);
 
@@ -132,7 +150,8 @@ export class FX {
     shared.uEmissive.value = this.cvar('fx_emissive', 1);
     this.depth.enabled = this.cvar('fx_softparticles', 1) > 0;
     this.scale = this.cvar('fx_particles', 1) * (World.quality === 'low' ? 0.5 : World.quality === 'medium' ? 0.75 : 1);
-    this.shake = Math.max(0, this.shake - dt * 2);
+    this.shake = Math.max(0, this.shake - dt * 2.2);
+    this._applyShake();
     scanLights();
     this.lights.update(this.now);
     if (this.viewLight) {
@@ -147,6 +166,7 @@ export class FX {
     this.decals.flush();
     this.tracers.flush();
     this.smokes.flush();
+    this.distort.flush(this.now);
     this.flashes.update(dt);   // after flushes: the afterimage capture must see this frame
   }
 
@@ -227,6 +247,20 @@ export class FX {
 
   // ---- extras -------------------------------------------------------------------------
 
+  /** Short, decaying camera shake after nearby blasts (an offset riding on top of viewPunch). */
+  _applyShake() {
+    const vp = World.local?.viewPunch;
+    const sh = this._shk || (this._shk = { p: 0, y: 0, r: 0 });
+    if (!vp) return;
+    const a = this.shake * this.shake * 0.9 * this.cvar('fx_shake', 1), t = this.now;
+    const p = a * (Math.sin(t * 47) * 0.6 + Math.sin(t * 29.3 + 1.7) * 0.4);
+    const y = a * (Math.sin(t * 39.1 + 0.4) * 0.6 + Math.sin(t * 23.7 + 2.9) * 0.4);
+    const r = a * 1.4 * Math.sin(t * 33.3 + 0.9);
+    vp.pitch = (vp.pitch || 0) + p - sh.p; vp.yaw = (vp.yaw || 0) + y - sh.y;
+    if (vp.roll !== undefined) vp.roll += r - sh.r;
+    sh.p = p; sh.y = y; sh.r = vp.roll !== undefined ? r : 0;
+  }
+
   /** Is a point inside burning molotov fire (for damage)? */
   fireAt(p) { for (const f of this.fires.fires) if (f.contains(p, this.now)) return f; return null; }
 
@@ -242,6 +276,7 @@ export class FX {
     this.tracers.clear(); this.shells.clear();
     this.smokes.clear(); this.fires.clear(); this.lights.clear();
     this.flashes.clear();
+    this.distort.clear();
     if (decalsToo) this.decals.clear();
   }
 

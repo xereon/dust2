@@ -133,7 +133,38 @@ const LFM = BASE_LFM.replace('iblIrradiance += getIBLIrradiance( geometryNormal 
 #endif
 `;
 
-const ALPHA_OUT = /* glsl */`
+// World materials also write a G-buffer attachment (location 1) for screen-space reflections:
+//   RG = octahedral world normal (after normal maps), B = roughness, A = 0.5 + 0.25 * metalness
+//   (A in [0.5, 0.75] marks "written by a lit opaque surface"; cleared to 0 elsewhere).
+// Transparent world materials write vec4(0): with normal blending (src alpha 0) that leaves the
+// opaque surface's G-buffer behind them untouched.
+const GBUF_PARS = /* glsl */`
+layout(location = 1) out highp vec4 rpGBuf;
+vec2 rpOctWrap(vec2 v) { return (1.0 - abs(v.yx)) * vec2(v.x >= 0.0 ? 1.0 : -1.0, v.y >= 0.0 ? 1.0 : -1.0); }
+vec2 rpOctEncode(vec3 n) {
+  n /= (abs(n.x) + abs(n.y) + abs(n.z));
+  n.xy = n.z >= 0.0 ? n.xy : rpOctWrap(n.xy);
+  return n.xy * 0.5 + 0.5;
+}
+`;
+
+const GBUF_OUT = /* glsl */`
+#ifdef OPAQUE
+  {
+  #ifdef STANDARD
+    float rpRough = clamp(material.roughness, 0.0, 1.0), rpMetal = clamp(metalnessFactor, 0.0, 1.0);
+  #else
+    float rpRough = 1.0, rpMetal = 0.0;
+  #endif
+    vec3 rpWNo = rpSafeN((vec4(normal, 0.0) * viewMatrix).xyz, rpGN);
+    rpGBuf = vec4(rpOctEncode(rpWNo), rpRough, 0.5 + 0.25 * rpMetal);
+  }
+#else
+  rpGBuf = vec4(0.0);
+#endif
+`;
+
+const ALPHA_OUT = GBUF_OUT + /* glsl */`
 // upstream NaN guard (degenerate tangent frames / normal maps): re-shade with the geometric
 // normal so a bad mesh reads as matte instead of a black hole or a bloom blob
 if (any(isnan(outgoingLight)) || any(isinf(outgoingLight))) {
@@ -169,7 +200,7 @@ export function patchShader(shader, vm) {
   if (!vm) for (const k in shadowUniforms) U[k] = shadowUniforms[k];
   const pcf = shadowConfig.pcf;
   let fs = shader.fragmentShader;
-  const pars = `#define RP_PCF ${pcf}\n` + COMMON_GLSL + (vm ? VM_GLSL : SHADOW_GLSL);
+  const pars = `#define RP_PCF ${pcf}\n` + COMMON_GLSL + (vm ? VM_GLSL : SHADOW_GLSL + GBUF_PARS);
   fs = fs.replace('#include <common>', '#include <common>\n' + pars);
   fs = fs.replace('#include <lights_fragment_begin>', vm ? LFB_VM : LFB_WORLD);
   fs = fs.replace('#include <lights_fragment_maps>', LFM);

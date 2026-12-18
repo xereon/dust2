@@ -18,6 +18,10 @@
 //              Citadel -> Citadel Lane -> Citadel Steps -> Plaza
 import { rect, zy, zc } from './util.js';
 
+// river cross-section (Source y): south slope s1..s0, gravel bed s0..n0 (d below), north slope n0..n1
+export const RIVER = { s1: -2250, s0: -2185, n0: -2075, n1: -2010, d: 32 };
+export const wadiZ = (y) => (y < RIVER.s1 || y > RIVER.n1 ? 0 : y < RIVER.s0 ? -RIVER.d * (RIVER.s1 - y) / (RIVER.s1 - RIVER.s0) : y < RIVER.n0 ? -RIVER.d : -RIVER.d * (RIVER.n1 - y) / (RIVER.n1 - RIVER.n0));
+
 // floor levels
 export const Z = { wadi: 0, a: 96, a1: 144, a2: 192, mid: 128, ledge: 192, roof: 224, b: 64, cit: 256 };
 
@@ -25,26 +29,35 @@ const PLAIN = { mat: 'plaster_white' };
 const COR = {};
 
 export function build(K) {
+  /** River section strips between x0..x1 from ySouth to yNorth (see WADI below). */
+  const river = (id, x0, x1, ys, yn, o = {}, bank = false) => {
+    const base = { wallMat: 'plaster_wall', cornice: COR, ...o };
+    const wallS = { wallMats: { s: 'stone_wall' }, tops: { s: 150, ...(o.tops || {}) } };
+    if (bank) K.region(id + '_bank', zc(rect(x0, ys, x1, RIVER.s1), Z.wadi), { mat: 'sand_floor', ...base, ...wallS, base: { h: 14, out: 4, mat: 'stone_block' } });
+    const first = bank ? {} : wallS;
+    K.region(id + '_slope_s', zy(rect(x0, RIVER.s1, x1, RIVER.s0), RIVER.s1, Z.wadi, RIVER.s0, Z.wadi - RIVER.d), { mat: 'sand_blend', ...base, ...first, base: false });
+    K.region(id + '_bed', zc(rect(x0, RIVER.s0, x1, RIVER.n0), Z.wadi - RIVER.d), { mat: 'gravel', ...base, base: false });
+    K.region(id + '_slope_n', zy(rect(x0, RIVER.n0, x1, RIVER.n1), RIVER.n0, Z.wadi - RIVER.d, RIVER.n1, Z.wadi), { mat: 'sand_blend', ...base, base: false });
+    K.region(id, zc(rect(x0, RIVER.n1, x1, yn), Z.wadi), { mat: 'paving_setts', ...base, base: { h: 14, out: 4, mat: 'stone_block' } });
+  };
   const ochre = { h: 44, mat: 'plaster_white#ochre' };
   const blue = { h: 40, mat: 'plaster_white#blue' };
   const green = { h: 40, mat: 'plaster_white#green' };
 
   // ======================================================================== WADI (Raider spawn)
-  // dry riverbed: rubble-stone embankment on the south bank, town walls on the north bank
-  K.region('wadi', zc(rect(-700, -2550, 700, -1850), Z.wadi), {
-    mat: 'sand_floor', top: 330, tops: { s: 150 }, wallMats: { s: 'stone_wall' }, wallMat: 'plaster_wall',
-    base: { h: 14, out: 4, mat: 'stone_block' }, cornice: COR, paint: ochre,
-  });
-  // the riverbed carries on beyond the playable fords (seen, not walkable)
-  K.region('wadi_far_w', zc(rect(-2900, -2250, -1500, -1950), -8), { mat: 'sand_floor', top: 150, tops: { n: 260 }, wallMat: 'stone_wall', nav: false, decor: false, cap: true });
-  K.region('wadi_far_e', zc(rect(1400, -2250, 2900, -1950), -8), { mat: 'sand_floor', top: 150, tops: { n: 260 }, wallMat: 'stone_wall', nav: false, decor: false });
+  // A dry riverbed running east-west across the south of the town. Cross-section (south to
+  // north): sandy south bank (Raider spawn) -> worn slope -> gravel channel 20u down -> slope
+  // -> paved quay along the town wall. The fords carry the same section west and east, and
+  // the bed runs on out of bounds both ways (seen, not walkable).
+  river('wadi', -700, 700, -2550, -1850, { top: 330, paint: ochre }, true);
+  river('ford_w', -1500, -700, -2250, -1950, { top: 320 });
+  river('ford_e', 700, 1400, -2250, -1950, { top: 320 });
+  river('wadi_far_w', -2900, -1500, -2250, -1950, { top: 150, tops: { n: 260 }, nav: false, decor: false });
+  river('wadi_far_e', 1400, 2900, -2250, -1950, { top: 150, tops: { n: 260 }, nav: false, decor: false });
   K.clip([-1510, -2250, -40], [-1500, -1950, 600]);
   K.clip([1400, -2250, -40], [1410, -1950, 600]);
 
   // ======================================================================== WEST LANE -> A
-  K.region('ford_w', zc(rect(-1500, -2250, -700, -1950), Z.wadi), {
-    mat: 'sand_floor', top: 320, tops: { s: 150 }, wallMats: { s: 'stone_wall' }, wallMat: 'plaster_wall', cornice: COR,
-  });
   K.region('potters', zy(rect(-1500, -1950, -1160, -1100), -1950, 0, -1100, 48), {
     mat: 'paving_setts', top: 380, wallMat: 'plaster_white', cornice: COR, paint: blue,
   });
@@ -132,9 +145,9 @@ export function build(K) {
   K.region('souk', zc(rect(1150, -200, 1950, 500), Z.b), {
     mat: 'flagstone#polish', ceil: Z.b + 248, ceilTop: Z.b + 320, ceilMat: 'wood_planks', wallMat: 'plaster_wall#warm', base: { h: 22, out: 3, mat: 'tile_wall' },
     skylights: [
-      { x0: 1290, y0: -80, x1: 1380, y1: 0 }, { x0: 1720, y0: -80, x1: 1810, y1: 0 },
-      { x0: 1290, y0: 300, x1: 1380, y1: 380 }, { x0: 1720, y0: 300, x1: 1810, y1: 380 },
-      { x0: 1500, y0: 100, x1: 1600, y1: 200, step: 20 },
+      { x0: 1280, y0: -96, x1: 1392, y1: 16 }, { x0: 1712, y0: -96, x1: 1824, y1: 16 },
+      { x0: 1280, y0: 288, x1: 1392, y1: 400 }, { x0: 1712, y0: 288, x1: 1824, y1: 400 },
+      { x0: 1488, y0: 88, x1: 1616, y1: 216, step: 21 },
     ],
     beams: { dir: 'y', step: 100, w: 10, h: 12 },
   });
@@ -142,9 +155,6 @@ export function build(K) {
   K.region('souk_w', zc(rect(1100, 50, 1150, 200), Z.b), { mat: 'flagstone#polish', ceil: Z.b + 136, wallMat: 'stone_block', base: false });
 
   // ======================================================================== EAST LANE -> B
-  K.region('ford_e', zc(rect(700, -2250, 1400, -1950), Z.wadi), {
-    mat: 'sand_floor', top: 320, tops: { s: 150 }, wallMats: { s: 'stone_wall' }, wallMat: 'plaster_wall', cornice: COR,
-  });
   K.region('awnings', zy(rect(1100, -1950, 1400, -1250), -1950, 0, -1250, 48), {
     mat: 'paving_setts', top: 400, wallMat: 'plaster_white', cornice: COR, paint: blue, vary: true,
   });
