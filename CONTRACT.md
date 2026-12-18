@@ -543,3 +543,10 @@ title-cased). `?map=qasr` selects the original Qasr map (`src/map/qasr.js`, `bui
 
 ### 14b. FX quality
 `World.fx.applyQuality(q)` and `FX_PRESETS` (src/fx/index.js) set every effect cvar per quality level.
+
+### 8b. World pass writes two outputs (SSR / velocity G-buffer)
+The world pass renders into a 2-attachment MRT target. `src/engine/lighting.js` adds the second output
+(`rpGBuf`, default 0 = no data) to every built-in three.js material. **Any custom ShaderMaterial drawn in
+the WORLD pass must declare `layout(location = 1) out highp vec4 rpGBuf;` (write vec4(0) if unused) or
+WebGL silently refuses to draw it.** FX (layer 5) and bake passes into their own targets are unaffected.
+Moving objects (characters, ragdolls, grenades) get per-object TAA velocity from previous matrices.

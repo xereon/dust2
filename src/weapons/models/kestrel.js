@@ -166,9 +166,10 @@ function bullpup(b, P) {
       for (const uu of [bt + 1.4, P.magU[1] + 2.0, f - 1.0]) G.screw(b, 'steel', [s * (fx + 0.02), 0.25, -uu], 0.08, s > 0 ? 'x' : '-x');
     }
     // moulded maker marks on the left flank: falcon mark, model name, maker line
-    kestrelMark(b, 'poly_slate', -fx, bt + 4.2, -0.15, 0.42);
-    moulded(b, 'poly_slate', P.name || 'KESTREL', -fx, bt + 6.4, -0.45, 0.07);
-    moulded(b, 'poly_slate', 'KESTREL', -fx, bt + 6.4, 0.05, 0.05);
+    // (on the graphite side insert, whose face sits at x = 0.9)
+    kestrelMark(b, 'poly_slate', -0.905, bt + 2.0, -0.2, 0.38);
+    moulded(b, 'poly_slate', P.name || 'KESTREL', -0.905, bt + 4.6, -0.5, 0.07);
+    moulded(b, 'poly_slate', 'KESTREL', -0.905, bt + 4.6, 0.05, 0.05);
   }
   if (P.top === 'optic') {
     b.add('anod_dark', side([[P.magU[0] - 0.6, 0.95], [f - 1.4, 0.95], [f - 2.0, 1.7], [P.magU[0] + 0.2, 1.75]], 1.1, { r: 0.2, bevel: 0.12 }));
