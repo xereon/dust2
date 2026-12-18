@@ -11,6 +11,23 @@ const orient = (P, n) => {
   return nx * n[0] + ny * n[1] + nz * n[2] < 0 ? P.slice().reverse() : P;
 };
 const PAD0 = 500, PAD1 = 2100, CELL = 230;
+const noiseLike = (x, y) => 0.5 + 0.25 * Math.sin(x * 2.1 + 1.3) * Math.cos(y * 1.7 + 0.4) + 0.25 * Math.sin((x + y) * 3.3);
+/** Low dome on a drum, built from quad rings (no collision). */
+function dome(K, cx, cy, z, R, mat) {
+  const n = 12, rings = 5, drum = R * 0.35;
+  const ring = (k) => { const t = k / rings * Math.PI / 2; return [R * Math.cos(t), z + drum + R * 0.8 * Math.sin(t)]; };
+  for (let i = 0; i < n; i++) {
+    const a0 = i / n * Math.PI * 2, a1 = (i + 1) / n * Math.PI * 2;
+    const c0 = [Math.cos(a0), Math.sin(a0)], c1 = [Math.cos(a1), Math.sin(a1)];
+    K.poly('plaster_white', orient([[cx + c0[0] * R, cy + c0[1] * R, z], [cx + c1[0] * R, cy + c1[1] * R, z], [cx + c1[0] * R, cy + c1[1] * R, z + drum], [cx + c0[0] * R, cy + c0[1] * R, z + drum]], [(c0[0] + c1[0]), (c0[1] + c1[1]), 0]), { col: 0.9 });
+    for (let k = 0; k < rings; k++) {
+      const [ra, za] = ring(k), [rb, zb] = ring(k + 1);
+      const Q = [[cx + c0[0] * ra, cy + c0[1] * ra, za], [cx + c1[0] * ra, cy + c1[1] * ra, za], [cx + c1[0] * rb, cy + c1[1] * rb, zb], [cx + c0[0] * rb, cy + c0[1] * rb, zb]];
+      if (rb < 0.5) Q.pop();
+      K.poly(mat, orient(Q, [(c0[0] + c1[0]) * 0.5, (c0[1] + c1[1]) * 0.5, 0.8]), { col: 0.95 });
+    }
+  }
+}
 
 export function build(K) {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -30,9 +47,11 @@ export function build(K) {
     const w = CELL + 1, d = CELL + 1;
     // distance outward from the map: farther rings a little taller so they peek over the roofs
     const out = Math.max(Math.max(x0 - PAD0 - bx, bx - x1 - PAD0), Math.max(y0 - PAD0 - by, by - y1 - PAD0));
-    const storeys = 2 + Math.floor(r() * 2.6 + Math.min(1, out / 1200));
+    // neighbourhood character: low courtyard houses, mid-rise streets, a few tall blocks
+    const hood = noiseLike(bx / 900, by / 900);
+    const storeys = Math.max(1, Math.min(5, Math.round(1 + hood * 3 + r() * 1.6 + Math.min(1, out / 1400) - 0.3)));
     const zb = -160, top = 120 + storeys * 105 + Math.round(r() * 2) * 16;
-    const mat = r() < 0.72 ? 'plaster_white' : (r() < 0.6 ? 'plaster_wall' : 'adobe');
+    const mat = r() < 0.6 ? 'plaster_white' : (r() < 0.45 ? 'limewash' : r() < 0.6 ? 'ochre_plaster' : 'adobe');
     const tone = 0.86 + 0.1 * r();
     K.box([bx, by, zb], [bx + w, by + d, top], mat, { col: false, color: tone });
     // stepped massing: a set-back upper storey over part of the block
@@ -94,6 +113,19 @@ export function build(K) {
       }
     }
     }
+    // landmarks in the far town: domes (bath-house / market style, not religious), square
+    // towers with belvederes, laundry on the roofs
+    const kk = r();
+    if (kk < 0.05) dome(K, bx + w / 2, by + d / 2, top, 60 + r() * 30, r() < 0.5 ? 'plaster_white' : 'zellige');
+    else if (kk < 0.08) {
+      const tw = 56, th = 160 + r() * 200, tx = bx + w * 0.3, ty = by + d * 0.3;
+      K.box([tx, ty, top], [tx + tw, ty + tw, top + th], 'stone_block', { col: false, color: 0.9 });
+      for (const [px, py] of [[0, 0], [tw - 10, 0], [tw - 10, tw - 10], [0, tw - 10]]) K.box([tx + px, ty + py, top + th], [tx + px + 10, ty + py + 10, top + th + 40], 'stone_block', { col: false, color: 0.9 });
+      K.box([tx - 4, ty - 4, top + th + 40], [tx + tw + 4, ty + tw + 4, top + th + 50], 'stone_block', { col: false, color: 0.88 });
+    } else if (kk < 0.16) {
+      K.prop('clothLine', [w * 0.6, 'laundry', 8, (bx * 3 + by) | 0], [bx + w / 2, by + d / 2, top + 60], r() * 180);
+      for (const s2 of [-1, 1]) K.box([bx + w / 2 + s2 * w * 0.3 - 1.5, by + d / 2 - 1.5, top], [bx + w / 2 + s2 * w * 0.3 + 1.5, by + d / 2 + 1.5, top + 64], 'metal_beam', { col: false, color: 0.45 });
+    }
     // roof clutter
     const k = r();
     const rx = bx + w * (0.25 + 0.5 * r()), ry = by + d * (0.25 + 0.5 * r());
@@ -111,34 +143,59 @@ export function build(K) {
     nBlocks++;
   }
 
-  // ---- hills: full ring. Ridge in the north (behind the citadel), slopes east / west, the wadi
-  // valley opening to the south. Pale, haze-tinted vertex colour so they sit in the aerial
-  // perspective; the renderer's atmosphere does the rest.
-  const RAD = [7600, 8600, 9500, 10600];
-  const N = 96;
+  // ---- hills: full ring. A high ridge behind the citadel (north), terraced slopes east and
+  // west, the open wadi valley to the south. Terraces are cut into the near slopes (stepped
+  // contours with olive groves on the treads), rock strata band the steep faces, and colour
+  // fades toward the haze with distance (aerial perspective on top of the renderer's).
+  const RAD = [6600, 7300, 8000, 8700, 9500, 10400, 11300];
+  const N = 150;
   const ridge = (a) => {
     const north = Math.max(0, Math.sin(a)), south = Math.max(0, -Math.sin(a));
     const n = 0.55 + 0.25 * Math.sin(a * 7 + 1.3) + 0.12 * Math.sin(a * 17 + 0.4) + 0.08 * Math.sin(a * 31 + 2.2);
-    return (0.55 + 0.9 * north - 0.45 * south) * n;
+    return (0.55 + 0.95 * north - 0.5 * south) * n;
   };
+  const BASE = [-260, 120, 380, 640, 900, 1050, 800];
   const hz = (a, k) => {
-    const base = [-260, 420, 980, 700][k];
-    return k === 0 ? base : -260 + (base + 260) * ridge(a);
+    if (k === 0) return BASE[0];
+    let z = -260 + (BASE[k] + 260) * ridge(a);
+    // terraces on the near rings: quantise to 60u risers with a short batter
+    if (k <= 3 && z > -100) { const st = 60, f = (z % st + st) % st; z = z - f + st * Math.max(0, f / st - 0.75) * 4; }
+    return z;
   };
   const P = (a, k) => [cx + RAD[k] * Math.cos(a), cy + RAD[k] * Math.sin(a), hz(a, k)];
   const uv = (p) => [p[0] / 1400, p[1] / 1400];
-  const haze = (k) => { const f = 0.8 + 0.06 * k; return [f * 0.96, f * 0.93, f * 0.9]; };
+  const HAZE = [0.9, 0.86, 0.8];
+  const tint = (p, k) => {
+    // limestone strata by height, greener terrace soil on the near rings, haze with distance
+    const strata = 0.9 + 0.1 * Math.sin(p[2] / 23) * Math.sin(p[2] / 61 + 1);
+    const green = k >= 1 && k <= 3 ? 0.12 : 0;
+    const base = [0.86 * strata - green * 0.5, 0.8 * strata, 0.68 * strata - green * 0.4];
+    const f = Math.min(1, 0.25 + k * 0.12);
+    return base.map((v, i) => v + (HAZE[i] - v) * f);
+  };
   for (let i = 0; i < N; i++) {
     const a0 = Math.PI * 2 * i / N, a1 = Math.PI * 2 * (i + 1) / N;
     for (let k = 0; k < RAD.length - 1; k++) {
       const A = P(a0, k), B = P(a1, k), C = P(a1, k + 1), D = P(a0, k + 1);
-      K.poly('adobe', orient([A, B, C], [0, 0, 1]), { uv, col: haze(k) });
-      K.poly('adobe', orient([A, C, D], [0, 0, 1]), { uv, col: haze(k) });
+      const col = (p) => tint(p, k + 0.5);
+      K.poly('adobe', orient([A, B, C], [0, 0, 1]), { uv, col });
+      K.poly('adobe', orient([A, C, D], [0, 0, 1]), { uv, col });
     }
   }
-  // hamlets and terrace walls on the slopes, just as hazy
-  for (let t = 0; t < 26; t++) {
-    const a = r() * Math.PI * 2, k = 1;
+  // olive groves on the terraces (east, west and north slopes)
+  let nGrove = 0;
+  for (let t = 0; t < 46; t++) {
+    const a = r() * Math.PI * 2;
+    if (Math.sin(a) < -0.4) continue;
+    const k = 1 + Math.floor(r() * 2), fr = r();
+    const R0 = RAD[k] + (RAD[k + 1] - RAD[k]) * fr;
+    const gz = hz(a, k) * (1 - fr) + hz(a, k + 1) * fr;
+    K.prop('grove', [420 + r() * 300, 180, 26, t], [cx + R0 * Math.cos(a), cy + R0 * Math.sin(a), gz - 6], (a * 180 / Math.PI) + 90);
+    nGrove++;
+  }
+  // hamlets and walls on the slopes
+  for (let t = 0; t < 22; t++) {
+    const a = r() * Math.PI * 2, k = 2;
     if (Math.sin(a) < -0.5) continue;
     const R0 = RAD[k] + 100 + r() * 500;
     const px = cx + R0 * Math.cos(a), py = cy + R0 * Math.sin(a);
@@ -147,8 +204,22 @@ export function build(K) {
     const n = 1 + Math.floor(r() * 4);
     for (let j = 0; j < n; j++) {
       const sz = 90 + r() * 90, H = 90 + r() * 140, ox = (r() - 0.5) * 300, oy = (r() - 0.5) * 300;
-      K.box([px + ox - sz / 2, py + oy - sz / 2, gz - 120], [px + ox + sz / 2, py + oy + sz / 2, gz + H], 'plaster_white', { col: false, color: 0.78 });
+      K.box([px + ox - sz / 2, py + oy - sz / 2, gz - 120], [px + ox + sz / 2, py + oy + sz / 2, gz + H], 'plaster_white', { col: false, color: 0.8 });
     }
   }
+  // a hilltop village on the northern ridge: walls, stacked houses, a tower (pure silhouette)
+  {
+    let best = Math.PI / 2, bz = -Infinity;
+    for (let a = Math.PI * 0.3; a < Math.PI * 0.7; a += 0.02) { const z = hz(a, 5); if (z > bz) { bz = z; best = a; } }
+    const vx = cx + RAD[5] * Math.cos(best), vy = cy + RAD[5] * Math.sin(best), vz = bz;
+    for (let j = 0; j < 34; j++) {
+      const ox = (r() - 0.5) * 1100, oy = (r() - 0.5) * 360, d2 = Math.abs(ox) / 550;
+      const sz = 80 + r() * 110, H = 120 + r() * 220 * (1.2 - d2);
+      K.box([vx + ox - sz / 2, vy + oy - sz / 2, vz - 200], [vx + ox + sz / 2, vy + oy + sz / 2, vz + H], r() < 0.7 ? 'plaster_white' : 'adobe', { col: false, color: 0.82 });
+    }
+    K.box([vx - 50, vy - 50, vz], [vx + 50, vy + 50, vz + 520], 'stone_block', { col: false, color: 0.82 });
+    K.box([vx - 600, vy - 220, vz - 100], [vx + 600, vy - 200, vz + 110], 'stone_block', { col: false, color: 0.8 });
+  }
+  K.skylineGroves = nGrove;
   K.skylineStats = { blocks: nBlocks, dishes: nDish };
 }

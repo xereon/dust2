@@ -32,7 +32,7 @@ try {
   const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
   page.on('console', (m) => { if (m.type() === 'error') errors.push('console.error: ' + m.text()); });
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
-  const q = new URLSearchParams({ harness: '1', pose: opt.pose || 't_spawn' });
+  const q = new URLSearchParams({ harness: '1', pose: opt.pose || 'qasr_plaza' });
   if (opt.live) q.set('live', '1');
   if (opt.query) for (const kv of String(opt.query).split('&')) { const [k, v = '1'] = kv.split('='); q.set(k, v); }
   if (opt.quality) q.set('quality', opt.quality);

@@ -6,7 +6,7 @@
 //   node tools/audiotest.mjs --no-browser     skip the Playwright part
 //   node tools/audiotest.mjs --out /tmp/audio
 //   node tools/audiotest.mjs --only xyz --no-browser --game   boot the real game with ?harness&audio and fire events
-//   ... --game --map qasr                                       same on Qasr (+ emitters, souk reverb, puddle steps)
+//   ... --game [--map qasr] [--pose qasr_wadi]                    Qasr (default map): + emitters, souk reverb, puddle steps
 //
 // Node renders the synthesis directly (the same modules the Worker runs; checked bit-identical
 // against an in-browser render). The Playwright page (tools/audiolab.html) then boots the real
@@ -273,7 +273,8 @@ if (opt.game) {
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
     page.on('pageerror', (e) => errors.push(e.message));
     const mapQ = opt.map ? `&map=${opt.map}` : '';
-    await page.goto(`http://127.0.0.1:${server.address().port}/index.html?harness=1&audio=1${mapQ}${opt.map ? '' : '&pose=t_spawn'}`);
+    const poseQ = opt.pose ? `&pose=${opt.pose}` : ''; // Qasr is the default map: legacy poses would misplace the camera
+    await page.goto(`http://127.0.0.1:${server.address().port}/index.html?harness=1&audio=1${mapQ}${poseQ}`);
     await page.waitForFunction(() => window.__READY || window.__BOOT_ERROR, null, { timeout: 300000, polling: 500 });
     const boot = await page.evaluate(() => ({ err: window.__BOOT_ERROR || null, failures: window.World?.bootFailures || [], map: window.World?.map?.name }));
     check(!boot.err && !boot.failures.length, `game booted (map ${boot.map}${boot.err ? `, error ${boot.err}` : ''}${boot.failures.length ? `, failures ${boot.failures.join('; ')}` : ''})`);
@@ -328,7 +329,7 @@ if (opt.game) {
     check(r.playedDuring >= 7, `game events produced sounds (${r.playedDuring} voices started)`);
     check(r.ctx === 'running', `context running (${r.ctx})`);
     check(r.charge, 'bomb_planted starts the breach-charge cadence');
-    if (opt.map === 'qasr') {
+    if (opt.map === 'qasr' || !opt.map) {
       check(!!r.qasr, 'Qasr callouts visible to audio');
       if (r.qasr) {
         const ty = Object.keys(r.qasr.emitterTypes).map((k) => k.replace('*', ''));
