@@ -531,8 +531,8 @@ console.log('\n# Render interpolation (144/165 Hz display, 128 Hz ticks)');
 
 console.log('\n# Real de_dust2 collision (random walkers)');
 try {
-  const { buildDust2 } = await import('../src/map/dust2.js');
-  const map = await buildDust2({ textures: null, props: null });
+  const { buildMap } = await import('../src/map/qasr.js');
+  const map = await buildMap({ textures: null, props: null });
   World.collision = map.collision; World.entities.length = 0;
   let seed = 4242; const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
   const spawns = [...map.spawns.T, ...map.spawns.CT];

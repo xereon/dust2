@@ -1,4 +1,4 @@
-// Node sim: 5v5 bots headless. Synthetic mini-Dust by default; --real uses src/map/dust2.js and
+// Node sim: 5v5 bots headless. Synthetic mini-Dust by default; --real uses src/map/qasr.js and
 // --full runs the real WeaponSystem + FX + MatchController (rounds, economy, bomb). --check makes
 // it a pass/fail regression test.
 //   node --import ./tools/three-resolve.mjs tools/ai_simtest.mjs [seconds] [difficulty|Tdiff,CTdiff] [--real] [--full] [--money=N] [--check]
@@ -56,7 +56,7 @@ const isMain = process.argv[1] && process.argv[1].endsWith('ai_simtest.mjs');
 if (isMain) {
   const SECS = +(process.argv[2] || 90), DIFF = process.argv[3] || 'normal';
   const REAL = process.argv.includes('--real');
-  const map = REAL ? await (await import('../src/map/dust2.js')).buildDust2({ textures: null, props: null }) : miniDust();
+  const map = REAL ? await (await import('../src/map/qasr.js')).buildMap({ textures: null, props: null }) : miniDust();
   World.map = map; World.collision = map.collision;
   const FULL = process.argv.includes('--full');
   const money = (process.argv.find((a) => a.startsWith('--money=')) || '').slice(8);

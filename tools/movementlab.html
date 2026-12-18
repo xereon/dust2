@@ -35,8 +35,8 @@ try {
   const T = await import('../src/art/textures.js');
   if (T?.TextureLib?.ready) await T.TextureLib.ready;
 } catch (e) { console.warn('textures unavailable', e); }
-const { buildDust2 } = await import('../src/map/dust2.js');
-const map = await buildDust2();
+const { buildMap } = await import('../src/map/qasr.js');
+const map = await buildMap();
 scene.add(map.root);
 World.map = map; World.collision = map.collision;
 scene.background = new THREE.Color(map.ambient.sky);

@@ -6,9 +6,9 @@ import { gameMovement } from '../src/player/movement.js';
 import { IN_FORWARD, IN_BACK, IN_MOVELEFT, IN_MOVERIGHT, IN_JUMP, IN_DUCK, IN_SPEED, newCmd } from '../src/core/input.js';
 
 const secs = +process.argv[2] || 20, walkers = +process.argv[3] || 10;
-const { buildDust2 } = await import('../src/map/dust2.js');
+const { buildMap } = await import('../src/map/qasr.js');
 const t0 = performance.now();
-const map = await buildDust2({ textures: null, props: null });
+const map = await buildMap({ textures: null, props: null });
 console.log(`map built in ${(performance.now() - t0).toFixed(0)} ms, ${map.collision.brushes.length} brushes`);
 World.collision = map.collision; World.map = map;
 const TICK = 1 / 128;

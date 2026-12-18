@@ -1,4 +1,4 @@
-// Headless full-match integration: real Dust II map + nav + Player + WeaponSystem + bots +
+// Headless full-match integration: real Qasr map + nav + Player + WeaponSystem + bots +
 // MatchController, no rendering. Checks the round loop, economy and bomb flow end to end.
 //   node --import ./tools/three-resolve.mjs tools/game_matchsim.mjs [minutes=6] [--verbose]
 import * as THREE from 'three';
@@ -10,9 +10,7 @@ const VERBOSE = process.argv.includes('--verbose');
 World.harness = false;
 World.params = new URLSearchParams('');
 const t0 = performance.now();
-const MAPKEY = process.argv.includes('--map') ? process.argv[process.argv.indexOf('--map') + 1] : 'qasr';
-const MM = await import(MAPKEY === 'qasr' ? '../src/map/qasr.js' : '../src/map/dust2.js');
-const map = await (MM.buildMap || MM.buildDust2)({ textures: null, props: null });
+const map = await (await import('../src/map/qasr.js')).buildMap({ textures: null, props: null });
 World.map = map; World.collision = map.collision;
 World.scene = new THREE.Scene(); World.camera = new THREE.PerspectiveCamera(74, 16 / 9, 1, 12000);
 World.viewScene = new THREE.Scene(); World.viewCamera = new THREE.PerspectiveCamera(68, 16 / 9, 0.1, 200);

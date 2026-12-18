@@ -2,8 +2,8 @@
 //   node --import ./tools/three-resolve.mjs tools/renderlab_nantest.mjs
 import * as THREE from 'three';
 globalThis.self ??= globalThis;
-const { buildDust2 } = await import('../src/map/dust2.js');
-const map = await buildDust2();
+const { buildMap } = await import('../src/map/qasr.js');
+const map = await buildMap();
 let bad = 0;
 const src = new THREE.Vector3(), out = [];
 map.root.updateMatrixWorld(true);
