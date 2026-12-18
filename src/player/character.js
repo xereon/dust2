@@ -46,8 +46,13 @@ function teamAssets(team) {
   // high / ultra bake the atlas at 2048² (4x texels: legible weave, seams and eyes up close)
   const atlasSize = World.quality === 'low' || World.quality === 'medium' ? 1024 : 2048;
   const layout = layoutAtlas(mb0, atlasSize);
+  const local1 = Float32Array.from(mb1.uv);            // island-local inches, before the remap
   layout.remap(mb1);
   const geo = [mb0.build(), mb1.build()];
+  // island-local world-unit UVs drive a tiled weave detail normal (resolution independent of the
+  // atlas: a thread every ~0.08" however large the garment's atlas island is)
+  geo[0].setAttribute('agLocal', new THREE.Float32BufferAttribute(mb0.localUV, 2));
+  geo[1].setAttribute('agLocal', new THREE.Float32BufferAttribute(local1, 2));
   const vcol = vertexPaint(mb0);
   geo[0].setAttribute('color', new THREE.BufferAttribute(vcol, 3));
   // LOD1 has different vertices: sample LOD0 colours by nearest bind position per island
@@ -97,8 +102,54 @@ function teamAssets(team) {
  * terminator) plus a thin back-scatter rim. Inserted after the direct-light loop so it composes
  * with the renderer's own lighting patch (which replaces only the include itself).
  */
+let weaveTex = null;
+/** Tileable 128² twill weave normal map (8 x 8 threads per tile). */
+function weaveNormal() {
+  if (weaveTex) return weaveTex;
+  const N = 128, h = new Float32Array(N * N), d = new Uint8Array(N * N * 4);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const u = (x / N) * 8, v = (y / N) * 8;
+    const iu = Math.floor(u), iv = Math.floor(v), fu = u - iu, fv = v - iv;
+    const over = ((iu + iv * 2) % 4) < 2;           // 2/2 twill: diagonal wales
+    const a = Math.sin(Math.PI * fv), b = Math.sin(Math.PI * fu);
+    h[y * N + x] = over ? a * 0.9 + b * 0.25 : b * 0.9 + a * 0.25;
+  }
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const dx = (h[y * N + ((x + 1) % N)] - h[y * N + ((x - 1 + N) % N)]) * 2.2;
+    const dy = (h[((y + 1) % N) * N + x] - h[((y - 1 + N) % N) * N + x]) * 2.2;
+    const l = Math.hypot(dx, dy, 1), i = (y * N + x) * 4;
+    d[i] = (-dx / l * 0.5 + 0.5) * 255; d[i + 1] = (-dy / l * 0.5 + 0.5) * 255; d[i + 2] = (1 / l * 0.5 + 0.5) * 255; d[i + 3] = 255;
+  }
+  weaveTex = new THREE.DataTexture(d, N, N);
+  weaveTex.wrapS = weaveTex.wrapT = THREE.RepeatWrapping;
+  weaveTex.generateMipmaps = true; weaveTex.minFilter = THREE.LinearMipmapLinearFilter; weaveTex.magFilter = THREE.LinearFilter;
+  weaveTex.anisotropy = 4; weaveTex.needsUpdate = true;
+  return weaveTex;
+}
+
 function skinShading(m) {
+  const agWeave = { value: weaveNormal() };
   m.onBeforeCompile = (sh) => {
+    sh.uniforms.agWeave = agWeave;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec2 agLocal;\nvarying vec2 vAgLocal;')
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvAgLocal = agLocal;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D agWeave;\nvarying vec2 vAgLocal;')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+#if defined( USE_NORMALMAP_TANGENTSPACE ) && defined( USE_ROUGHNESSMAP )
+  {
+    // cloth weave detail: only where the atlas says rough, non-metal, non-skin (i.e. fabric)
+    vec4 agO = texture2D( roughnessMap, vRoughnessMapUv );
+    float agCloth = ( 1.0 - agO.b ) * ( 1.0 - agO.a ) * smoothstep( 0.72, 0.86, agO.g );
+    if ( agCloth > 0.01 ) {
+      vec2 agUV = vAgLocal / 0.66;
+      vec3 agN = texture2D( agWeave, agUV ).xyz * 2.0 - 1.0;
+      mat3 agTBN = getTangentFrame( - vViewPosition, normal, agUV );
+      normal = normalize( normal + agTBN * vec3( agN.xy * 0.55 * agCloth, 0.0 ) );
+    }
+  }
+#endif`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>
 #if defined( USE_ROUGHNESSMAP ) && ( NUM_DIR_LIGHTS > 0 )
   {
@@ -117,7 +168,7 @@ function skinShading(m) {
   }
 #endif`);
   };
-  m.customProgramCacheKey = () => 'agentSkin1';
+  m.customProgramCacheKey = () => 'agentSkin2';
 }
 
 /**

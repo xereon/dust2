@@ -147,14 +147,17 @@ float density(vec3 q, bool wantLight, out vec4 light, out vec3 ambU, out vec3 am
     float big = smoothstep(0.2, 0.8, nb.r * 0.75 + nb.b * 0.25);
     float young = 1.0 - smoothstep(0.4, 2.5, ageMin);
     // ground creep: the base keeps spreading outward as a low skirt while the dome settles
-    float creep = smoothstep(0.5, 5.0, ageMin) * (1.0 - smoothstep(8.0, 50.0, hg)) * (1.0 - fire);
-    float rim = 1.0 - smoothstep(0.58 - 0.12 * young + 0.3 * creep, 1.06 + 0.25 * creep, e + (big - 0.5) * (0.7 + 0.25 * young));
+    float creep = smoothstep(0.5, 5.0, ageMin) * (1.0 - smoothstep(8.0, 40.0, hg)) * (1.0 - fire);
+    // solid core out to ~70% of the radius; only the shell is carved into lobes
+    float rim = 1.0 - smoothstep(0.68 - 0.1 * young + 0.12 * creep, 1.06 + 0.1 * creep, e + (big - 0.5) * (0.55 + 0.25 * young));
     gDbg = uDebug > 2.5 ? nb.b : uDebug > 1.5 ? nb.r : big;
     den *= rim;
     // fine erosion at the edges (wisps), solid core
     vec4 n2 = texture(tNoise, q * (1.0 / 125.0) + gWarp * 2.3 + vec3(uTime * 0.004, -rise * 2.5, 0.0));
-    float er = (1.0 - n2.g) * (0.38 + 0.2 * young) * (0.3 + 0.7 * smoothstep(0.25, 0.9, e));
-    den = clamp((den - er) / max(1.0 - er, 0.05), 0.0, 1.0) * (0.8 + 0.4 * n2.b);
+    float er = (1.0 - n2.g) * (0.4 + 0.2 * young) * smoothstep(0.45, 0.95, e);
+    den = clamp((den - er) / max(1.0 - er, 0.05), 0.0, 1.0) * mix(0.8 + 0.4 * n2.b, 1.0, 1.0 - smoothstep(0.4, 0.8, e));
+    // crisp boundary: no faint haze tail drifting over nearby facades
+    den *= smoothstep(0.03, 0.16, den);
   } else {
     den *= 1.0 - smoothstep(0.75, 1.02, e);
   }
@@ -227,7 +230,7 @@ void main() {
       float Ts = pow(max(lt.x, 1e-3), lightFade);
       if (uLocalShadow > 0.5) {
         float ds = density(q + uSunDir * 26.0, false, lt2, aU2, aD2, fire2);
-        Ts *= exp(-ds * uSigma * 26.0 * 1.8 * lightFade);
+        Ts *= exp(-ds * uSigma * 26.0 * 1.6 * lightFade);
       }
       float powder = 1.0 - 0.7 * exp(-den * 3.0);
       // lobe occlusion: smoke just above shades the ambient (creases between billows)
@@ -239,7 +242,7 @@ void main() {
       vec3 sunL = uSunCol * (Ts * phase * 0.5 * powder + pow(max(lt.x, 1e-3), 0.5 * lightFade) * 0.08);
       // ambient: GI irradiance above / below, sky visibility from the CPU, darker deep inside
       // multiple scattering keeps the shadow side luminous: ~3:1 lit/shadow, not black
-      vec3 amb = mix(aD, aU, clamp(lt.y * 1.1, 0.0, 1.0)) * (0.45 + 0.75 * lt.y) * (0.5 + 0.5 * ao);
+      vec3 amb = mix(aD, aU, clamp(lt.y * 1.1, 0.0, 1.0)) * (0.34 + 0.7 * lt.y) * (0.45 + 0.55 * ao);
       vec3 alb = mix(uAlbedo, vec3(0.16, 0.15, 0.14), fire);
       vec3 S = alb * (sunL + amb) / PI;
       L += T * S * (1.0 - tr);

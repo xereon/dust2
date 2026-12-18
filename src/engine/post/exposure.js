@@ -20,8 +20,9 @@ void main() {
   }
   s *= 0.25;
   // centre-weighted metering: the middle of the screen counts ~4x the corners
-  vec2 d = (vUv - 0.5) * vec2(1.2, 1.6);
-  float w = mix(0.25, 1.0, exp(-dot(d, d) * 3.0));
+  // strongly centre-weighted: what you look at (a bright doorway, a dark interior) drives it
+  vec2 d = (vUv - 0.5) * vec2(1.4, 1.9);
+  float w = mix(0.06, 1.0, exp(-dot(d, d) * 6.0));
   gl_FragColor = vec4(s * w, w, 0.0, 1.0);
 }`;
 

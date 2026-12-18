@@ -73,6 +73,7 @@ function lowWall(K, a, b, z, h, t = 14, mat = 'plaster_white') {
 }
 
 export function build(K) {
+  paving(K);
   wadi(K);
   westLane(K);
   objectiveA(K);
@@ -503,4 +504,46 @@ function citadel(K) {
   P(K, 'handCart', [1], 1700, 600, Z.b, 250);
   P(K, 'sacks', [4, false, 41], 1360, 760, Z.b, 0);
   P(K, 'bougainvillea', [160, 200, 13], 1800, 650, Z.b, W);
+}
+
+// ============================================================================ PAVING VARIETY
+/** Irregular patch of another stone laid into a floor (decal layer: no z-fight, no shadow). */
+function patch(K, mat, [cx, cy], z, r, seed, n = 14, col = 1) {
+  const R = rng(seed), P = [];
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2, k = 0.7 + 0.3 * R() + 0.12 * Math.sin(a * 3 + seed);
+    P.push([cx + Math.cos(a) * r * k, cy + Math.sin(a) * r * k * (0.75 + 0.25 * R()), z + 0.25]);
+  }
+  for (let i = 0; i < n; i++) K.poly(mat, orient([[cx, cy, z + 0.25], P[i], P[(i + 1) % n]], [0, 0, 1]), { col, normal: [0, 0, 1] });
+}
+/** Worn lane: a ribbon along a polyline where traffic has polished and lightened the stone. */
+function lane(K, mat, pts, z, w, col = 1.12) {
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [ax, ay] = pts[i], [bx, by] = pts[i + 1];
+    const dx = bx - ax, dy = by - ay, l = Math.hypot(dx, dy), nx = -dy / l, ny = dx / l;
+    const n = Math.max(1, Math.round(l / 60));
+    for (let j = 0; j < n; j++) {
+      const t0 = j / n, t1 = (j + 1) / n;
+      const w0 = w * (0.8 + 0.2 * Math.sin(i * 3 + j * 1.7)), w1 = w * (0.8 + 0.2 * Math.sin(i * 3 + (j + 1) * 1.7));
+      const p0 = [ax + dx * t0, ay + dy * t0], p1 = [ax + dx * t1, ay + dy * t1];
+      const Q = [[p0[0] - nx * w0 / 2, p0[1] - ny * w0 / 2, z + 0.18], [p1[0] - nx * w1 / 2, p1[1] - ny * w1 / 2, z + 0.18], [p1[0] + nx * w1 / 2, p1[1] + ny * w1 / 2, z + 0.18], [p0[0] + nx * w0 / 2, p0[1] + ny * w0 / 2, z + 0.18]];
+      K.poly(mat, orient(Q, [0, 0, 1]), { col: (p) => col * (0.97 + 0.03 * Math.sin(p[0] * 0.05 + p[1] * 0.07)), normal: [0, 0, 1] });
+    }
+  }
+}
+function paving(K) {
+  // A court: flagstone with relaid cobble and sett patches, a worn lane gate -> fountain -> stair
+  for (const [c, r, m, sd] of [[[-1820, -40], 70, 'cobblestone#decal', 1], [[-1150, 480], 80, 'paving_setts#decal', 2], [[-1560, 200], 55, 'cobblestone#decal', 3],
+    [[-1100, 120], 60, 'paving_setts#decal', 4], [[-1700, 520], 50, 'stone_block#decal', 5], [[-1300, -60], 45, 'cobblestone#decal', 6]]) patch(K, m, c, Z.a, r, sd);
+  lane(K, 'flagstone#decal', [[-1610, -100], [-1560, 60], [-1500, 200], [-1575, 420], [-1575, 480]], Z.a, 70);
+  lane(K, 'flagstone#decal', [[-1000, 60], [-1200, 120], [-1300, 200]], Z.a, 54, 1.08);
+  // Citadel: big flagstones with patched slabs; lanes from the spawn to the three gates
+  for (const [c, r, m, sd] of [[[-300, 1300], 90, 'stone_block#decal', 7], [[260, 1560], 80, 'paving_setts#decal', 8], [[350, 1200], 60, 'cobblestone#decal', 9],
+    [[-420, 1420], 55, 'stone_block#decal', 10]]) patch(K, m, c, Z.cit, r, sd);
+  lane(K, 'flagstone#decal', [[0, 1450], [-205, 1200], [-205, 1100]], Z.cit, 80);
+  lane(K, 'flagstone#decal', [[0, 1450], [-450, 1380], [-560, 1375]], Z.cit, 70, 1.08);
+  lane(K, 'flagstone#decal', [[0, 1450], [420, 1270], [560, 1250]], Z.cit, 70, 1.08);
+  // Olive Yard: cobbles with a few flagstone and sett patches, a lane steps -> gate
+  for (const [c, r, m, sd] of [[[-1550, -820], 70, 'flagstone#decal', 11], [[-1180, -520], 60, 'paving_setts#decal', 12], [[-1600, -420], 50, 'flagstone#decal', 13]]) patch(K, m, c, Z.a, r, sd);
+  lane(K, 'cobblestone#decal', [[-1330, -950], [-1480, -720], [-1600, -450], [-1610, -260]], Z.a, 76);
 }

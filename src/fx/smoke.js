@@ -26,7 +26,7 @@ export const SMOKE = {
   PER: 160,             // max billboards per volume
   MAX: 5,               // simultaneous smokes
   POPS: 48,             // flood-fill expansions per update (deterministic)
-  MFP: 30,              // mean free path (u) at full density, for occlusion
+  MFP: 20,              // mean free path (u) at full density (gameplay occlusion AND the raymarch)
 };
 const { CELL, GX, GY, GZ } = SMOKE;
 const NCELL = GX * GY * GZ;
@@ -362,7 +362,7 @@ export class SmokeVolume {
       }
       const hf = Math.min(1, Math.max(0, (_a.y - this.groundY) / 140));
       // ~2x extinction toward the sun: a clearly lit half and a shadowed half
-      const sun = Math.exp(-tau * SIG_CELL * 1.7) * ws;
+      const sun = Math.exp(-tau * SIG_CELL * 1.6) * ws;
       const sky = Math.exp(-up * 0.45) * sk * (0.7 + 0.3 * hf);
       const i = c % GX, k = ((c / GX) | 0) % GZ, j = (c / (GX * GZ)) | 0;
       const o = vr.texel(s, i, j, k);
@@ -431,7 +431,7 @@ export class SmokeVolume {
     const r = this.revealT(d);
     const f = this.fadeT(d, c);
     // same shape as the raymarch: reveal front, dissipation, noise-free rim falloff, blasts
-    const rim = this.kind ? this.densityScale : 1 - smooth(0.58, 1.06, d / Math.max(this.maxD, 1));
+    const rim = this.kind ? this.densityScale : 1 - smooth(0.68, 1.06, d / Math.max(this.maxD, 1));
     return smooth(r - 0.15, r + 0.45, t) * (1 - smooth(f, f + 1.8, t)) * rim * this.occf[c] * this.sys.blastFactor(this.cellCenter(c, _d), t);
   }
 
@@ -486,7 +486,7 @@ export class SmokeVolume {
 export class SmokeSystem {
   constructor(scene, atlas) {
     this.now = 0;
-    this.vr = new SmokeVolumeRenderer(scene, { GX, GY, GZ, CELL, MAXDIST: SMOKE.MAXDIST });
+    this.vr = new SmokeVolumeRenderer(scene, { GX, GY, GZ, CELL, MAXDIST: SMOKE.MAXDIST, MFP: SMOKE.MFP });
     this.volumetric = true;
     this.cap = SMOKE.MAX * SMOKE.PER;
     const V = this.cap * 4;

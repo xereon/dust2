@@ -97,12 +97,15 @@ export function buildSidearm(b, o) {
     // ridges proud of the flank; 'slots' rake them forward, 'scallops' make them short and round
     const cuts = o.cuts || 'ribs';
     if (cuts !== 'none') {
-      const rake = cuts === 'slots' ? -20 : 0, n = cuts === 'scallops' ? 6 : 9, pitch = cuts === 'scallops' ? 0.2 : 0.13;
-      const hgt = cuts === 'scallops' ? Hh * 0.45 : Hh * 0.62;
-      const ridge = cuts === 'scallops' ? G.capsule(0.05, hgt, { cap: 3, rad: 8, axis: 'y' }) : box(0.05, hgt, 0.06, { r: 0.022, bseg: 2 });
-      const rear = (u0, cnt) => { for (let i = 0; i < cnt; i++) for (const sx of [1, -1]) b.add(o.slide, ridge, { p: [sx * (W / 2 + 0.01), vb + Hh * 0.47, -(u0 + i * pitch)], r: [rake, 0, 0], s: cuts === 'scallops' ? [0.6, 1, 1] : 1, c: 0xd8d8d8 }); };
-      rear(0.3, n);
-      if (cuts !== 'scallops') rear(L - 1.5, 5);
+      // angled grooves: thin raked fins with deep V gaps between them (light falls into the
+      // gaps, so they read as cut grooves); 'scallops' = shorter, fewer, wider-spaced cuts
+      const rake = cuts === 'slots' ? -28 : cuts === 'scallops' ? -36 : -18;
+      const n = cuts === 'scallops' ? 7 : 10, pitch = cuts === 'scallops' ? 0.16 : 0.11;
+      const hgt = cuts === 'scallops' ? Hh * 0.5 : Hh * 0.62;
+      const fin = G.deform(box(0.06, hgt, 0.07, { r: 0.012, bseg: 2 }), (v) => { v.z *= 1 - 0.55 * Math.max(0, v.x / 0.03); }, 40);
+      const rows = (u0, cnt) => { for (let i = 0; i < cnt; i++) for (const sx of [1, -1]) b.add(o.slide, fin, { p: [sx * (W / 2 + 0.005), vb + Hh * 0.47, -(u0 + i * pitch)], r: [rake, 0, 0], s: [sx, 1, 1], c: 0xe0e0e0 }); };
+      rows(0.28, n);
+      if (cuts !== 'scallops') rows(L - 1.35, 6);
     }
     // ejection port (right) with the barrel hood inside + lit rim
     const p0 = L * 0.34, p1 = L * 0.56;

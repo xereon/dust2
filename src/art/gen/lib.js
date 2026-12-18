@@ -74,7 +74,12 @@ float limePlaster(vec2 uv, vec4 L, vec4 L2, vec3 pc0, vec3 pc1, float loss, floa
   float grain = fbmU(uv, 90.0, 2, 0.6, s + 3.0);
   float peel = gnU(uv, 200.0, s + 4.0);
   float tro = fbm(uv * vec2(6.0, 48.0), vec2(6.0, 48.0), 2, 0.5, s + 5.0);
-  float hP = 0.6 + L2.x + 0.02 * grain + 0.006 * peel + 0.01 * tro;
+  // lime-wash streaks: each coat is brushed on vertically and weathers in drips, so the
+  // finish carries long vertical streaks (~6u wide, ~80u long) in relief, value and gloss
+  float strk = fbm(uv * vec2(40.0, 3.0) + vec2(0.3 * L.y, 0.0), vec2(40.0, 3.0), 3, 0.5, s + 30.0);
+  float strk2 = fbm(uv * vec2(110.0, 8.0), vec2(110.0, 8.0), 2, 0.5, s + 31.0);
+  float burn = smoothstep(0.1, 0.6, fbmU(uv, 5.0, 3, 0.5, s + 32.0));   // trowel-burnished patches
+  float hP = 0.6 + L2.x + 0.02 * grain + 0.006 * peel + 0.01 * tro + 0.016 * strk + 0.006 * strk2;
 
   // few, large clustered losses with soft feathered edges (no secondary chip scatter:
   // that read as leopard spots); thin plaster step so edges don't emboss
@@ -98,10 +103,11 @@ float limePlaster(vec2 uv, vec4 L, vec4 L2, vec3 pc0, vec3 pc1, float loss, floa
   pc *= mix(vec3(1.0), vec3(0.83, 0.81, 0.77), L.z * stain);
   pc *= mix(vec3(1.0), vec3(0.87, 0.86, 0.83), L.w * stain * 0.8);
   pc *= mix(vec3(1.0), vec3(0.9, 0.88, 0.84), halo * halo * 0.7);
+  pc *= 0.965 + 0.07 * strk + 0.025 * strk2;
 
   o.h = mix(hP, mix(hR, hB, lostR), lostP);
   o.col = mix(pc, mix(cR, cB, lostR), lostP);
-  o.rough = mix(0.88 - 0.04 * sat(tro) + 0.03 * L.z, mix(rR, rB, lostR), lostP);
+  o.rough = mix(0.86 - 0.04 * sat(tro) + 0.03 * L.z + 0.08 * strk - 0.14 * burn, mix(rR, rB, lostR), lostP);
   return 1.0 - lostP;
 }
 

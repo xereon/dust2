@@ -219,8 +219,8 @@ export function bigDoorMetal(w = 128, h = 128, openAmount = 0, opts = {}) {
  * windowShutters(w, h, open, color): pair of louvred wooden shutters for a w × h window whose
  * bottom-centre is the origin; wall face at z = 0. open: 0 closed .. 1 folded flat against the wall.
  */
-export function windowShutters(w = 40, h = 60, open = 1, color = 'green') {
-  const pb = new PropBuilder('windowShutters', `${w}:${h}:${color}`);
+export function windowShutters(w = 40, h = 60, open = 1, color = 'green', broken = 0) {
+  const pb = new PropBuilder('windowShutters', `${w}:${h}:${color}:${open}:${broken}`);
   const W = `woodpaint:${color}:0.85`, T = 1.3, sw = w / 2 - 0.3;
   for (const side of [-1, 1]) {
     const s = -side, hx = side * w / 2;
@@ -236,6 +236,7 @@ export function windowShutters(w = 40, h = 60, open = 1, color = 'green') {
       const n = Math.floor((b - a) / 2.5);
       for (let i = 0; i < n; i++) {
         const y = a + (i + 0.5) * ((b - a) / n);
+        if (broken && pb.rand.next() < broken) continue;   // missing louvre
         const Ms = M.clone().multiply(mat(0, y, T / 2, -0.75, 0, 0));
         board(pb, W, R(st - 0.2, -1.6, sw - st + 0.2, 1.6), -0.15, 0.3, Ms, { chamfer: 0, vary: 0.04 });
       }

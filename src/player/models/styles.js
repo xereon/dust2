@@ -22,7 +22,7 @@ const tri = (x) => Math.abs(frac(x) - 0.5) * 2;   // triangle wave 0..1
 
 // colour constants (hoisted so paint loops do not allocate)
 const C_DARK = [0.03, 0.025, 0.02];
-const C_SCLERA = [0.78, 0.74, 0.69];
+const C_SCLERA = [0.86, 0.83, 0.78];
 const C_CATCH = [1.0, 0.98, 0.95];
 const C_LASH = [0.07, 0.05, 0.04];
 const C_BLACK = [0.06, 0.06, 0.065];
@@ -107,7 +107,7 @@ function facePaint(o) {
     if (Math.abs(mx) < 0.62 && my > -0.36 && my < 0.24) {
       const w = 1 - (mx / 0.62) ** 2;
       const up = my > 0 ? my < 0.2 * w + 0.02 : false, lo = my <= 0 && my > -0.32 * w;
-      if (up || lo) { mix3(ctx, lip, 0.55 * Math.sqrt(w)); ctx.rough = 0.42; if (lo) ctx.h += 0.012 * w; }
+      if (up || lo) { mix3(ctx, lip, 0.72 * Math.sqrt(w)); ctx.rough = 0.42; if (lo) ctx.h += 0.012 * w; }
       if (Math.abs(my) < 0.03 * (0.4 + w)) { groove(ctx, 0.55, 0.02); }
     }
     // nostrils
@@ -119,10 +119,10 @@ function facePaint(o) {
       const ed = Math.hypot(dx / 0.5, (dy - 0.02 * dx) / ry);
       // brow: tapering band, thick at the inner end, arching over the eye
       const by = dy - (0.58 - 0.18 * dx * dx + 0.04 * dx);
-      const bw = 0.1 * (1.1 - 0.5 * (dx + 0.5));
+      const bw = 0.13 * (1.1 - 0.5 * (dx + 0.5));
       if (dx > -0.58 && dx < 0.68 && Math.abs(by) < bw) {
         const hairs = 0.6 + 0.4 * Math.sin((dx * 2.5 + by * 6) * 30);
-        mix3(ctx, brow, 0.85 * hairs); ctx.rough = 0.8; ctx.h += 0.008; ctx.sss *= 0.3;
+        mix3(ctx, brow, 0.95 * (0.7 + 0.3 * hairs)); ctx.rough = 0.8; ctx.h += 0.008; ctx.sss *= 0.3;
       }
       if (ed < 1) {
         const ix = dx + 0.02, iy = dy;

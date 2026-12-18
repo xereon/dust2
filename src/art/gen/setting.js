@@ -360,10 +360,13 @@ void surface(vec2 uv, inout Surf o) {
   float stone = pillow(c.edge - 0.002, 0.02);                      // masonry under the wash
   float bump = fbmU(uv + c.rnd, 8.0, 3, 0.5, 4.0);
   float brush = fbm(uv * vec2(24.0, 6.0) + 0.3 * vec2(L.y, L2.z), vec2(24.0, 6.0), 3, 0.5, 5.0);
+  float strk = fbm(uv * vec2(40.0, 3.0), vec2(40.0, 3.0), 3, 0.5, 8.0);       // vertical drip streaks
+  float burn = smoothstep(0.1, 0.6, fbmU(uv, 5.0, 3, 0.5, 9.0));
   float grain = fbmU(uv, 90.0, 2, 0.6, 6.0);
-  float h = 0.6 * stone + 0.12 * bump + 0.02 * brush + 0.01 * grain + L2.x * 0.5;
+  float h = 0.6 * stone + 0.12 * bump + 0.02 * brush + 0.016 * strk + 0.01 * grain + L2.x * 0.5;
   float thin = smoothstep(0.35, 0.75, fbmU(uv, 10.0, 4, 0.5, 7.0) + 0.6 * (1.0 - stone) - 0.3 * L.y);
-  vec3 wash = mix(${C('#ece8de')}, ${C('#e2ddd0')}, sat(brush * 0.8 + 0.5));
+  vec3 wash = mix(${C('#e2ddd2')}, ${C('#d6d0c2')}, sat(brush * 0.8 + 0.5));
+  wash *= 0.965 + 0.07 * strk;
   vec3 under = mix(${C('#c9b99c')}, ${C('#b8a688')}, sat(bump + 0.5));
   vec3 col = mix(wash, under, thin * 0.4);
   col *= 0.975 + 0.03 * grain;
@@ -371,7 +374,7 @@ void surface(vec2 uv, inout Surf o) {
   col *= mix(vec3(1.0), vec3(0.9, 0.88, 0.85), L.w * 0.3);
   o.h = h;
   o.col = col;
-  o.rough = 0.9 + 0.05 * thin;
+  o.rough = 0.84 + 0.05 * thin + 0.08 * strk - 0.12 * burn;
 }
 `,
 };

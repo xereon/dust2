@@ -79,6 +79,16 @@ for (const [k, [depth, hr, hm]] of Object.entries(POM)) {
   if (hr != null && d.blendDepth != null) d.blendDepth /= hr;
 }
 
+// Whitewash family: sunlit lime must stay below ~0.75 linear or it clips with no detail;
+// stronger relief + detail grain so the streaked finish reads in full sun.
+for (const k of ['plaster_white', 'limewash', 'plaster_trim', 'plaster_band_teal', 'plaster_band_ochre']) {
+  const d = DEFS[k];
+  if (!d) continue;
+  d.albedoMax = 0.75;
+  d.normal = Math.max(d.normal ?? 1, 1.25);
+  d.detailStrength = 0.85;
+}
+
 export const DECALS = DECAL_DEFS;
 export const DETAIL = DETAIL_DEF;
 export const DETAILS = DETAILS_DEF;

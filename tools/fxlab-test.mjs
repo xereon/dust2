@@ -31,6 +31,15 @@ for (const y of [4, 0.5, -2, 12]) {
   check(v2.nfilled > 600, `smoke spawned at floor+${y} fills (${v2.nfilled} voxels)`);
 }
 
+// ---- core reaches optical depth > 4 within 1.5 s (critic r2 #13) ----
+{
+  const s3 = new SmokeSystem(null, null);
+  s3.spawn(v3(-300, 2, 300), 0, rng(5));
+  for (let i = 0; i < 90; i++) s3.update(1 / 60, i / 60, null);
+  const tau = s3.opticalDepth(v3(-300, 64, 0), v3(-300, 64, 600), 1.5);
+  check(tau > 4, `core optical depth at 1.5 s > 4 (${tau.toFixed(2)})`);
+}
+
 // ---- smoke in the open ----
 const sys = new SmokeSystem(null, null);
 const R = rng(1);

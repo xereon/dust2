@@ -95,6 +95,14 @@ ${vm ? 'rpSunVis = rpVMSun;' : `
     #endif
   }
   #pragma unroll_loop_end
+  #if defined( RP_FOLIAGE ) && defined( USE_SHADOWMAP ) && ( NUM_DIR_LIGHT_SHADOWS > 0 )
+  {
+    // leaves: wrap + transmission (~0.3 of the sun on every face, shadowed as seen from the sun)
+    vec3 rpFN = dot(rpGN, rpSunDir) < 0.0 ? -rpGN : rpGN;
+    float rpFV = rpSunShadow(rpWP, rpFN, vViewPosition.z, rpSunDir) * smoothstep(0.002, 0.014, rpSkyVis);
+    reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * directionalLights[0].color * rpFV * 0.3;
+  }
+  #endif
 #endif
 `;
   const post = /* glsl */`
@@ -214,7 +222,7 @@ if (any(isnan(outgoingLight)) || any(isinf(outgoingLight))) {
 `;
 
 /** Patch a compiled-shader object in place. Returns false if the material isn't lit. */
-export function patchShader(shader, vm) {
+export function patchShader(shader, vm, foliage = false) {
   if (!LFB_WORLD || !shader.fragmentShader.includes('#include <lights_fragment_begin>')) return false;
   const U = shader.uniforms;
   for (const k in lightUniforms) if (lightUniforms[k]) U[k] = lightUniforms[k];
@@ -226,6 +234,7 @@ export function patchShader(shader, vm) {
   fs = fs.replace('#include <lights_fragment_begin>', vm ? LFB_VM : LFB_WORLD);
   fs = fs.replace('#include <lights_fragment_maps>', LFM);
   if (!vm) fs = fs.replace('#include <opaque_fragment>', ALPHA_OUT);
+  if (!vm && foliage) fs = '#define RP_FOLIAGE\n' + fs;
   shader.fragmentShader = fs;
   return true;
 }
@@ -252,24 +261,27 @@ export function setupMaterial(m, vm = false, version = 1) {
     if (desc && desc.set) {
       // TextureLib-style chaining property: assigning appends us after the owner's patch
       const base = prevKey === protoKey ? '' : prevKey.call(m);
-      m.onBeforeCompile = function (s, r) { (m.userData.rpPatched?.startsWith('vm') ? patchVM : patchWorld)(s, r); };
-      m.customProgramCacheKey = () => `${base}|rp:${m.userData.rpPatched}|${shadowConfig.pcf}`;
+      m.onBeforeCompile = function (s, r) { (m.userData.rpPatched?.startsWith('vm') ? patchVM : patchWorld)(s, r, m); };
+      m.customProgramCacheKey = () => `${base}|rp:${m.userData.rpPatched}|${shadowConfig.pcf}|${isFoliage(m) ? 'f' : ''}`;
     } else {
       const prev = typeof m.onBeforeCompile === 'function' && m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile
         ? m.onBeforeCompile : null;
       const base = prevKey === protoKey ? (prev ? prev.toString() : '') : prevKey.call(m);
       m.onBeforeCompile = function (s, r) {
         if (prev) prev.call(this, s, r);
-        (m.userData.rpPatched?.startsWith('vm') ? patchVM : patchWorld)(s, r);
+        (m.userData.rpPatched?.startsWith('vm') ? patchVM : patchWorld)(s, r, m);
       };
-      m.customProgramCacheKey = () => `${base}|rp:${m.userData.rpPatched}|${shadowConfig.pcf}`;
+      m.customProgramCacheKey = () => `${base}|rp:${m.userData.rpPatched}|${shadowConfig.pcf}|${isFoliage(m) ? 'f' : ''}`;
     }
   }
   m.needsUpdate = true;
   return true;
 }
 
-function patchWorld(shader) { patchShader(shader, false); }
+// leaves / vines / palm fronds / grass get wrap + transmission (by name or userData.foliage)
+const FOLIAGE_RE = /foliage|frond|leaf|leaves|bougain|vine|palm|grass|shrub|hedge|agave|ivy/i;
+function isFoliage(m) { return !!(m && (m.userData?.foliage || FOLIAGE_RE.test(m.name || ''))); }
+function patchWorld(shader, r, m) { patchShader(shader, false, isFoliage(m)); }
 function patchVM(shader) { patchShader(shader, true); }
 
 /** Traverse an object tree and hook every lit material. Returns count of new materials. */

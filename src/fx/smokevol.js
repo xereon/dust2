@@ -56,7 +56,7 @@ export class SmokeVolumeRenderer {
       uSunDir: { value: new THREE.Vector3() }, uSunCol: shared.uSunCol,
       uAlbedo: { value: new THREE.Vector3(0.78, 0.77, 0.75) },
       uTime: shared.uTime, uFrame: { value: 0 },
-      uSteps: { value: 48 }, uSigma: { value: 1 / 30 }, uDetail: { value: 1 }, uLocalShadow: { value: 1 },
+      uSteps: { value: 48 }, uSigma: { value: 1 / (dims.MFP || 20) }, uDetail: { value: 1 }, uLocalShadow: { value: 1 },
       uFog: { value: new THREE.Vector4(0, 0, 0, 0) }, uDebug: { value: 0 },
     };
     this.marchMat = new THREE.ShaderMaterial({

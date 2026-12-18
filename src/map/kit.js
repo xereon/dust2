@@ -168,6 +168,10 @@ export class Kit {
       if (variant && PAINT[variant] != null) m.color.multiply(new THREE.Color(PAINT[variant]));
     }
     // surface-finish variants: never mutate the shared TextureLib instance
+    if (variant === 'glass') {
+      // dark, mirror-smooth window glass (reflects the sky through env/SSR); no maps needed
+      return new THREE.MeshStandardMaterial({ color: 0x2a3238, roughness: 0.08, metalness: 0.0, envMapIntensity: 1.6, vertexColors: true });
+    }
     if (variant === 'polish' || variant === 'wet' || variant === 'glaze') {
       m = m.clone();
       if (variant === 'polish') { m.roughness = 0.42; m.envMapIntensity = 1.25; }

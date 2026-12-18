@@ -27,8 +27,8 @@ const SURF_ALBEDO = {
 const PRESETS = {
   low:    { voxel: 48, sh: 96, sv: 64, rays: 32, iters: 2, steps: 64 },
   medium: { voxel: 32, sh: 80, sv: 56, rays: 48, iters: 2, steps: 80 },
-  high:   { voxel: 32, sh: 64, sv: 48, rays: 64, iters: 2, steps: 80 },
-  ultra:  { voxel: 24, sh: 56, sv: 40, rays: 96, iters: 3, steps: 128 },
+  high:   { voxel: 32, sh: 48, sv: 48, rays: 64, iters: 2, steps: 80 },
+  ultra:  { voxel: 24, sh: 32, sv: 40, rays: 96, iters: 3, steps: 128 },
 };
 
 // ---------------------------------------------------------------------------------------

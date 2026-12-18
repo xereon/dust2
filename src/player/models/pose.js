@@ -143,6 +143,14 @@ export class Animator {
     this.recoil = 0; this.reloadT = -1; this.reloadDur = 2.4; this.drawT = 1;
     this.kind = 'rifle'; this.prevKind = 'rifle'; this.kindBlend = 1;
     this.turnLift = 0; this.time = Math.random() * 10; this.init = false;
+    // per-agent body style so a squad doesn't share one crouch / one idle: crouch depth and
+    // forward lean, kneeling vs squatting back leg, stance width and stagger, head cant
+    const rs = Math.random;
+    this.sv = {
+      duckH: 23.2 + (rs() - 0.5) * 4.0, duckLean: 13 + (rs() - 0.5) * 9, kneel: rs() < 0.45 ? 1 : 0,
+      stanceW: 5.4 + (rs() - 0.5) * 1.8, stagger: (rs() - 0.5) * 2.2, headRoll: (rs() - 0.5) * 8, headYaw: (rs() - 0.5) * 6,
+      footYaw: (rs() - 0.5) * 14, hunch: (rs() - 0.5) * 6,
+    };
     // per-character idle personality so a squad never moves in lockstep
     const r = Math.random;
     this.idv = { yaw: (r() - 0.5) * 22, blade: (r() - 0.5) * 12, shiftP: r() * 6.28, shiftF: 0.09 + r() * 0.07, shiftA: 0.5 + r() * 0.7, breathF: 1.4 + r() * 0.6, ready: 0.85 + r() * 0.3 };
@@ -265,7 +273,7 @@ export class Animator {
     const Qm = this.Qm, Pm = this.Pm;
 
     // pelvis
-    const standH = 37.4, duckH = 23.2;
+    const standH = 37.4, duckH = this.sv.duckH - this.sv.kneel * 1.6;
     let pelvisY = standH + (duckH - standH) * this.duck;
     const bobA = (0.55 - 1.9 * runB) * m * (1 - 0.5 * this.duck);
     pelvisY += bobA * Math.cos(4 * Math.PI * (this.phase - stance / 2));
@@ -276,7 +284,7 @@ export class Animator {
     const idle = (1 - m) * (1 - this.air);
     const shift = Math.sin(this.time * this.idv.shiftF * 6.283 + this.idv.shiftP) * this.idv.shiftA * idle;
     const swing = Math.sin(2 * Math.PI * (this.phase + 0.25)) * m;
-    const leanF = 4 * runB * m * (back ? -0.6 : 1) + 13 * this.duck + 6 * this.plant + this.air * 3;
+    const leanF = 4 * runB * m * (back ? -0.6 : 1) + this.sv.duckLean * this.duck + 6 * this.plant + this.air * 3 + this.sv.hunch * (1 - m) * 0.5;
     const sideLean = -this.moveZ * 3 * runB * m;
     const pelvisPos = _v[0].set(-0.2 - this.duck * 2.5, pelvisY - Math.abs(shift) * 0.25, 0.6 * swing * (1 - runB) * m + shift * 0.9);
     // bladed stance: torso turned right so the support shoulder leads (rifles), head keeps the aim
@@ -301,7 +309,7 @@ export class Animator {
     const spineSumP = p * (spinePitch[0] + spinePitch[1] + spinePitch[2]) + leanF * 0.6 + leanF * 0.4 - rec * 2.5 - this.duck * 3;
     const headP = p - spineSumP;
     this._local(BONE.neck, ay * 0.12 - blade * 0.55, headP * 0.45, 0);
-    this._local(BONE.head, ay * 0.1 - blade * 0.45, headP * 0.55 + rec * 1.5, 0);
+    this._local(BONE.head, ay * 0.1 - blade * 0.45 + this.sv.headYaw * (1 - m), headP * 0.55 + rec * 1.5, this.sv.headRoll * (1 - m * 0.7));
 
     // weapon / held item placement
     this._placeHold(this.kind, ay, p, _v[1], _q[0], dt, ent);
@@ -513,9 +521,10 @@ export class Animator {
       const s = side === 'L' ? -1 : 1;
       const ph = frac(this.phase + (side === 'L' ? 0 : 0.5));
       // idle stance (rifle: left foot forward), crouch stance
-      const idleX = side === 'L' ? 2.4 + duck * 2.6 : -2.6 - duck * 2.2;
-      const idleZ = s * (5.4 - duck * 0.7);
-      const idleYaw = side === 'L' ? 10 : -22 + duck * 8;
+      const sv = this.sv;
+      const idleX = side === 'L' ? 2.4 + duck * 2.6 + sv.stagger * 0.5 : -2.6 - duck * (2.2 + sv.kneel * 1.4) - sv.stagger * 0.5;
+      const idleZ = s * (sv.stanceW - duck * 0.7);
+      const idleYaw = side === 'L' ? 10 + sv.footYaw * 0.5 : -22 + duck * 8 + sv.footYaw;
       // gait
       let along, lift = 0, heelUp = 0, toeUp = 0;
       if (ph < stance) {
@@ -539,7 +548,7 @@ export class Animator {
       let fy = lift * w;
       let fyaw = idleYaw * (1 - w) + s * -6 * w;
       heelUp *= w; toeUp *= w;
-      if (side === 'R') heelUp += duck * 38 * (1 - w);        // crouch: back foot up on the toes
+      if (side === 'R') heelUp += duck * (38 + this.sv.kneel * 18) * (1 - w);   // crouch: back foot up on the toes (kneelers more)
       // shuffle while turning in place
       if (this.turnLift > 0 && w < 0.5) fy += Math.max(0, Math.sin((this.turnLift / 0.35) * Math.PI * 2 * (side === 'L' ? 1 : -1))) * 2.5;
       // airborne tuck

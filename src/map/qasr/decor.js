@@ -189,7 +189,7 @@ export function decorate(K, walls) {
           const k = r();
           if (row.kind === 'storey' || row.kind === 'storey2') {
             if (row.z + 60 > w.top - 24) break;
-            if (k < 0.66) { window_(K, w, at(d), ux, uy, mx, my, row.z, 34 + (r() < 0.5 ? 4 : 0), 52, yaw, r() < 0.4 ? style : null, r, r() < 0.12); nWin++; }
+            if (k < 0.66) { window_(K, w, at(d + (r() - 0.5) * 16), ux, uy, mx, my, row.z + Math.round((r() - 0.5) * 3) * 8, 30 + Math.floor(r() * 4) * 4, 46 + Math.floor(r() * 4) * 5, yaw, r() < 0.45 ? style : null, r, r() < 0.12); nWin++; }
             else if (k < 0.76) { const [px, py] = at(d); K.prop('acUnit', [], [px, py, row.z + 8], yaw); }
             else vent(K, at, d, row.z + 20, mx, my);
             takeUp(d, 22, row.z - 20, row.z + 80);
@@ -223,9 +223,9 @@ export function decorate(K, walls) {
       }
       for (let q = 0; q < L / 120; q++) {
         const dd = 20 + r() * (L - 40);
-        const [px, py] = at(dd, 14 + r() * 60);
+        const [px, py] = at(dd, 5 + r() * 26);   // hugging the wall foot, in the drifts
         const z = floorAt(dd) + 0.4;
-        if (r() < 0.5) for (let j = 0; j < 3; j++) { const s2 = 3 + r() * 6; K.obox([px + (r() - 0.5) * 20, py + (r() - 0.5) * 20, z - 1.5], [s2 * 1.3, s2, s2 * 0.6], r() * 90, 'stone_block', { col: false, color: 0.8 + r() * 0.15 }); }
+        if (r() < 0.5) for (let j = 0; j < 3; j++) { const s2 = 3 + r() * 6; K.obox([px + (r() - 0.5) * 20, py + (r() - 0.5) * 20, z - 2.5], [s2 * 1.3, s2, s2 * 0.6], r() * 90, 'stone_block', { col: false, color: 0.95 + r() * 0.12 }); }
         else litter(K, px, py, z, r);
       }
     }
@@ -307,21 +307,28 @@ export function window_(K, w, [px, py], ux, uy, mx, my, z, ww, wh, yaw, shutters
     if (shutters) K.prop('windowGrate', [ww, wh], P(0, z, 0.8), yaw);
     return;
   }
-  // dark pane just proud of the wall, facing the street
-  const pane = [P(-hw, z, o), P(hw, z, o), P(hw, z + wh, o), P(-hw, z + wh, o)];
-  K.poly('window_frame', faceToward(pane, mx, my), { col: 0.1 });
-  // frame
-  const fr = 3, fo = 2.2;
-  K.slab(P(-hw - fr, z, fo / 2).slice(0, 2), P(hw + fr, z, fo / 2).slice(0, 2), z + wh, z + wh + fr, fo, 'window_frame', { col: false, color: 0.8 });
-  for (const s of [-1, 1]) {
-    const a = P(s * (hw + fr / 2) - fr / 2, 0, fo / 2), b = P(s * (hw + fr / 2) + fr / 2, 0, fo / 2);
-    K.slab([a[0], a[1]], [b[0], b[1]], z, z + wh, fo, 'window_frame', { col: false, color: 0.8 });
+  // recessed opening: a reveal (jambs, head, deep sill) standing D proud of the wall face so
+  // the glass sits back in shadow; reflective glass with a timber cross frame; shutters hung
+  // on the reveal edge, open / half / closed, sometimes with louvres missing
+  const D = 9 + Math.round(r() * 3), jw = 7;
+  const wm = w.mat || 'plaster_white';
+  for (const s of [-1, 1]) K.slab(P(s * (hw + jw / 2), 0, 0).slice(0, 2), P(s * (hw + jw / 2), 0, D).slice(0, 2), z - 2, z + wh + 2, jw, wm, { col: false, color: 0.86 });
+  K.slab(P(-hw - jw, 0, D / 2).slice(0, 2), P(hw + jw, 0, D / 2).slice(0, 2), z + wh, z + wh + 9, D, wm, { col: false, color: 0.9 });
+  K.slab(P(-hw - jw - 3, 0, (D + 4) / 2).slice(0, 2), P(hw + jw + 3, 0, (D + 4) / 2).slice(0, 2), z - 7, z, D + 4, 'stone_block', { col: false, color: 0.95 });
+  const pane = [P(-hw, z, 0.8), P(hw, z, 0.8), P(hw, z + wh, 0.8), P(-hw, z + wh, 0.8)];
+  K.poly('window_frame#glass', faceToward(pane, mx, my), { col: 1 });
+  const fo = 2.2, ft = 2.4;
+  K.slab(P(-hw, 0, 1.5).slice(0, 2), P(hw, 0, 1.5).slice(0, 2), z + wh * 0.62, z + wh * 0.62 + ft, fo, 'window_frame', { col: false, color: 0.8 });
+  { const a2 = P(-ft / 2, 0, 1.5), b2 = P(ft / 2, 0, 1.5); K.slab([a2[0], a2[1]], [b2[0], b2[1]], z, z + wh, fo, 'window_frame', { col: false, color: 0.8 }); }
+  for (const s of [-1, 1]) { const a2 = P(s * hw - ft / 2, 0, 1.5), b2 = P(s * hw + ft / 2, 0, 1.5); K.slab([a2[0], a2[1]], [b2[0], b2[1]], z, z + wh, fo, 'window_frame', { col: false, color: 0.8 }); }
+  K.slab(P(-hw, 0, 1.5).slice(0, 2), P(hw, 0, 1.5).slice(0, 2), z, z + ft, fo, 'window_frame', { col: false, color: 0.8 });
+  K.slab(P(-hw, 0, 1.5).slice(0, 2), P(hw, 0, 1.5).slice(0, 2), z + wh - ft, z + wh, fo, 'window_frame', { col: false, color: 0.8 });
+  if (bars) K.prop('windowGrate', [ww, wh], P(0, z, D - 0.6), yaw);
+  else if (shutters) {
+    const k = r(), open = k < 0.55 ? 1 : k < 0.8 ? 0.5 : 0;
+    const col = r() < 0.65 ? shutters : ['shutterblue', 'shuttergreen', 'rust', 'ochre'][Math.floor(r() * 4)];
+    K.prop('windowShutters', [ww, wh, open, col, r() < 0.3 ? 0.18 : 0], P(0, z, open ? D + 0.3 : D - 1.6), yaw);
   }
-  // sill
-  const sa = P(-hw - 6, 0, 3), sb = P(hw + 6, 0, 3);
-  K.slab([sa[0], sa[1]], [sb[0], sb[1]], z - 5, z, 6, 'stone_block', { col: false, color: 0.95 });
-  if (bars) K.prop('windowGrate', [ww, wh], P(0, z, 0.8), yaw);
-  else if (shutters) K.prop('windowShutters', [ww, wh, r() < 0.8 ? 1 : 0.55, shutters], P(0, z, 0.3), yaw);
 }
 
 function faceToward(P, mx, my) {
@@ -443,13 +450,17 @@ function orientUp(P) {
   let nz = 0; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; nz += (a[0] - b[0]) * (a[1] + b[1]); }
   return nz < 0 ? P.slice().reverse() : P;
 }
-/** Bit of litter flat on the ground: paper, cardboard or a crushed can. */
+/** Bit of litter half-buried in the sand: a torn sun-bleached paper or cardboard scrap
+ *  (irregular outline, tinted toward the sand so it never reads as a hole). */
 function litter(K, x, y, z, r) {
-  const k = r(), a = r() * Math.PI, s = k < 0.4 ? 5 : 9;
-  const ca = Math.cos(a) * s, sa = Math.sin(a) * s;
-  const col = k < 0.4 ? [0.95, 0.93, 0.88] : k < 0.8 ? [0.62, 0.48, 0.32] : [0.6, 0.15, 0.12];
-  if (k >= 0.8) { K.box([x - 2, y - 3.5, z], [x + 2, y + 3.5, z + 3], 'metal_beam', { col: false, color: 0.8 }); return; }
-  K.poly('plaster_white#decal', orientUp([[x - ca, y - sa, z + 0.3], [x + sa, y - ca, z + 0.3], [x + ca, y + sa, z + 0.3], [x - sa, y + ca, z + 0.3]]), { col, normal: [0, 0, 1] });
+  const k = r(), s = k < 0.5 ? 4 + r() * 3 : 7 + r() * 5, a0 = r() * Math.PI * 2, n = 5 + Math.floor(r() * 3);
+  const col = k < 0.5 ? [0.93, 0.89, 0.8] : k < 0.85 ? [0.78, 0.68, 0.52] : [0.72, 0.62, 0.5];
+  const P = [];
+  for (let i = 0; i < n; i++) { const a = a0 + (i / n) * Math.PI * 2, rr = s * (0.55 + 0.45 * r()); P.push([x + Math.cos(a) * rr * 1.3, y + Math.sin(a) * rr, z + 0.25]); }
+  K.poly('plaster_white#decal', orientUp(P), { col, normal: [0, 0, 1] });
+  // a sand lip over one edge buries it
+  const b = a0 + Math.PI * 0.2;
+  K.poly('sand_floor', orientUp([[x + Math.cos(b) * s * 0.2, y + Math.sin(b) * s * 0.2, z + 0.35], [x + Math.cos(b + 1.2) * s * 1.6, y + Math.sin(b + 1.2) * s * 1.6, z + 0.3], [x + Math.cos(b - 1.2) * s * 1.6, y + Math.sin(b - 1.2) * s * 1.6, z + 0.3]]), { col: 1.02 });
 }
 
 /** Square downpipe / cable conduit on a wall (cheap kit box, no collision). */

@@ -94,7 +94,8 @@ export function makePainter(K) {
         return [smooth(0.62, 0.85, n1) * 0.4, dust, grime, clamp01(wet)];
       }
       // open floors: patchy dust, sand into the joints, a little grime
-      const dust = clamp01(0.22 + 1.2 * (noise(x / 380, y / 380, 1.3) - 0.45) + 0.25 * (n2 - 0.5));
+      // sand settles in every joint (G fills the low areas first), heavier in drifts
+      const dust = clamp01(0.4 + 1.1 * (noise(x / 380, y / 380, 1.3) - 0.45) + 0.25 * (n2 - 0.5));
       const reveal = smooth(0.5, 0.78, n1) * 0.85;
       return [reveal, dust, 0.12 * n2, wetAt(x, y, z)];
     }

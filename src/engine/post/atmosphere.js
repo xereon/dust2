@@ -134,7 +134,7 @@ void main() {
   vec3 aoc = vec3(1.0);
   if (uAOOn > 0.5) {
     float ao = aoUpsample(vUv, z);
-    aoc = multiBounce(ao, alb);
+    aoc = max(multiBounce(ao, alb), vec3(0.25));
     if (uDebug > 0.5 && uDebug < 1.5) { gl_FragColor = vec4(aoc, 1.0); return; }
   }
   vec3 rdw = normalize((uCamWorld * vec4(vp / length(vp), 0.0)).xyz);

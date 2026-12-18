@@ -163,6 +163,14 @@ async function main() {
     block(V(60, 40, -40), V(110, 72, 10), 0x8a6a45);
     for (const [team, x, z, yaw] of RAG) add(team, ent({ origin: V(x, 40, z), yaw }));
     camPos = V(-60, 190, 330); camTarget = V(-10, 30, 0); fov = 40;
+  } else if (view === 'squad') {
+    // pose variety check: a crouched squad (both teams) + a standing idle row behind
+    for (let k = 0; k < 8; k++) {
+      const team = k < 4 ? 'T' : 'CT';
+      add(team, ent({ origin: V((k - 3.5) * 42, 0, 0), yaw: -90 + 25, duckAmount: 1, ducking: true, idle: true }), '');
+      add(team, ent({ origin: V((k - 3.5) * 42 + 20, 0, -60), yaw: -90 - 20, idle: true }), '');
+    }
+    camPos = V(0, 60, 520); camTarget = V(0, 30, -30); fov = 28;
   } else if (view === 'turntable') {
     const n = 6;
     for (let k = 0; k < n; k++) add(Q.get('team') || 'CT', ent({ origin: V((k - (n - 1) / 2) * 40, 0, 0), yaw: -90 + k * 60, idle: true }));

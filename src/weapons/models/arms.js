@@ -95,8 +95,48 @@ class SkinBuilder {
     const geos = [], mats = [];
     for (const [k, l] of this.byMat) { geos.push(mergeGeometries(l, false)); mats.push(getMaterial(k)); }
     const geo = mergeGeometries(geos, true);
+    contactAO(geo);
     return { geo, mats };
   }
+}
+
+/**
+ * Rest-pose contact occlusion into the vertex colours: surface of a DIFFERENT bone lying just
+ * above a vertex (finger beside finger, finger on palm, cuff on wrist, wrap over sleeve) darkens
+ * it, so fingers separate visually instead of merging into a mitten.
+ */
+function contactAO(geo) {
+  const P = geo.attributes.position, Nn = geo.attributes.normal, C = geo.attributes.color, S = geo.attributes.skinIndex;
+  const n = P.count, R = 0.42, ci = (x) => Math.floor(x / R);
+  const hash = new Map();
+  for (let i = 0; i < n; i += 3) {   // a third of the vertices is plenty as an occluder set
+    const k = ci(P.getX(i)) + ',' + ci(P.getY(i)) + ',' + ci(P.getZ(i));
+    let l = hash.get(k); if (!l) hash.set(k, (l = [])); l.push(i);
+  }
+  for (let i = 0; i < n; i++) {
+    const b = S.getX(i);
+    if (b === 1) continue;   // forearm/sleeve bone: no receivers (only the hand needs separating)
+    const px = P.getX(i), py = P.getY(i), pz = P.getZ(i), qx = Nn.getX(i), qy = Nn.getY(i), qz = Nn.getZ(i);
+    const X = ci(px), Y = ci(py), Z = ci(pz);
+    let c = 0;
+    for (let a = -1; a <= 1; a++) for (let e = -1; e <= 1; e++) for (let f = -1; f <= 1; f++) {
+      const l = hash.get((X + a) + ',' + (Y + e) + ',' + (Z + f));
+      if (!l) continue;
+      for (const o of l) {
+        if (S.getX(o) === b) continue;
+        const dx = P.getX(o) - px, dy = P.getY(o) - py, dz = P.getZ(o) - pz;
+        const d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 > R * R) continue;
+        const h = dx * qx + dy * qy + dz * qz;
+        if (h < 0.0) continue;
+        const d = Math.sqrt(d2);
+        c += (1 - d / R) * Math.min(1, h / (d + 1e-4) + 0.2);
+      }
+    }
+    const k = 1 - 0.6 * Math.min(1, c * 0.18);
+    C.setXYZ(i, C.getX(i) * k, C.getY(i) * k, C.getZ(i) * k);
+  }
+  C.needsUpdate = true;
 }
 
 const cache = new Map();
@@ -189,6 +229,9 @@ function template(team) {
         sb.add(mat, G.sphere(r0 * 0.82, 10, 6), fingerIdx[i][j], world[fingerIdx[i][j]], { m: M([0, r0 * 0.38, 0.02], [0, 0, 0], [1.0, 0.7, 0.9]) });
         if (!bare) sb.add(st.palm, G.torus(r0 * 0.92, 0.035, { rs: 4, ts: 12, arc: Math.PI }), fingerIdx[i][j], world[fingerIdx[i][j]], { m: M([0, 0, -0.04], [0, 0, 180], [1, 0.85, 1]) });
       }
+      // leather knuckle pad over the first joint + a stitched seam down the back of each finger
+      if (!bare && j === 0) sb.add(st.knuckle || st.palm, G.deform(G.box(r0 * 1.35, 0.1, f.L[0] * 0.46, { r: 0.05 }), (v) => { v.y -= 0.6 * v.x * v.x; }, 70), fingerIdx[i][j], world[fingerIdx[i][j]], { m: M([0, r0 * 0.86, -f.L[0] * 0.3]) });
+      if (!bare && j > 0) sb.add(st.seam || st.palm, G.capsule(0.028, f.L[j] * 0.7, { cap: 2, rad: 4 }), fingerIdx[i][j], world[fingerIdx[i][j]], { m: M([0, r0 * 0.9, -f.L[j] * 0.5]) });
       // leather finger pads on the palm side of gloved segments
       if (!bare) sb.add(st.palm, G.deform(G.capsule(r0 * 0.62, f.L[j] * 0.55, { cap: 3, rad: 8 }), (v) => { v.y *= 0.45; }, 70), fingerIdx[i][j], world[fingerIdx[i][j]], { m: M([0, -r0 * 0.6, -f.L[j] * 0.5]) });
     }
@@ -226,7 +269,8 @@ function template(team) {
       const a = Math.atan2(v.y, v.x), u = -v.z;
       const near = Math.exp(-Math.max(0, u - 2) * 0.32);
       const ph = u * 2.3 + 0.9 * Math.sin(a * 2 + u * 0.35) + a * 0.85;
-      const comp = (Math.abs(Math.sin(ph)) ** 0.6 - 0.62) * 0.11 * (0.25 + near) * (0.6 + 0.4 * Math.sin(a * 3 + u));
+      // folds are mostly flat cloth broken by narrow pinched valleys (not rounded rolls)
+      const comp = (Math.abs(Math.sin(ph)) ** 0.3 - 0.82) * 0.075 * (0.2 + near) * (0.6 + 0.4 * Math.sin(a * 3 + u));
       const drape = 0.035 * Math.sin(a * 3 + u * 0.18) + 0.02 * Math.sin(a * 7 - u * 0.5);
       const sag = Math.max(0, -Math.sin(a)) * 0.03 * Math.min(1, (u - 2) / 4);
       let f = comp + drape + sag;
@@ -250,34 +294,50 @@ function template(team) {
   sb.add(st.palm, G.deform(G.box(1.3, 0.1, 0.8, { r: 0.06 }), (v) => { v.y -= 0.3 * v.x * v.x; }, 70), arm, world[arm], { m: M([0.1, 0.9, cuffLen * 0.45]) });
   sb.add('steel', G.box(0.26, 0.08, 0.26, { r: 0.03 }), arm, world[arm], { m: M([0.1, 0.98, cuffLen * 0.45]) });
   if (st.wrap) {
-    // one continuous cloth ribbon wound up the forearm (helix, overlapping turns, lumpy where it
-    // crosses itself) instead of separate bands; always clear of the sleeve beneath
-    const turns = 7.6, u0 = 2.15, u1 = 7.9, w = 0.84, N = Math.round(turns * 40);
+    // cloth wound up the forearm like a real wrap: a diagonal ribbon (steep enough that the
+    // spiral reads), width varying turn to turn, a counter-wound binding layer over the wrist,
+    // and the loose end tucked under near the elbow with a short hanging tail
     const SEC = [[-0.5, 0], [-0.42, 0.045], [0, 0.075], [0.42, 0.045], [0.5, 0], [0, -0.01]];
     const pos = [], idx = [];
-    for (let k = 0; k <= N; k++) {
-      const t = k / N, u = u0 + (u1 - u0) * t, a = t * turns * Math.PI * 2;
-      const r = sleeveR(u) * 1.08 + 0.1 + 0.03 * Math.sin(a * 2.3) + 0.04 * Math.max(0, Math.sin(a * 0.5 + u));
-      const c = Math.cos(a), sn = Math.sin(a) * 0.86;
-      // lens-shaped section (rounded edges, smooth normals): inner flat, outer domed
-      for (let e = 0; e < SEC.length; e++) {
-        const [du, dr] = SEC[e];
-        const rr = r + dr;
-        pos.push(c * rr, sn * rr, u + du * w + 0.04 * Math.sin(a * 3));
+    const ribbon = (u0, u1, turns, w0, dir, lift, phase) => {
+      const N = Math.round(turns * 44), base = pos.length / 3;
+      for (let k = 0; k <= N; k++) {
+        const t = k / N, u = u0 + (u1 - u0) * t, a = phase + dir * t * turns * Math.PI * 2;
+        const w = w0 * (1 + 0.14 * Math.sin(t * turns * 2.1 + phase));
+        const r = sleeveR(u) * 1.08 + 0.1 + lift + 0.035 * Math.sin(a * 2.3) + 0.05 * Math.max(0, Math.sin(a * 0.5 + u * 1.3));
+        const c = Math.cos(a), sn = Math.sin(a) * 0.86;
+        const twist = 0.12 * Math.sin(a * 1.5);          // ribbon edges roll slightly
+        for (const [du, dr] of SEC) pos.push(c * (r + dr + du * twist), sn * (r + dr + du * twist), u + du * w);
+        if (k < N) {
+          const m = SEC.length, b0 = base + k * m, b1 = b0 + m;
+          for (let e = 0; e < m; e++) { const e1 = (e + 1) % m; idx.push(b0 + e, b0 + e1, b1 + e, b0 + e1, b1 + e1, b1 + e); }
+        }
       }
-      if (k < N) {
-        const m = SEC.length, b0 = k * m, b1 = b0 + m;
-        for (let e = 0; e < m; e++) { const e1 = (e + 1) % m; idx.push(b0 + e, b0 + e1, b1 + e, b0 + e1, b1 + e1, b1 + e); }
+    };
+    ribbon(2.1, 7.9, 4.6, 1.48, 1, 0, 0.3);         // main spiral (width > pitch: turns overlap)
+    ribbon(2.0, 3.4, 1.6, 0.9, -1, 0.09, 2.1);      // counter-wound wrist binding
+    // loose tail: tucked end hanging off the elbow side of the wrap
+    {
+      const base = pos.length / 3, N = 10;
+      for (let k = 0; k <= N; k++) {
+        const t = k / N, a = 0.3 + 4.6 * Math.PI * 2 - 0.4;
+        const r = sleeveR(7.9) * 1.1 + 0.16 + t * 0.15;
+        const x = Math.cos(a) * r - t * 0.3, y = Math.sin(a) * r * 0.86 - t * 2.4, z = 7.7 + t * 0.5;
+        const w = 0.55 * (1 - 0.3 * t);
+        for (const [du, dr] of SEC) pos.push(x + dr * Math.cos(a), y + dr * 0.3, z + du * w);
+        if (k < N) {
+          const m = SEC.length, b0 = base + k * m, b1 = b0 + m;
+          for (let e = 0; e < m; e++) { const e1 = (e + 1) % m; idx.push(b0 + e, b0 + e1, b1 + e, b0 + e1, b1 + e1, b1 + e); }
+        }
       }
     }
     let rg = new THREE.BufferGeometry();
     rg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     rg.setIndex(idx);
     rg.computeVertexNormals();
-    // orient outward: if the outer-most vertex's normal points inward, flip all triangles
     {
-      const n = rg.attributes.normal, p = rg.attributes.position, j = 2;   // SEC[2] = outer crown
-      if (n.getX(j) * p.getX(j) + n.getY(j) * p.getY(j) < 0) {
+      const nn = rg.attributes.normal, p = rg.attributes.position, j = 2;
+      if (nn.getX(j) * p.getX(j) + nn.getY(j) * p.getY(j) < 0) {
         for (let i = 0; i < idx.length; i += 3) { const t2 = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t2; }
         rg.setIndex(idx); rg.computeVertexNormals();
       }

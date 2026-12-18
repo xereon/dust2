@@ -80,7 +80,7 @@ vec3 rpSkyRadiance(vec3 d, float disc) {
     float r = clamp((1.0 - mu) / max(1.0 - rpSunCos, 1e-6), 0.0, 1.0);
     col += rpSunDisc * edge * (1.0 - 0.45 * r * r);
     // glare: tight bright corona that bloom spreads into a soft halo
-    col += rpSunGlow * (1.6 * pow(max(mu, 0.0), 2200.0) + 0.35 * pow(max(mu, 0.0), 160.0));
+    col += rpSunGlow * (0.8 * pow(max(mu, 0.0), 2200.0) + 0.175 * pow(max(mu, 0.0), 160.0));
   }
   return col;
 }

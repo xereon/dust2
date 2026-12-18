@@ -50,7 +50,7 @@ export function build(K) {
     // neighbourhood character: low courtyard houses, mid-rise streets, a few tall blocks
     const hood = noiseLike(bx / 900, by / 900);
     const storeys = Math.max(1, Math.min(5, Math.round(1 + hood * 3 + r() * 1.6 + Math.min(1, out / 1400) - 0.3)));
-    const zb = -160, top = 120 + storeys * 105 + Math.round(r() * 2) * 16;
+    const zb = -240, top = 120 + storeys * 105 + Math.round(r() * 2) * 16;
     const mat = r() < 0.6 ? 'plaster_white' : (r() < 0.45 ? 'limewash' : r() < 0.6 ? 'ochre_plaster' : 'adobe');
     const tone = 0.86 + 0.1 * r();
     K.box([bx, by, zb], [bx + w, by + d, top], mat, { col: false, color: tone });
@@ -148,6 +148,17 @@ export function build(K) {
   // terrace risers read; limestone strata band the faces; colour fades toward the haze with
   // distance. terrainZ() evaluates the exact mesh, so everything placed on the hills is
   // sunk into it rather than floating.
+  // ---- ground: the plain the town stands on, out to the foot of the hills. Without it the
+  // fringe blocks of the far town stood over nothing and read as floating.
+  const GROUND = -160;
+  {
+    const n = 64, ring = [];
+    for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; ring.push([cx + 6620 * Math.cos(a), cy + 6620 * Math.sin(a), GROUND - 0.5]); }
+    for (let i = 0; i < n; i++) {
+      const A = ring[i], B = ring[(i + 1) % n];
+      K.poly('sand_floor', orient([[cx, cy, GROUND - 0.5], A, B], [0, 0, 1]), { uv: (p) => [p[0] / 900, p[1] / 900], col: [0.9, 0.86, 0.8] });
+    }
+  }
   const RAD = [6600, 6850, 7100, 7350, 7600, 7850, 8100, 8400, 8700, 9500, 10400, 11300];
   const N = 160;
   const ridge = (a) => {
@@ -161,8 +172,8 @@ export function build(K) {
     return t <= 1 ? Math.sin(Math.min(1, t) * Math.PI / 2) ** 1.3 * 1050 : 1050 - (R - 10400) * 0.28;
   };
   const zAt = (a, R) => {
-    if (R <= RAD[0]) return -260;
-    let z = -260 + (prof(R) + 260) * ridge(a);
+    if (R <= RAD[0]) return GROUND;
+    let z = GROUND + (prof(R) - GROUND) * ridge(a);
     if (R <= 8700 && z > -120) { const st = 56, f = (z % st + st) % st; z = z - f + st * Math.max(0, f / st - 0.72) / 0.28; }
     return z;
   };
@@ -171,7 +182,7 @@ export function build(K) {
   /** Exact height of the hill mesh at (x, y) (same triangulation as emitted). */
   const terrainZ = (x, y) => {
     const a = (Math.atan2(y - cy, x - cx) + Math.PI * 2) % (Math.PI * 2), R = Math.hypot(x - cx, y - cy);
-    if (R <= RAD[0]) return -260;
+    if (R <= RAD[0]) return GROUND;
     let k = 0; while (k < RAD.length - 2 && R > RAD[k + 1]) k++;
     const i = Math.floor(a / (Math.PI * 2) * N), f = a / (Math.PI * 2) * N - i, g = Math.min(1, (R - RAD[k]) / (RAD[k + 1] - RAD[k]));
     const z00 = Z[i][k], z10 = Z[i + 1][k], z01 = Z[i][k + 1], z11 = Z[i + 1][k + 1];
@@ -199,7 +210,7 @@ export function build(K) {
   const onHill = (x0, y0, x1, y1, h, mat, color) => {
     const zs = [terrainZ(x0, y0), terrainZ(x1, y0), terrainZ(x1, y1), terrainZ(x0, y1), terrainZ((x0 + x1) / 2, (y0 + y1) / 2)];
     const lo = Math.min(...zs), hi = Math.max(...zs);
-    K.box([x0, y0, lo - 50], [x1, y1, hi + h], mat, { col: false, color });
+    K.box([x0, y0, lo - 80], [x1, y1, hi + h], mat, { col: false, color });
   };
   // olive groves on the terraces (east, west and north slopes)
   let nGrove = 0;

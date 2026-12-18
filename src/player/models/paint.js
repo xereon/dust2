@@ -117,6 +117,39 @@ function* bakeVertexAO(mb, partOfVertex, out) {
     const g = py < 6 ? (1 - py / 6) * 0.35 * Math.max(0, -qy + 0.3) : 0;
     ao[k] = clamp01(1 - (occ / RAYS) * 1.15 - g);
   }
+  // contact occlusion: the coarse rays start 1.3" out, so creases where gear sits on cloth
+  // (under straps, pouch edges, belt, collar, sleeve/glove cuffs) get a short-range pass:
+  // darken by nearby surface of OTHER parts lying just above this vertex's tangent plane
+  const CR = 0.9, ci = (x) => Math.floor(x / CR);
+  const hash = new Map();
+  for (let k = 0; k < nv; k++) {
+    const key = ci(P[k * 3]) + ',' + ci(P[k * 3 + 1]) + ',' + ci(P[k * 3 + 2]);
+    let l = hash.get(key); if (!l) hash.set(key, (l = [])); l.push(k);
+  }
+  yield;
+  for (let k = 0; k < nv; k++) {
+    if ((k & 1023) === 1023) yield;
+    const px = P[k * 3], py = P[k * 3 + 1], pz = P[k * 3 + 2];
+    const qx = N[k * 3], qy = N[k * 3 + 1], qz = N[k * 3 + 2];
+    const pk = partOfVertex[k];
+    const X = ci(px), Y = ci(py), Z = ci(pz);
+    let c = 0;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let m = -1; m <= 1; m++) {
+      const l = hash.get((X + i) + ',' + (Y + j) + ',' + (Z + m));
+      if (!l) continue;
+      for (const o of l) {
+        if (partOfVertex[o] === pk) continue;
+        const dx = P[o * 3] - px, dy = P[o * 3 + 1] - py, dz = P[o * 3 + 2] - pz;
+        const d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 > CR * CR) continue;
+        const h = dx * qx + dy * qy + dz * qz;
+        if (h < -0.05) continue;
+        const d = Math.sqrt(d2);
+        c += (1 - d / CR) * (1 - d / CR) * (h > 0.02 ? 1 : 0.5);
+      }
+    }
+    ao[k] *= 1 - 0.55 * Math.min(1, c * 0.35);
+  }
 }
 
 // ---- packing ---------------------------------------------------------------------------------
