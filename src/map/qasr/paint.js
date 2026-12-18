@@ -26,6 +26,9 @@ export const MAT_OPTS = {
   polished_stone: { paint: true },
 };
 
+// doorways of the covered spaces (sand gets tracked in from the street)
+const DOORS = [[1600, -220], [1550, 520], [1125, 125], [-1125, 850], [-1250, 975]];
+
 export function makePainter(K) {
   // ---- floor raster: lowest walkable floor per 32u cell (+ whether it is roofed)
   const G = 32;
@@ -79,11 +82,20 @@ export function makePainter(K) {
     if (nz_ > 0.55 && /^(plaster|limewash|ochre)/.test(spec)) return [0, 0.25 * noise(x / 300, y / 300, 4), 0.04, 0];
     const n1 = noise(x / 150 + 7, y / 150, z / 110), n2 = noise(x / 47 + 3, y / 47, z / 41 + 5);
     if (nz_ > 0.55) {
-      // floors / tops: patchy dust, sand into the joints, a little grime; roofed floors stay clean
       const [, inRoof] = floorNear(x, y, z + 1);
-      const k = inRoof ? 0.3 : 1;
-      const dust = clamp01((0.22 + 1.2 * (noise(x / 380, y / 380, 1.3) - 0.45)) * k + 0.25 * (n2 - 0.5));
-      const reveal = smooth(0.5, 0.78, n1) * 0.85 * k;
+      if (inRoof) {
+        // covered floors (souk, loggia): grime packed into the joints, sand tracked in at the
+        // doors, a damp streak on the side toward the burst pipe
+        let dd = Infinity;
+        for (const [dx, dy] of DOORS) dd = Math.min(dd, Math.hypot(x - dx, y - dy));
+        const dust = clamp01(smooth(260, 30, dd) * 0.85 + 0.12 * n2);
+        const grime = clamp01(0.38 + 0.35 * (n1 - 0.5) + 0.25 * smooth(0.55, 0.8, n2));
+        const wet = x > 1140 && x < 1330 && y > -200 && y < 500 ? smooth(1330, 1160, x) * (0.35 + 0.5 * noise(x / 70, y / 70, 9)) : 0;
+        return [smooth(0.62, 0.85, n1) * 0.4, dust, grime, clamp01(wet)];
+      }
+      // open floors: patchy dust, sand into the joints, a little grime
+      const dust = clamp01(0.22 + 1.2 * (noise(x / 380, y / 380, 1.3) - 0.45) + 0.25 * (n2 - 0.5));
+      const reveal = smooth(0.5, 0.78, n1) * 0.85;
       return [reveal, dust, 0.12 * n2, wetAt(x, y, z)];
     }
     if (nz_ < -0.55) return [0, 0, 0.25 * n2, 0];

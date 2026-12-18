@@ -145,6 +145,14 @@ export const waterTank = make('waterTank');
 export const lantern = make('lantern');
 export const antenna = make('antenna');
 export const dyeVat = make('dyeVat');
+//   boulder(size=40, seed) floor, collides / reeds(r=22, h=54, seed) floor / grove(w, d, n, seed) far-field orchard
+//   banner(w=72, h=200, emblem='wardens'|'plain', color='indigo')   wall, top edge at y = 0
+//   handCart(2) = washed-out wreck
+export const boulder = make('boulder');
+export const spill = make('spill');   // spill(kind='spice'|'produce'|'grain', seed) floor, walkable
+export const reeds = make('reeds');
+export const banner = make('banner');
+export const grove = make('grove');
 
 /** Sagging cable between a and b (Vector3 or [x,y,z], PARENT space). Not cached. */
 export function wireSpan(a, b, sag = 24, radius = 0.35) { return toObject('wireSpan', P.BUILDERS.wireSpan(a, b, sag, radius)); }

@@ -312,7 +312,9 @@ if (opt.game) {
         const z = zones.souk;
         const saveOv = W.cameraOverride;
         W.cameraOverride = { eye: new THREE_V((z.min.x + z.max.x) / 2, z.min.y + 64, (z.min.z + z.max.z) / 2), pitch: 0, yaw: 0 };
-        await new Promise((r) => setTimeout(r, 2500));
+        await new Promise((r) => setTimeout(r, 1500)); // let a game frame move the camera there
+        // SwiftShader runs only a few frames a second: step the audio runtime itself (same code path)
+        for (let i = 0; i < 40; i++) A.update(0.05);
         const zone = A.reverb.zone, w = { ...A.reverb.w }, soukBed = !!A.ambient.souk?.alive;
         const drip = A.ambient.emitters.find((e) => e.type === 'amb_drip');
         const puddle = drip ? A.ambient.inPuddle(drip.pos.clone().setY(drip.pos.y - 30)) : false;

@@ -624,6 +624,41 @@ function signAtlas() {
   return t;
 }
 
+/** Banner cloth: field colour, ivory border band, and the Warden emblem (crenellated tower
+ *  shield with an arched gate, same outline as the HUD emblem in src/game/icons.js). */
+function bannerTex(emblem, col) {
+  const W = 256, H = 640, cv = makeCanvas(W, H);
+  if (!cv) return null;
+  const x = cv.getContext('2d');
+  const rgb = (c, k = 1) => `rgb(${c.map((v) => Math.round(Math.min(1, v * k) * 255)).join(',')})`;
+  x.fillStyle = rgb(col); x.fillRect(0, 0, W, H);
+  x.fillStyle = rgb(PAINTS.ivory, 0.95); x.fillRect(0, 0, W, 26); x.fillRect(0, 26, 14, H); x.fillRect(W - 14, 26, 14, H);
+  x.fillStyle = rgb(PAINTS.saffron); x.fillRect(22, 40, W - 44, 8); x.fillRect(22, H - 120, W - 44, 8);
+  if (emblem === 'wardens') {
+    const s = 3.2, ox = W / 2 - 32 * s, oy = 120;
+    const P = [6, 4, 16, 4, 16, 11, 26, 11, 26, 4, 38, 4, 38, 11, 48, 11, 48, 4, 58, 4, 58, 32, 54, 45, 44, 55, 32, 62, 20, 55, 10, 45, 6, 32];
+    const D = [26, 50, 26, 33, 29, 27, 35, 27, 38, 33, 38, 50];
+    x.beginPath();
+    for (let i = 0; i < P.length; i += 2) x[i ? 'lineTo' : 'moveTo'](ox + P[i] * s, oy + P[i + 1] * s);
+    x.closePath();
+    for (let i = 0; i < D.length; i += 2) x[i ? 'lineTo' : 'moveTo'](ox + D[i] * s, oy + D[i + 1] * s);
+    x.closePath();
+    x.fillStyle = rgb(PAINTS.ivory); x.fill('evenodd');
+    x.lineWidth = 5; x.strokeStyle = rgb(PAINTS.saffron); x.stroke();
+  }
+  // weave, sun fade toward the hem, frayed edge
+  const img = x.getImageData(0, 0, W, H), d = img.data;
+  for (let y = 0; y < H; y++) for (let xx = 0; xx < W; xx++) {
+    const j = (y * W + xx) * 4;
+    const f = 0.88 + 0.12 * Math.sin(xx * 1.6) * Math.sin(y * 1.6) + (fbm(xx / 40, y / 40, 3) - 0.5) * 0.18 + (y / H) * 0.08;
+    d[j] = Math.min(255, d[j] * f + 10); d[j + 1] = Math.min(255, d[j + 1] * f + 8); d[j + 2] = Math.min(255, d[j + 2] * f + 4);
+  }
+  x.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return t;
+}
+
 // ---- materials -------------------------------------------------------------------------------------
 const MATS = new Map();
 const TEX = new Map();
@@ -686,6 +721,12 @@ export function material(key) {
     case 'bulb': m = new THREE.MeshStandardMaterial({ color: 0xfff1d6, emissive: 0xffd9a0, emissiveIntensity: 4, roughness: 0.3, vertexColors: true }); break;
     case 'rug': m = std(tex(key, () => rugTex(+arg || 0)), { side: THREE.DoubleSide }); break;
     case 'leaf': m = std(tex(key, () => leafTex(arg || 'broad')), { alphaTest: 0.4, side: THREE.DoubleSide }); break;
+    case 'banner': {
+      const [, em, colr] = key.split(':');
+      const t = tex(key, () => bannerTex(em, PAINTS[colr] || PAINTS.indigo));
+      m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.95, vertexColors: true, side: THREE.DoubleSide, color: t ? 0xffffff : 0x2c3a6a });
+      break;
+    }
     case 'sign': {
       const t = tex('sign', signAtlas);
       m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.75, vertexColors: true, color: t ? 0xffffff : 0x8a5a3a });

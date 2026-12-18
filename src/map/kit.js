@@ -556,7 +556,13 @@ export class Kit {
       let A = P[t[0]], B = P[t[1]], C = P[t[2]];
       if ((B.x - A.x) * (C.y - A.y) - (B.y - A.y) * (C.x - A.x) < 0) { const tmp = B; B = C; C = tmp; }
       const tri = [[A.x, A.y, A.z], [B.x, B.y, B.z], [C.x, C.y, C.z]];
-      if (!o.noFloor) this.poly(mat, tri, { uv: fuv, col: fcol });
+      if (!o.noFloor) {
+        // optional render tessellation (K.floorTess / o.tess): denser vertices so per-vertex
+        // surface paint (dust drifts, grime, wet) can vary across big floors
+        const T = o.tess ?? this.floorTess;
+        if (T) for (const q of subdivide(tri, T)) this.poly(mat, q, { uv: fuv, col: fcol });
+        else this.poly(mat, tri, { uv: fuv, col: fcol });
+      }
       if (o.nav !== false) this.walkTris.push(tri);
       if (!(planar && convex)) this.colFloor(tri, R.bottom, surf);
     }
@@ -1319,6 +1325,17 @@ export class Kit {
 }
 
 // ---- helpers ------------------------------------------------------------------------------
+/** Split a triangle into 4 at its edge midpoints until every edge is shorter than T. */
+function subdivide(t, T, out = [], depth = 0) {
+  const [a, b, c] = t;
+  const L = Math.max(Math.hypot(a[0] - b[0], a[1] - b[1]), Math.hypot(b[0] - c[0], b[1] - c[1]), Math.hypot(c[0] - a[0], c[1] - a[1]));
+  if (L <= T || depth > 6) { out.push(t); return out; }
+  const m = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2];
+  const ab = m(a, b), bc = m(b, c), ca = m(c, a);
+  subdivide([a, ab, ca], T, out, depth + 1); subdivide([ab, b, bc], T, out, depth + 1);
+  subdivide([ca, bc, c], T, out, depth + 1); subdivide([ab, bc, ca], T, out, depth + 1);
+  return out;
+}
 function boxUV(p, n, S) {
   const ax = Math.abs(n[0]), ay = Math.abs(n[1]), az = Math.abs(n[2]);
   if (az >= ax && az >= ay) return [p[0] / S, (n[2] >= 0 ? p[1] : -p[1]) / S];

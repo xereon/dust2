@@ -29,6 +29,7 @@ export async function buildMap(opts = {}) {
   // surface-layer paint (dust, grime, worn plaster, wet) for the materials that read it
   if (opts.paint !== false) { K.matOpts = MAT_OPTS; K.painter = makePainter(K); }
   K.texWorldOver = { polished_stone: 64, flagstone: 128 };
+  K.floorTess = 72;
   if (opts.decor !== false && decor) { K.decorators.push(decor.decorate); K.roofDecorators.push(decor.decorateRoofs); }
   const out = K.finish();
   out.root.name = 'qasr';

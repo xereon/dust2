@@ -89,6 +89,13 @@ export function shadeTree(h = 330, spread = 210, seed = 1) {
     lobes.push(new THREE.Vector3(Math.cos(a) * rr, h * r.f(0.74, 0.92), Math.sin(a) * rr));
   }
   lobes.push(new THREE.Vector3(0, h * 0.98, 0));
+  // second-order branches from the nearest tip into every lobe, then twigs fanning inside it
+  for (const L of lobes) {
+    let best = tips[0], bd = Infinity;
+    for (const t of tips) { const d = L.distanceToSquared(new THREE.Vector3(...t)); if (d < bd) { bd = d; best = t; } }
+    const end = limb(pb, 'stone:white', best, L.toArray(), 2.4, 1.1, r, bark, 4);
+    for (let k = 0; k < 4; k++) limb(pb, 'stone:white', end.toArray(), L.clone().add(new THREE.Vector3(r.f(-1, 1), r.f(-0.3, 0.6), r.f(-1, 1)).multiplyScalar(spread * 0.16)).toArray(), 1, 0.4, r, bark, 3);
+  }
   for (const L of lobes) {
     const n = 24;
     for (let i = 0; i < n; i++) {
@@ -119,6 +126,7 @@ export function oliveTree(h = 190, seed = 1) {
     limb(pb, 'stone:white', top, e, 5, 2, r, bark, 5);
     for (let j = 0; j < 6; j++) {
       const c = new THREE.Vector3(e[0] + r.f(-30, 30), e[1] + r.f(-10, 40), e[2] + r.f(-30, 30));
+      if (j % 2 === 0) limb(pb, 'stone:white', e, c.toArray(), 1.4, 0.5, r, bark, 3);
       pb.add('leaf:olive', cluster(c, r.f(36, 52), r, from, 0.7), null, [r.f(0.9, 1.1), r.f(0.95, 1.08), r.f(0.95, 1.1)]);
     }
   }
@@ -136,6 +144,15 @@ export function bougainvillea(w = 110, h = 150, seed = 1) {
   for (let k = 0; k < 5; k++) {
     const x1 = r.f(-w / 2, w / 2), y1 = h * r.f(0.55, 1);
     limb(pb, 'stone:white', [r.f(-4, 4), 0, 3], [x1, y1, 4], 1.8, 0.7, r, [0.45, 0.38, 0.3], 5);
+  }
+  // vines trained sideways along the wall (on old nails), flowering along their length
+  for (let k = 0; k < 3; k++) {
+    const y0 = h * r.f(0.35, 0.95), dir = r.f(0, 1) < 0.5 ? -1 : 1, len = w * r.f(0.5, 0.9);
+    const pts = [];
+    for (let i = 0; i <= 6; i++) { const t = i / 6; pts.push(new THREE.Vector3(dir * len * t, y0 + Math.sin(t * 5 + k) * 8 - t * 10, 2.5)); }
+    const g = sweep(new THREE.CatmullRomCurve3(pts), 18, 4, (t) => lerp(1.4, 0.5, t));
+    uvXform(g, 1 / 48, 1 / 24); pb.add('stone:white', g, null, [0.45, 0.38, 0.3]);
+    for (let i = 1; i <= 6; i++) pb.add('leaf:bloom', cluster(pts[i].clone().add(new THREE.Vector3(r.f(-6, 6), r.f(-6, 6), r.f(3, 9))), r.f(16, 26), r, from, 0.9), null, [1, 1, 1]);
   }
   // sparse, irregular clusters: denser along the stems' fan, thinning to a ragged edge
   const N = Math.round(w * h / 520);
@@ -377,9 +394,21 @@ export function handCart(load = 1) {
   for (const s of [-1, 1]) plank(body, TAN, [-L / 2, deck, s * W / 2 - 2], [L / 2, deck + 12, s * W / 2], [0.8, 0.74, 0.64]);
   plank(body, TAN, [-L / 2, deck, -W / 2], [-L / 2 + 2, deck + 12, W / 2], [0.8, 0.74, 0.64]);
   for (const s of [-1, 1]) plank(body, WOOD, [-L / 2 + 10, deck - 5, s * (W / 2 - 3) - 1.5], [L / 2 + 36, deck - 2, s * (W / 2 - 3) + 1.5], [0.7, 0.65, 0.58]);
-  if (load) {
+  if (load === 1) {
     for (let i = 0; i < 4; i++) sackGeo(body, -L / 4 + (i % 2) * 22, (i < 2 ? -8 : 9), r, 0.8);
     for (const g of body.buckets.get('burlap') || []) g.translate(0, deck, 0);
+  }
+  if (load === 2) {
+    // washed-out wreck: body rolled onto one side, half sunk in silt, one wheel lying apart
+    for (const [k, list] of body.buckets) for (const g of list) { g.rotateX(0.55); g.rotateZ(-0.2); g.translate(0, -12, 4); pb.add(k, g); }
+    const t = new THREE.TorusGeometry(wr - 1.5, 1.6, 6, 18); t.rotateX(Math.PI / 2 - 0.12); t.translate(L / 2 + 30, 2.5, -30);
+    pb.add(WOOD, t, null, [0.5, 0.46, 0.42]);
+    for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI; pb.add(WOOD, paint(rod([L / 2 + 30 - Math.cos(a) * 13, 2.5, -30 - Math.sin(a) * 13], [L / 2 + 30 + Math.cos(a) * 13, 2.5, -30 + Math.sin(a) * 13], 0.9, 5), [0.5, 0.46, 0.42])); }
+    const w2 = new THREE.TorusGeometry(wr - 1.5, 1.6, 6, 18); w2.rotateX(0.5); w2.translate(-L / 2 + 22, wr - 6, -W / 2 - 4);
+    pb.add(WOOD, w2, null, [0.5, 0.46, 0.42]);
+    pb.weather((x, y) => lerp(0.55, 0.95, smooth(-4, 20, y)));
+    pb.box([-L / 2, 0, -W / 2 - 4], [L / 2 + 10, 26, W / 2 + 4], 'wood');
+    return pb.finish();
   }
   for (const [k, list] of body.buckets) for (const g of list) { g.rotateZ(tilt); pb.add(k, g); }
   // wheels at the axle (x = -L/2 + 26) touching the ground
@@ -479,4 +508,131 @@ export function dyeVat(color = 'indigo') {
   return pb.finish();
 }
 
-export const MARKET_BUILDERS = { shadeTree, oliveTree, bougainvillea, stall, sacks, basket, rug, clothLine, shopSign, handCart, waterTank, lantern, antenna, dyeVat };
+
+/** spill(kind = 'spice'|'produce'|'grain', seed): goods spilled on the floor in front of a stall:
+ *  a tipped basket or split sack and a low fan-shaped heap with scattered bits. Walkable. */
+export function spill(kind = 'spice', seed = 1) {
+  const pb = new PropBuilder('spill', `${kind}:${seed}`), r = pb.rand;
+  const col = kind === 'produce' ? [0.85, 0.5, 0.12] : kind === 'grain' ? [0.86, 0.76, 0.52] : r.pick(SPICE_COL);
+  // tipped container
+  if (kind === 'produce') {
+    const b = lathe([[0.01, 0, true], [9, 0.3], [11, 6], [12, 9, true], [11, 9.2, true], [10, 6], [8, 1.2], [0.01, 1.2]], 14);
+    b.rotateZ(1.25); b.translate(-8, 11, 0); uvXform(b, 1 / 16, 1 / 6); pb.add('rope', b, null, [1.05, 0.95, 0.78]);
+  } else {
+    const g = lathe([[0.01, 0, true], [8, 0.5], [9, 8], [8.5, 18], [9.5, 20, true], [0.01, 19]], 12);
+    g.rotateZ(1.35); g.translate(-12, 9, 0); uvXform(g, 1 / 24, 1 / 24); pb.add('burlap', g, null, [0.95, 0.9, 0.82]);
+  }
+  // fan heap
+  const n = 10, pos = [0, 3.2, 0], idx = [];
+  for (let i = 0; i <= n; i++) { const a = -0.9 + (i / n) * 1.8, R = r.f(16, 26); pos.push(Math.cos(a) * R, 0.2, Math.sin(a) * R); }
+  for (let i = 1; i <= n; i++) idx.push(0, i + 1, i);
+  const h = new THREE.BufferGeometry(); h.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); h.setIndex(idx); h.computeVertexNormals();
+  h.translate(-2, 0, 0);
+  pb.add('plain:0.95', h, null, col);
+  for (let i = 0; i < 14; i++) {
+    const b = kind === 'produce' ? new THREE.IcosahedronGeometry(r.f(2.4, 3.2), 1) : new THREE.IcosahedronGeometry(r.f(0.6, 1.2), 0);
+    const a = r.f(-1.2, 1.2), R = r.f(8, 40);
+    b.translate(Math.cos(a) * R, kind === 'produce' ? 2.6 : 0.5, Math.sin(a) * R);
+    pb.add('plain:0.6', b, null, col.map((c) => c * r.f(0.8, 1.1)));
+  }
+  return pb.finish();
+}
+// (landscape props)
+
+// ---- riverbed / landscape -------------------------------------------------------------------------
+/** boulder(size = 40, seed): weathered limestone boulder, half bedded in the ground. Collides. */
+export function boulder(size = 40, seed = 1) {
+  const pb = new PropBuilder('boulder', `${size}:${seed}`), r = pb.rand;
+  const g = new THREE.IcosahedronGeometry(1, 2);
+  const p = g.attributes.position, sx = r.f(0.9, 1.3), sy = r.f(0.5, 0.75), sz = r.f(0.8, 1.1), sd = r.f(0, 50);
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    // rounded, with flat bedding planes and a few chipped facets
+    let k = 1 + (vn(x * 2.2 + sd, y * 2.2 + z * 1.7) - 0.5) * 0.35;
+    const strata = Math.round(y * 4) / 4; const yy = lerp(y, strata, 0.35);
+    p.setXYZ(i, x * size * sx * k, Math.max(-0.25, yy) * size * sy * k + size * sy * 0.2, z * size * sz * k);
+  }
+  g.computeVertexNormals();
+  boxUV(g, 1 / 48, [r.f(0, 1), r.f(0, 1)]);
+  pb.add('stone:sand', g, null, [0.95, 0.9, 0.82]);
+  pb.weather((x, y) => lerp(0.68, 1.02, smooth(-2, size * 0.5, y)));
+  const ring = []; for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; ring.push([Math.cos(a) * size * sx * 0.8, Math.sin(a) * size * sz * 0.8]); }
+  pb.prism(ring, 0, size * sy * 0.95, 'rock');
+  return pb.finish();
+}
+
+/** reeds(r = 22, h = 54, seed): clump of dry riverbed reeds / grass blades (no collider). */
+export function reeds(R = 22, h = 54, seed = 1) {
+  const pb = new PropBuilder('reeds', `${R}:${h}:${seed}`), r = pb.rand;
+  const n = Math.round(R * 2.6);
+  const pos = [], nrm = [], col = [], idx = [];
+  for (let i = 0; i < n; i++) {
+    const a = r.f(0, Math.PI * 2), rr = Math.sqrt(r.f(0, 1)) * R;
+    const bx = Math.cos(a) * rr, bz = Math.sin(a) * rr;
+    const H = h * r.f(0.45, 1.1), w = r.f(0.6, 1.3), lean = r.f(0.1, 0.45), la = a + r.f(-0.6, 0.6);
+    const segs = 4, b0 = pos.length / 3;
+    const dry = r.f(0, 1), c = [lerp(0.62, 0.78, dry), lerp(0.56, 0.66, dry), lerp(0.36, 0.44, dry)];
+    for (let k = 0; k <= segs; k++) {
+      const t = k / segs, bend = lean * t * t * H;
+      const cx = bx + Math.cos(la) * bend, cz = bz + Math.sin(la) * bend, cy = H * t;
+      const ww = w * (1 - t * 0.9);
+      const px = -Math.sin(la) * ww, pz = Math.cos(la) * ww;
+      pos.push(cx - px, cy, cz - pz, cx + px, cy, cz + pz);
+      for (let q = 0; q < 2; q++) { nrm.push(Math.cos(la) * 0.4, 0.9, Math.sin(la) * 0.4); const k2 = lerp(0.65, 1.05, t); col.push(c[0] * k2, c[1] * k2, c[2] * k2); }
+      if (k) { const j = b0 + (k - 1) * 2; idx.push(j, j + 1, j + 3, j, j + 3, j + 2, j, j + 3, j + 1, j, j + 2, j + 3); }
+    }
+    // seed head on the tall ones
+    if (H > h * 0.85) { const sh = new THREE.ConeGeometry(1.2, 7, 5); sh.translate(bx + Math.cos(la) * lean * H, H + 2, bz + Math.sin(la) * lean * H); pb.add('plain:0.9', sh, null, [0.55, 0.45, 0.32]); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx);
+  pb.add('plain:0.9', g);
+  return pb.finish();
+}
+
+/** banner(w = 72, h = 200, emblem = 'wardens'|'plain', color = 'indigo'): long cloth banner on a
+ *  timber pole bracket (wall prop, top edge at y = 0, hangs to -h, swallow-tailed hem). */
+export function banner(w = 72, h = 200, emblem = 'wardens', color = 'indigo') {
+  const pb = new PropBuilder('banner', `${w}:${h}:${emblem}:${color}`);
+  const nx = 8, ny = 14, pos = [], uv = [], idx = [];
+  for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) {
+    const u = i / nx, v = j / ny;
+    // swallow tail: the hem rises toward the middle
+    const tail = v === 1 ? 1 - 0.14 * (1 - Math.abs(u - 0.5) * 2) : 1;
+    pos.push((u - 0.5) * w, -v * h * (j === ny ? tail : 1), 3 + 1.6 * Math.sin(u * Math.PI * 2 + v * 3) * v + v * 2);
+    uv.push(u, 1 - v * (j === ny ? tail : 1));
+  }
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i; idx.push(a, a + 1, a + nx + 1, a + 1, a + nx + 2, a + nx + 1); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx); g.computeVertexNormals();
+  pb.add(`banner:${emblem}:${color}`, g, null, [1, 1, 1]);
+  pb.add('wood:door', paint(rod([-w / 2 - 8, 1.5, 3], [w / 2 + 8, 1.5, 3], 1.8, 6), [0.55, 0.5, 0.45]));
+  for (const x of [-w / 2 - 6, w / 2 + 6]) pb.add('iron', paint(cbox([x - 1, -2, 0], [x + 1, 4, 4], 0.1), [0.3, 0.3, 0.3]));
+  return pb.finish();
+}
+
+/** grove(w = 600, d = 300, n = 60, seed): far-field orchard: rows of small olive crowns (low
+ *  poly dark-green blobs on stub trunks) for the hill terraces. No colliders. */
+export function grove(w = 600, d = 300, n = 60, seed = 1) {
+  const pb = new PropBuilder('grove', `${w}:${d}:${n}:${seed}`), r = pb.rand;
+  const rows = Math.max(1, Math.round(d / 60)), per = Math.max(1, Math.round(n / rows));
+  for (let j = 0; j < rows; j++) for (let i = 0; i < per; i++) {
+    if (r.f(0, 1) < 0.12) continue;
+    const x = -w / 2 + (i + 0.5) * w / per + r.f(-10, 10), z = -d / 2 + (j + 0.5) * d / rows + r.f(-8, 8);
+    const s = r.f(18, 30);
+    const c = new THREE.IcosahedronGeometry(1, 0); c.scale(s, s * 0.7, s); c.translate(x, s * 1.1, z);
+    const k = r.f(0.75, 1.05);
+    pb.add('foliage', c, null, [0.3 * k, 0.36 * k, 0.22 * k]);
+    const t = new THREE.CylinderGeometry(2.5, 3.5, s * 0.8, 4); t.translate(x, s * 0.4, z);
+    pb.add('foliage', t, null, [0.3, 0.26, 0.2]);
+  }
+  return pb.finish();
+}
+
+export const MARKET_BUILDERS = { spill, boulder, reeds, banner, grove, shadeTree, oliveTree, bougainvillea, stall, sacks, basket, rug, clothLine, shopSign, handCart, waterTank, lantern, antenna, dyeVat };

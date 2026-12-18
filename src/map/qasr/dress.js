@@ -87,28 +87,83 @@ export function build(K) {
 // ============================================================================ WADI (Raider spawn)
 function wadi(K) {
   const R = rng(0x3ad1);
-  // river stones in the channel, boulders and dry scrub on the slopes
-  for (let i = 0; i < 40; i++) {
-    const x = -2700 + R() * 5400, y = -2195 + R() * 130;
+  // ---- the dry channel: river stones, boulders, reeds on the slopes, a washed-out cart
+  for (let i = 0; i < 46; i++) {
+    const x = -2700 + R() * 5400, y = -2190 + R() * 120;
     P(K, 'rubble', [12 + R() * 26], x, y, wadiZ(y), R() * 360);
   }
-  for (let i = 0; i < 14; i++) {
-    const x = -2600 + R() * 5200, y = R() < 0.5 ? -2225 + R() * 20 : -2045 + R() * 20;
-    P(K, 'plant', [1], x, y, wadiZ(y) - 2, R() * 360);
+  for (const [x, y, s] of [[-470, -2140, 46], [-560, -2105, 30], [520, -2160, 52], [610, -2120, 34], [-1150, -2100, 44], [1020, -2150, 48], [-80, -2290, 38], [160, -2470, 30]]) {
+    P(K, 'boulder', [s, (x * 7 + y) | 0], x, y, wadiZ(y) - s * 0.12, R() * 360);
   }
-  for (const [x, y, s] of [[-520, -2130, 34], [380, -2150, 40], [-1080, -2110, 30], [960, -2140, 36], [-180, -2090, 26]]) P(K, 'rubble', [s], x, y, wadiZ(y), R() * 360);
-  for (let i = 0; i < 8; i++) P(K, 'rubble', [14 + R() * 16], -650 + R() * 1300, -2530 + R() * 90, 0, R() * 360);
-  // washing lines strung across the riverbed on timber posts
+  for (let i = 0; i < 34; i++) {
+    const side = R() < 0.5, x = -2700 + R() * 5400, y = side ? -2245 + R() * 50 : -2075 + R() * 55;
+    if (Math.abs(x - 380) < 80) continue;
+    P(K, 'reeds', [14 + R() * 14, 40 + R() * 30, i], x, y, wadiZ(y) - 1, R() * 360);
+  }
+  for (let i = 0; i < 10; i++) P(K, 'reeds', [16, 40 + R() * 20, 50 + i], -650 + R() * 1300, -2535 + R() * 25, 0, R() * 360);
+  P(K, 'handCart', [2], -300, -2130, -32, 32);
+  for (let i = 0; i < 8; i++) P(K, 'rubble', [14 + R() * 16], -650 + R() * 1300, -2520 + R() * 70, 0, R() * 360);
+  // stepping stones across the channel
+  for (let i = 0; i < 5; i++) K.obox([60 + (i % 2) * 14, -2172 + i * 22, -33], [30, 20, 8], 10 * i, 'stone_block', { col: false, color: 0.85 });
+  // ---- the footbridge: a stone arch over the channel on two abutments (walk under it in the bed)
+  {
+    const x0 = 330, x1 = 430, ya = -2300, yb = -1960, za = 96;
+    K.box([x0, ya, 0], [x1, ya + 50, za], 'stone_block', { color: 0.9 });
+    K.box([x0, yb - 50, 0], [x1, yb, za], 'stone_block', { color: 0.9 });
+    const n = 12, y0 = ya + 50, y1 = yb - 50;
+    for (let i = 0; i < n; i++) {
+      const t0 = i / n, t1 = (i + 1) / n, s0 = Math.sin(t0 * Math.PI), s1 = Math.sin(t1 * Math.PI);
+      const yA = y0 + (y1 - y0) * t0, yB = y0 + (y1 - y0) * t1;
+      const top = za + 14 * Math.max(s0, s1), bot = 52 + 52 * Math.min(s0, s1);
+      K.box([x0, yA, bot], [x1, yB, top], 'arch_stone', { color: 0.92 });
+      for (const xx of [x0, x1 - 6]) K.box([xx, yA, top], [xx + 6, yB, top + 30], 'stone_block', { col: false, color: 0.9 });
+    }
+    for (const yy of [ya, yb - 50]) for (const xx of [x0, x1 - 6]) K.box([xx, yy, za], [xx + 6, yy + 50, za + 30], 'stone_block', { col: false, color: 0.9 });
+    // stairs up to the deck from the south bank (dressing, not walkable: clipped)
+    K.clip([x0, ya - 4, za], [x1, yb + 4, 420]);
+  }
+  // ---- retaining walls: buttressed rubble-stone south bank, a coped quay wall with drains on the north
+  for (let x = -660; x <= 660; x += 165) {
+    K.box([x - 20, -2550, 0], [x + 20, -2522, 126], 'stone_wall', { color: 0.9 });
+    K.box([x - 16, -2522, 0], [x + 16, -2508, 64], 'stone_wall', { color: 0.88 });
+  }
+  for (const [xa, xb] of [[-700, -140], [140, 700], [-1500, -1180], [-1140, -700], [700, 1080], [1420, 1400]]) {
+    if (xb <= xa) continue;
+    K.box([xa, -2012, -2], [xb, -2002, 12], 'stone_block', { col: false, color: 0.9 });
+  }
+  for (const x of [-600, -380, 220, 470, -1320, 900, 1200]) {
+    K.box([x - 7, -2008, 2], [x + 7, -2001, 9], 'window_frame', { col: false, color: 0.1 });
+    K.poly('wet_stone', orient([[x - 9, -2001, 0.4], [x + 9, -2001, 0.4], [x + 12, -2030, -9], [x - 12, -2030, -9]], [0, 0, 1]), { col: 1, normal: [0, 0, 1] });
+  }
+  // ---- the quay frontage (north bank): shops, a wall fountain, an outside stair to an upper door
+  const yw = -1850;
+  for (const [x, c, sg] of [[-520, 'teal', 'quincaillerie'], [-300, 'grey', 'cafe'], [300, 'teal', 'epices'], [520, 'grey', 'boulangerie']]) {
+    P(K, 'shopShutter', [96, 100, x === -300 ? 0.4 : 0, c], x, yw, 0, Sd);
+    P(K, 'awning', [126, 42, { color: 'stripe', stripe: x < 0 ? 'madder' : 'indigo' }], x, yw, 132, Sd);
+    P(K, 'shopSign', [sg, 76], x, yw, 142, Sd);
+  }
+  P(K, 'stall', [90, 50, 'saffron', 'produce'], -300, -1900, 0, Sd);
+  P(K, 'sacks', [4, true, 17], -420, -1880, 0, 0);
+  P(K, 'basket', [12, 10, 'lemon'], -200, -1890, 0, 0);
+  // wall fountain: carved niche, spout, a shallow trough
+  K.box([150, yw - 14, 0], [230, yw, 30], 'stone_block', { color: 0.9 });
+  K.box([170, yw - 4, 30], [210, yw, 110], 'zellige', { col: false, color: 0.95 });
+  K.box([160, yw - 8, 110], [220, yw, 120], 'stone_block', { col: false, color: 0.9 });
+  P(K, 'pipe', [[190, 70, 1850], [190, 66, 1862]], 0, 0, 0, 0);
+  // outside stair to an upper door (east end of the quay)
+  for (let i = 0; i < 7; i++) K.box([570 + i * 16, yw - 40, 0], [586 + i * 16, yw, 16 + i * 16], 'stone_block', { color: 0.92 });
+  K.box([682, yw - 40, 0], [700, yw, 112], 'stone_block', { color: 0.92 });
+  P(K, 'doubleDoor', [44, 90, 0, { depth: 10, paint: 'shutterblue', seed: 3 }], 650, yw + 3, 112, Sd);
+  P(K, 'plant', [0], 600, -1880, 0, 0);
+  P(K, 'plant', [2], -660, -1880, 0, 0);
+  // washing hung across the channel on timber posts
   for (const [x, ph] of [[-260, 5], [240, 6], [-1200, 7]]) {
     for (const y of [-2215, -2045]) K.box([x - 2, y - 2, wadiZ(y)], [x + 2, y + 2, wadiZ(y) + 120], 'wood_planks', { col: true, color: 0.6 });
     P(K, 'clothLine', [170, 'laundry', 14, ph], x, -2130, 112, 90);
   }
-  // stepping stones across the channel
-  for (let i = 0; i < 5; i++) K.obox([60 + (i % 2) * 14, -2172 + i * 22, -33], [30, 20, 8], 10 * i, 'stone_block', { col: false, color: 0.85 });
-  // spawn-side clutter: a cart, pallets, sacks, tyres
-  P(K, 'handCart', [0], -420, -2150, 0, 20);
-  P(K, 'pallet', [48, 40], 420, -2120, 0, 12);
-  P(K, 'pallet', [48, 40], 430, -2118, 6, 40);
+  // spawn clutter: pallets, sacks, tyres
+  P(K, 'pallet', [48, 40], 520, -2400, 0, 12);
+  P(K, 'pallet', [48, 40], 530, -2398, 6, 40);
   P(K, 'sacks', [4, false, 3], 560, -2470, 0, 0);
   P(K, 'tyreStack', [3], -600, -2480, 0, 0);
   // palms and agave along the top of the south bank (z 150), seen against the sky
@@ -116,11 +171,11 @@ function wadi(K) {
     P(K, 'palm', [h, v], x, y, 150, R() * 360);
   }
   for (const [x, y] of [[-360, -2600], [80, -2590], [480, -2600]]) P(K, 'plant', [0], x, y, 150, R() * 360);
-  // the old stone footbridge over the riverbed to the west (seen down the West Ford)
-  const bx = -2250, z0 = -8, deck = 210;
+  // the old footbridge far to the west (seen down the West Ford)
+  const bx = -2250, deck = 210;
   K.box([bx - 60, -2252, deck - 26], [bx + 60, -1948, deck], 'stone_block', { col: false, color: 0.92 });
   for (const s of [-1, 1]) K.box([bx + s * 60 - 6, -2252, deck], [bx + s * 60 + 6, -1948, deck + 30], 'stone_block', { col: false, color: 0.9 });
-  K.box([bx - 46, -2135, z0], [bx + 46, -2065, deck - 26], 'stone_block', { col: false, color: 0.88 });
+  K.box([bx - 46, -2135, -32], [bx + 46, -2065, deck - 26], 'stone_block', { col: false, color: 0.88 });
   K.emitter('amb_wind', [0, -2300, 120], 900);
 }
 
@@ -308,6 +363,11 @@ function souk(K) {
   P(K, 'basket', [10, 9, 'lemon'], 1526, 250, z, 0);
   P(K, 'basket', [14, 8, 'bread'], 1610, 40, z, 0);
   P(K, 'rug', [80, 120, 1, 'floor'], 1550, 150, z, 15);
+  // goods spilled onto the floor in front of a few stalls
+  P(K, 'spill', ['spice', 1], 1225, -110, z, 0);
+  P(K, 'spill', ['produce', 2], 1875, -110, z, 180);
+  P(K, 'spill', ['grain', 3], 1350, 430, z, 270);
+  P(K, 'spill', ['spice', 4], 1820, -125, z, 90);
   for (const [x, y, yaw, p] of [[1150, 120, E, 2], [1950, 300, W, 3], [1300, 500, Sd, 0], [1800, 500, Sd, 1], [1300, -200, N, 3]]) P(K, 'rug', [60, 100, p], x, y, z + 240, yaw);
   P(K, 'rug', [56, 120, 2, 'rail'], 1550, 240, z + 150, 0);
   K.box([1420 + 14, 238, z + 148], [1680 - 14, 242, z + 152], 'wood_planks', { col: false, color: 0.6 });
@@ -387,26 +447,57 @@ function eastLane(K) {
 
 // ============================================================================ CITADEL (Warden spawn)
 function citadel(K) {
-  const z = Z.cit;
+  const z = Z.cit, top = 720;
+  // ---- curtain walls: deep crenellations on a corbelled machicolation course, buttresses
+  const run = (a, b, inward, gaps = []) => {
+    const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy), ux = dx / len, uy = dy / len;
+    const [nx, ny] = inward;
+    const P2 = (s, o) => [a[0] + ux * s + nx * o, a[1] + uy * s + ny * o];
+    // projecting course just under the wall top + corbels below it
+    K.slab(P2(0, 7), P2(len, 7), top - 40, top - 24, 14, 'stone_block', { col: false, color: 0.9 });
+    for (let s = 20; s < len - 10; s += 44) { const p = P2(s, 6); K.box([p[0] - 5, p[1] - 5, top - 70], [p[0] + 5, p[1] + 5, top - 40], 'stone_block', { col: false, color: 0.85 }); }
+    // buttresses: stepped piers every ~180u
+    for (let s = 90; s < len - 60; s += 180) {
+      const p = P2(s, 0);
+      if (gaps.some(([g0, g1]) => s > g0 - 40 && s < g1 + 40)) continue;
+      const q1 = [p[0] - ux * 22, p[1] - uy * 22], q2 = [p[0] + ux * 22, p[1] + uy * 22];
+      K.slab(q1, q2, z, z + 150, 34, 'stone_block', { color: 0.9, side: nx * -uy + ny * ux > 0 ? 'right' : 'left' });
+      K.slab([p[0] - ux * 16, p[1] - uy * 16], [p[0] + ux * 16, p[1] + uy * 16], z + 150, z + 300, 18, 'stone_block', { col: false, color: 0.88, side: nx * -uy + ny * ux > 0 ? 'right' : 'left' });
+    }
+  };
+  run([-550, 1650], [550, 1650], [0, -1]);
+  run([-550, 1100], [-550, 1650], [1, 0], [[150, 400]]);
+  run([550, 1650], [550, 1100], [-1, 0], [[300, 500]]);
+  // ---- Warden banners on the keep wall and over the south gate
+  for (const x of [-250, 250]) P(K, 'banner', [80, 230, 'wardens', 'indigo'], x, 1650, z + 400, Sd);
+  P(K, 'banner', [70, 170, 'wardens', 'madder'], -205, 1100, z + 330, N);
+  P(K, 'banner', [70, 170, 'wardens', 'indigo'], -205, 980, z + 330, Sd);
+  // ---- the well: octagonal kerb, timber frame, rope and bucket
+  const wc = [0, 1600];
+  K.prismSolid(ngon(wc, 34, 10), z, z + 32, 'stone_block', { color: 0.92 });
+  K.prismSolid(ngon(wc, 26, 10), z + 32, z + 33, 'window_frame', { col: false, color: 0.1 });
+  for (const s of [-1, 1]) K.box([wc[0] + s * 30 - 3, wc[1] - 3, z + 32], [wc[0] + s * 30 + 3, wc[1] + 3, z + 104], 'cedar', { col: false, color: 0.7 });
+  K.box([wc[0] - 36, wc[1] - 3, z + 98], [wc[0] + 36, wc[1] + 3, z + 104], 'cedar', { col: false, color: 0.7 });
+  P(K, 'hangingRope', [36], wc[0], wc[1] - 3, z + 98, 0);
+  P(K, 'jerrycan', [0], 40, 1585, z, 20);
+  // ---- supplies along the walls
   P(K, 'crate', [[64, 64, 64], 2], 430, 1590, z, 0);
   P(K, 'crate', [[48, 48, 48], 2], 370, 1600, z, 15);
+  P(K, 'crate', [[40, 40, 40], 4], 432, 1592, z + 64, 8);
   P(K, 'metalCrate', [[80, 56, 56], 1], -430, 1600, z, 0);
   P(K, 'barrel', [0], -500, 1560, z, 0);
   P(K, 'barrel', [1], -470, 1595, z, 0);
-  K.prismSolid(ngon([0, 1600], 30, 10), z, z + 30, 'stone_block', { color: 0.92 });
-  // plain cloth banners on the keep wall (no emblems)
-  for (const x of [-250, 250]) {
-    K.box([x - 40, 1647, z + 160], [x + 40, 1649, z + 380], 'cloth_awning#red', { col: false });
-    K.box([x - 44, 1645, z + 380], [x + 44, 1650, z + 386], 'wood_planks', { col: false, color: 0.6 });
-  }
+  P(K, 'sacks', [4, false, 51], 480, 1180, z, 0);
+  P(K, 'bench', [64], -470, 1180, z, 90);
+  P(K, 'urn', [1], -510, 1450, z, 0);
+  P(K, 'plant', [2], 500, 1450, z, 0);
+  // ---- Rampart / Tank Lane / Caravan Yard
   P(K, 'crate', [[48, 48, 48], 3], -1460, 1460, z, 5);
   P(K, 'palm', [260, 2], -1000, 1470, z, 0);
-  // Tank Lane: the water tower over the roofs (landmark), a stall, a bakery
   P(K, 'waterTank', [0], 920, 1030, 600, 20);
   P(K, 'stall', [90, 50, 'rose', 'produce'], 1000, 1322, z, Sd);
   P(K, 'shopSign', ['boulangerie', 96], 800, 1350, z + 130, Sd);
   P(K, 'bougainvillea', [140, 220, 12], 1100, 1150, z, N);
-  // Caravan Yard (Warden side of B)
   P(K, 'palm', [320, 2], 1720, 740, Z.b, 0);
   K.box([1330, 600, Z.b], [1450, 630, Z.b + 26], 'stone_block', { color: 0.9 });
   P(K, 'handCart', [1], 1700, 600, Z.b, 250);

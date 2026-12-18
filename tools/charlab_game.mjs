@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // In-game character check: boots the game in harness mode, starts a match, frames a bot and
 // screenshots. Reports per-frame timings so stalls are visible.
-//   node tools/charlab_game.mjs --out /tmp/x.png [--team T] [--idx 0] [--dist 110] [--live] [--w 960 --h 540]
+//   node tools/charlab_game.mjs --out /tmp/x.png [--team T] [--idx 0] [--dist 110] [--live] [--w 960 --h 540] [--query "map=qasr"]
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -34,6 +34,7 @@ try {
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   const q = new URLSearchParams({ harness: '1', pose: opt.pose || 't_spawn' });
   if (opt.live) q.set('live', '1');
+  if (opt.query) for (const kv of String(opt.query).split('&')) { const [k, v = '1'] = kv.split('='); q.set(k, v); }
   if (opt.quality) q.set('quality', opt.quality);
   await page.goto(`http://127.0.0.1:${server.address().port}/index.html?${q}`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__READY || window.__BOOT_ERROR, null, { timeout: 300000, polling: 500 });

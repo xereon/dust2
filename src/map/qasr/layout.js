@@ -122,16 +122,21 @@ export function build(K) {
   K.stairs('tower_st', [[230, -280], [230, -420], [300, -420], [300, -280]], Z.mid, Z.ledge, 4, { mat: 'stone_block' });
   K.stairs('cit_st', [[-330, 250], [-80, 250], [-80, 650], [-330, 650]], Z.mid, Z.cit, 8,
     { mat: 'stone_block', tops: { e: 560, w: 600 }, wallMats: { e: 'stone_block', w: 'plaster_white' } });
-  K.region('cit_lane', zc(rect(-330, 650, -80, 1100), Z.cit), { mat: 'flagstone', top: 640, wallMat: 'stone_block', merlons: true });
+  K.region('cit_lane', zc(rect(-330, 650, -80, 980), Z.cit), { mat: 'flagstone', top: 640, wallMat: 'stone_block', merlons: true });
+  // vaulted gate passages through the citadel's thick curtain wall
+  const gate = { mat: 'flagstone', arch: { spring: Z.cit + 150, crown: Z.cit + 236 }, wallMat: 'stone_block', archMat: 'stone_block', ringMat: 'arch_stone' };
+  K.region('cit_gate_s', zc(rect(-330, 980, -80, 1100), Z.cit), gate);
+  K.region('cit_gate_w', zc(rect(-660, 1250, -550, 1500), Z.cit), gate);
+  K.region('cit_gate_e', zc(rect(550, 1150, 660, 1350), Z.cit), gate);
 
   // ======================================================================== CITADEL (Warden spawn)
   K.region('citadel', zc(rect(-550, 1100, 550, 1650), Z.cit), {
     mat: 'flagstone', top: 720, wallMat: 'stone_block', merlons: { w: 26, gap: 30, h: 24, d: 26 }, base: { h: 18, out: 6, mat: 'stone_block' },
   });
-  K.region('rampart', zc(rect(-1500, 1250, -550, 1500), Z.cit), {
+  K.region('rampart', zc(rect(-1500, 1250, -660, 1500), Z.cit), {
     mat: 'flagstone', top: 560, tops: { n: 720 }, wallMat: 'stone_block', merlons: true,
   });
-  K.region('tank_lane', zc(rect(550, 1150, 1550, 1350), Z.cit), {
+  K.region('tank_lane', zc(rect(660, 1150, 1550, 1350), Z.cit), {
     mat: 'paving_setts', top: 600, tops: { n: 660 }, wallMat: 'plaster_white', cornice: COR, paint: green,
   });
   K.stairs('b_st', [[1300, 800], [1550, 800], [1550, 1150], [1300, 1150]], Z.b, Z.cit, 12,

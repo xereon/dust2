@@ -5,12 +5,14 @@ import * as THREE from 'three';
 import { World } from '../src/core/world.js';
 import { buildNavMeshSync } from '../src/ai/navmesh.js';
 
-const MIN = +(process.argv[2] || 6);
+const MIN = +(process.argv.slice(2).find((a) => /^\d+(\.\d+)?$/.test(a)) || 6);
 const VERBOSE = process.argv.includes('--verbose');
 World.harness = false;
 World.params = new URLSearchParams('');
 const t0 = performance.now();
-const map = await (await import('../src/map/dust2.js')).buildDust2({ textures: null, props: null });
+const MAPKEY = process.argv.includes('--map') ? process.argv[process.argv.indexOf('--map') + 1] : 'qasr';
+const MM = await import(MAPKEY === 'qasr' ? '../src/map/qasr.js' : '../src/map/dust2.js');
+const map = await (MM.buildMap || MM.buildDust2)({ textures: null, props: null });
 World.map = map; World.collision = map.collision;
 World.scene = new THREE.Scene(); World.camera = new THREE.PerspectiveCamera(74, 16 / 9, 1, 12000);
 World.viewScene = new THREE.Scene(); World.viewCamera = new THREE.PerspectiveCamera(68, 16 / 9, 0.1, 200);
