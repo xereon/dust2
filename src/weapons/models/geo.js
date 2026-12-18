@@ -61,11 +61,14 @@ export const rectPts = (x0, y0, x1, y1, r = 0) => [[x0, y0, r], [x1, y0, r], [x1
 
 // ---- raw geometry ------------------------------------------------------------------------------
 function extrudeRaw(shp, width, o = {}) {
-  const bev = o.bevel ?? Math.min(0.06, width * 0.2);
+  // hard-surface parts get a slightly larger, 3-segment rolled bevel: catches a continuous
+  // highlight along every edge instead of reading as a sharp-cornered box
+  let bev = o.bevel ?? Math.min(0.06, width * 0.2);
+  if (bev >= 0.04 && width > 0.4 && !o.exactBevel) bev = Math.min(bev * 1.35, width * 0.25);
   const bs = o.bevelSize ?? bev;
   const geo = new THREE.ExtrudeGeometry(shp, {
     depth: Math.max(0.001, width - 2 * bev), bevelEnabled: bev > 0, bevelThickness: bev, bevelSize: bs,
-    bevelOffset: -bs, bevelSegments: o.bseg ?? 2, curveSegments: o.cseg ?? 5, steps: o.steps ?? 1,
+    bevelOffset: -bs, bevelSegments: o.bseg ?? 3, curveSegments: o.cseg ?? 6, steps: o.steps ?? 1,
   });
   geo.translate(0, 0, -(width - 2 * bev) / 2);
   return geo;

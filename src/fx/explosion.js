@@ -42,21 +42,21 @@ export function explosionFx(fx, pos, opts = {}) {
 
   // fireball: baked self-lit flipbook (expands, cools, turns to soot); fallback: emissive smoke frames
   if (fx.fireball) {
-    const nB = Math.max(3, Math.round(7 * k * sc));
+    const nB = Math.max(4, Math.round(11 * k * sc));
     for (let i = 0; i < nB; i++) {
       S.reset();
       randCone(_up, 1.2, R, _d);
       if (ground && _d.y < 0.15) _d.y = 0.15 + R() * 0.3;
       _d.normalize();
-      S.pos.copy(pos).addScaledVector(_d, i === 0 ? 0 : 10 + R() * 16);
-      S.pos.y += (i === 0 ? 22 : 16) * sc;
-      S.vel.copy(_d).multiplyScalar((i === 0 ? 40 : 160 + R() * 200) * sc);
+      S.pos.copy(pos).addScaledVector(_d, i === 0 ? 0 : 14 + R() * 22);
+      S.pos.y += (i === 0 ? 22 : 12 + R() * 14) * sc;
+      S.vel.copy(_d).multiplyScalar((i === 0 ? 40 : 200 + R() * 260) * sc);
       S.drag = 5; S.gravity = -0.12;
       S.life = 1.0 + R() * 0.5;
-      S.size0 = (i === 0 ? 48 : 26 + R() * 12) * sc; S.size1 = (i === 0 ? 120 : 70 + R() * 30) * sc;
+      S.size0 = (i === 0 ? 36 : 16 + R() * 12) * sc; S.size1 = (i === 0 ? 100 : 50 + R() * 30) * sc;
       S.sizePow = 6;
-      S.rot = (R() - 0.5) * 0.5; S.rotVel = (R() - 0.5) * 0.3;
-      S.c0.set(0.74, 1.3, 0, 1); S.c1.set(0.085, 0.075, 0.068, 0.85);
+      S.rot = (R() - 0.5) * 1.2; S.rotVel = (R() - 0.5) * 0.5;
+      S.c0.set(0.66, 1.15, 0, 1); S.c1.set(0.085, 0.075, 0.068, 0.85);
       S.sprite = 64; S.frames = 16;
       S.flags = PF.LIT | PF.SOFT;
       S.fadeIn = 0.0; S.fadeOut = 0.7; S.sun = sun; S.floorY = floorY; S.seed = R();

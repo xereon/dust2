@@ -179,5 +179,25 @@
   "pitch": -8,
   "yaw": 75,
   "desc": "Qasr: citadel court looking north at the keep wall: Warden banners, buttresses, corbelled crenellations"
+ },
+ "qasr_plaza_west": {
+  "eye": [
+   60,
+   192,
+   400
+  ],
+  "pitch": -4,
+  "yaw": 160,
+  "desc": "Qasr: Plaza looking west at the facades over the stalls (facade density check)"
+ },
+ "qasr_hills": {
+  "eye": [
+   3200,
+   1900,
+   1400
+  ],
+  "pitch": 10,
+  "yaw": 40,
+  "desc": "Qasr: from high over the east edge looking NE at the terraced hills, groves and hamlets"
  }
 }

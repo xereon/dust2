@@ -104,7 +104,8 @@ export function makePainter(K) {
     const h = Number.isNaN(f) ? 200 : z - f;
     const reveal = smooth(0.58, 0.8, n1) * (0.45 + 0.55 * smooth(140, 0, h)) + smooth(0.75, 0.9, n2) * 0.25;
     const dust = smooth(34, 0, h) * 0.9 + 0.08 * n2;
-    const grime = smooth(80, 0, h) * 0.45 + smooth(0.62, 0.86, n2) * 0.3;
+    // the bottom metre (~40u) is splashed and scuffed, fading out by ~90u
+    const grime = smooth(44, 0, h) * 0.55 + smooth(90, 0, h) * 0.25 + smooth(0.62, 0.86, n2) * 0.25;
     return [clamp01(reveal), clamp01(dust), clamp01(grime), wetAt(x, y, z) * smooth(60, 0, h)];
   };
 }

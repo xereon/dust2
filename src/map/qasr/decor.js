@@ -163,6 +163,67 @@ export function decorate(K, walls) {
       const d = 80 + r() * (L - 160);
       if (free(d, 50)) { const [px, py] = at(d); K.prop('bougainvillea', [100 + r() * 80, 150 + r() * 90, seed % 17], [px, py, floorAt(d)], yaw); take(d, 50); }
     }
+    // ---- bay infill: every ~150u bay at street level and on the first storey gets something
+    // (a window, a vent, an AC unit, a downpipe or a meter box), so no facade reads blank
+    {
+      // walk the wall in 30u steps; whenever ~110u have passed since the last feature and the
+      // spot is free, place one (rows: first storey, second storey, street level)
+      const rows = [];
+      if (H > 230) rows.push({ z: zf + 150, kind: 'storey' });
+      if (H > 350) rows.push({ z: zf + 270, kind: 'storey2' });
+      rows.push({ z: zf, kind: 'street' });
+      for (const row of rows) {
+        let last = -999;
+        const occ = [];
+        const ok = (d, hw) => occ.every(([a2, b2]) => d + hw < a2 || d - hw > b2);
+        for (let d = 36; d < L - 36; d += 30) {
+          if (d - last < 110 + r() * 40) continue;
+          if (row.kind !== 'street' && !free(d, 24)) continue;
+          if (row.kind === 'street' && !free(d, 10)) continue;
+          if (!ok(d, 24)) continue;
+          const k = r();
+          if (row.kind === 'storey' || row.kind === 'storey2') {
+            if (row.z + 60 > w.top - 24) break;
+            if (k < 0.66) { window_(K, w, at(d), ux, uy, mx, my, row.z, 34 + (r() < 0.5 ? 4 : 0), 52, yaw, r() < 0.4 ? style : null, r, r() < 0.12); nWin++; }
+            else if (k < 0.76) { const [px, py] = at(d); K.prop('acUnit', [], [px, py, row.z + 8], yaw); }
+            else vent(K, at, d, row.z + 20, mx, my);
+            take(d, 22);
+          } else {
+            const zz = floorAt(d);
+            if (k < 0.3) { const [px, py] = at(d, 3); K.prop('pipe', [[px, zz, -py], [px, Math.min(w.top - 8, zz + 260), -py], 1.6], [0, 0, 0], 0); }
+            else if (k < 0.55) vent(K, at, d, zz + 18 + r() * 40, mx, my);
+            else if (k < 0.75) { const [px, py] = at(d); K.prop('meterBox', [], [px, py, zz + 44], yaw); }
+            else { const [px, py] = at(d, 1.2); K.prop('pipe', [[px, zz + 50, -py], [px, Math.min(w.top - 30, zz + 300), -py], 0.6], [0, 0, 0], 0); }
+            take(d, 8);
+          }
+          occ.push([d - 24, d + 24]);
+          last = d;
+        }
+      }
+      // a cable run along the wall under the cornice
+      if (H > 200 && L > 200 && r() < 0.6) {
+        const zc = w.top - 40 - r() * 30;
+        const [ax, ay] = at(10, 1.5), [bx, by] = at(L - 10, 1.5);
+        K.prop('pipe', [[ax, zc, -ay], [bx, zc, -by], 0.5], [0, 0, 0], 0);
+      }
+    }
+    // ---- sand drifted against the wall foot, stones and litter (outdoor street walls only)
+    if (!/^(polished|zellige|tile)/.test(w.R.o.mat || '')) {
+      let d = 20 + r() * 60;
+      while (d < L - 60) {
+        const len = 60 + r() * 160, dep = 20 + r() * 22, hgt = 10 + r() * 16;
+        if (d + len > L - 10) break;
+        drift(K, at, d, d + len, dep, hgt, floorAt, mx, my);
+        d += len + 40 + r() * 140;
+      }
+      for (let q = 0; q < L / 120; q++) {
+        const dd = 20 + r() * (L - 40);
+        const [px, py] = at(dd, 14 + r() * 60);
+        const z = floorAt(dd) + 0.4;
+        if (r() < 0.5) for (let j = 0; j < 3; j++) { const s2 = 3 + r() * 6; K.obox([px + (r() - 0.5) * 20, py + (r() - 0.5) * 20, z - 1.5], [s2 * 1.3, s2, s2 * 0.6], r() * 90, 'stone_block', { col: false, color: 0.8 + r() * 0.15 }); }
+        else litter(K, px, py, z, r);
+      }
+    }
     // wire anchor candidates
     if (H > 150 && L > 100) wires.push({ w, L, ux, uy, mx, my });
   }
@@ -351,4 +412,37 @@ export function decorateRoofs(K, g) {
     nb++;
   }
   K.decorStats = { ...(K.decorStats || {}), roofProps: n, roofBlocks: nb };
+}
+
+/** Small louvred vent / air brick on a wall (dark recess with a frame). */
+function vent(K, at, d, z, mx, my) {
+  const P = (s2, zz, off) => { const [x, y] = at(d + s2, off); return [x, y, zz]; };
+  K.poly('window_frame', faceToward([P(-7, z, 0.6), P(7, z, 0.6), P(7, z + 10, 0.6), P(-7, z + 10, 0.6)], mx, my), { col: 0.07 });
+  for (let i = 0; i < 4; i++) { const a = at(d - 8, 1.4), b = at(d + 8, 1.4); K.slab(a, b, z + i * 2.6, z + i * 2.6 + 1.2, 1.6, 'metal_beam', { col: false, color: 0.55 }); }
+}
+/** Wedge of wind-blown sand banked against a wall between d0 and d1 (no collision). */
+function drift(K, at, d0, d1, dep, hgt, floorAt, mx, my) {
+  const n = 6;
+  const pts = [];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, d = d0 + (d1 - d0) * t, s2 = Math.sin(t * Math.PI);
+    const z = floorAt(d);
+    pts.push({ wall: [...at(d, 0.5), z + hgt * s2 + 0.3], toe: [...at(d, 1 + dep * (0.4 + 0.6 * s2)), z + 0.35] });
+  }
+  for (let i = 0; i < n; i++) {
+    const a = pts[i], b = pts[i + 1];
+    K.poly('sand_floor', orientUp([a.toe, b.toe, b.wall, a.wall]), { col: 1.02 });
+  }
+}
+function orientUp(P) {
+  let nz = 0; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; nz += (a[0] - b[0]) * (a[1] + b[1]); }
+  return nz < 0 ? P.slice().reverse() : P;
+}
+/** Bit of litter flat on the ground: paper, cardboard or a crushed can. */
+function litter(K, x, y, z, r) {
+  const k = r(), a = r() * Math.PI, s = k < 0.4 ? 5 : 9;
+  const ca = Math.cos(a) * s, sa = Math.sin(a) * s;
+  const col = k < 0.4 ? [0.95, 0.93, 0.88] : k < 0.8 ? [0.62, 0.48, 0.32] : [0.6, 0.15, 0.12];
+  if (k >= 0.8) { K.box([x - 2, y - 3.5, z], [x + 2, y + 3.5, z + 3], 'metal_beam', { col: false, color: 0.8 }); return; }
+  K.poly('plaster_white#decal', orientUp([[x - ca, y - sa, z + 0.3], [x + sa, y - ca, z + 0.3], [x + ca, y + sa, z + 0.3], [x - sa, y + ca, z + 0.3]]), { col, normal: [0, 0, 1] });
 }

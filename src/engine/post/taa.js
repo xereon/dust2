@@ -32,6 +32,14 @@ vec2 rpReproject(vec2 uv, float d) {
   if (pc.w <= 1e-5) return vec2(-1.0);
   return pc.xy / pc.w * 0.5 + 0.5;
 }
+// same, plus the point's view depth in the previous frame (z)
+vec3 rpReprojectZ(vec2 uv, float d) {
+  float z = rpLinearDepth(d);
+  vec3 vp = vec3((uv * 2.0 - 1.0) * uTanHalf * z, -z);
+  vec4 pc = uPrevVP * vec4((uCamWorld * vec4(vp, 1.0)).xyz, 1.0);
+  if (pc.w <= 1e-5) return vec3(-1.0, -1.0, 0.0);
+  return vec3(pc.xy / pc.w * 0.5 + 0.5, pc.w);
+}
 `;
 
 const RESOLVE_FS = REPROJ_GLSL + /* glsl */`
@@ -67,17 +75,21 @@ vec3 histCR(vec2 uv) {
 }
 
 void main() {
-  // closest depth in a 3x3 cross so silhouettes carry the foreground velocity
+  // closest depth in the 3x3 neighbourhood so silhouettes carry the foreground velocity
   float dc = texture(tDepth, vUv).r;
   vec2 best = vUv; float bd = dc;
-  for (int j = -1; j <= 1; j += 2) for (int i = -1; i <= 1; i += 2) {
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    if (i == 0 && j == 0) continue;
     vec2 q = vUv + vec2(i, j) * uTexel;
     float dq = texture(tDepth, q).r;
     if (dq < bd) { bd = dq; best = q; }
   }
-  vec2 prev = vUv + (rpReproject(best, bd) - best);
-  // per-object motion (characters, grenades): overrides the camera reprojection
-  if (uVelOn > 0.5) { vec4 ov = texture(tVel, best); if (ov.a > 0.5) prev = vUv + ov.xy; }
+  vec2 prev;
+  float zExp = -1.0;   // expected view depth of this surface in the previous frame (<0: unknown)
+  if (bd >= 1.0) prev = vUv + (rpReproject(best, bd) - best);
+  else { vec3 r = rpReprojectZ(best, bd); prev = vUv + (r.xy - best); zExp = r.z; }
+  // per-object motion (characters incl. skinning, grenades): overrides the camera reprojection
+  if (uVelOn > 0.5) { vec4 ov = texture(tVel, best); if (ov.a > 0.5) { prev = vUv + ov.xy; zExp = ov.z; } }
 
   // neighbourhood moments (tonemapped YCoCg)
   vec3 cur = vec3(0.0), m1 = vec3(0.0), m2 = vec3(0.0), mn = vec3(1e9), mx = vec3(-1e9);
@@ -90,14 +102,28 @@ void main() {
   vec3 sig = sqrt(max(m2 / 9.0 - m1 * m1, 0.0));
 
   bool off = prev.x < 0.0 || prev.y < 0.0 || prev.x > 1.0 || prev.y > 1.0;
-  if (uReset > 0.5 || off) { gl_FragColor = vec4(fromY(cur), 1.0); gl_FragColor.rgb = itm(gl_FragColor.rgb); return; }
+  float zOut = dc >= 1.0 ? 6.0e4 : min(rpLinearDepth(dc), 6.0e4);   // history alpha: view depth
+  if (uReset > 0.5 || off) { gl_FragColor = vec4(itm(fromY(cur)), zOut); return; }
+
+  // disocclusion: the history texel must have seen this same surface (view depth within ~1.5%);
+  // otherwise it is whatever used to stand here (a bot that walked away) -> drop it
+  // (tested against both this pixel's own surface and the closest-depth one, so static
+  //  silhouettes, where the two differ, keep their anti-aliasing)
+  float zExpC = -1.0;
+  if (dc < 1.0) zExpC = best == vUv ? zExp : rpReprojectZ(vUv, dc).z;
+  if (uVelOn > 0.5) { vec4 ovc = texture(tVel, vUv); if (ovc.a > 0.5) zExpC = ovc.z; }
+  float zHist = texelFetch(tHist, ivec2(prev / uTexel), 0).a;
+  bool farB = zExp <= 0.0 || abs(zHist - zExp) > zExp * 0.015 + 1.5;
+  bool farC = zExpC <= 0.0 || abs(zHist - zExpC) > zExpC * 0.015 + 1.5;
+  bool disocc = (zExp > 0.0 || zExpC > 0.0) && zHist < 5.9e4 && farB && farC;
+  if (disocc) { gl_FragColor = vec4(itm(fromY(cur)), zOut); return; }
 
   vec3 h = toY(tm(safe(histCR(prev))));
   // clip box: tight under motion; wide when (nearly) static so sub-pixel features that only
   // some jitter positions hit (wires, fences, foliage) can accumulate instead of being clipped
   float velPx = length((prev - vUv) / uTexel);
   float still = 1.0 - smoothstep(0.05, 0.6, velPx);
-  float gamma = mix(1.6, 4.0, still);
+  float gamma = mix(1.0, 4.0, still);
   vec3 lo = m1 - sig * gamma, hi = m1 + sig * gamma;
   lo = mix(max(mn, lo), lo - 0.02, still); hi = mix(min(mx, hi), hi + 0.02, still);
   // clip toward the box centre (not a per-channel clamp: avoids hue shifts)
@@ -107,13 +133,13 @@ void main() {
   vec3 hc = ma > 1.0 ? c + v / ma : h;
 
   // feedback: more current frame under motion (less blur) and where history got clipped hard
-  float fb = uFeedback - clamp(velPx * 0.004, 0.0, 0.12);
+  float fb = mix(uFeedback, 0.6, smoothstep(0.5, 24.0, velPx));
   float clipAmt = clamp(length(h - hc) * 6.0, 0.0, 1.0);
   fb -= clipAmt * 0.1;
   // Karis luminance weights
   float wc = (1.0 - fb) / (1.0 + cur.x), wh = fb / (1.0 + hc.x);
   vec3 o = (cur * wc + hc * wh) / (wc + wh);
-  gl_FragColor = vec4(itm(fromY(o)), 1.0);
+  gl_FragColor = vec4(itm(fromY(o)), zOut);
 }`;
 
 const OUT_FS = REPROJ_GLSL + NOISE_GLSL + /* glsl */`

@@ -23,6 +23,14 @@ World.collision = col;
 let fails = 0;
 const check = (ok, msg) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${msg}`); if (!ok) fails++; };
 
+// ---- seed: grenades resting at / slightly inside the floor still fill (qasr critic bug) ----
+for (const y of [4, 0.5, -2, 12]) {
+  const s2 = new SmokeSystem(null, null);
+  const v2 = s2.spawn(v3(300, y, 300), 0, rng(3));
+  for (let i = 0; i < 60; i++) s2.update(1 / 60, i / 60, null);
+  check(v2.nfilled > 600, `smoke spawned at floor+${y} fills (${v2.nfilled} voxels)`);
+}
+
 // ---- smoke in the open ----
 const sys = new SmokeSystem(null, null);
 const R = rng(1);

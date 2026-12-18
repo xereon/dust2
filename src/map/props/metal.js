@@ -238,7 +238,7 @@ export function acUnit() {
   const fx = -w / 2 + 11.5, fy = h / 2, fr = 8.4, fz = z0 + d;
   const well = disc(fr, 0, 20, 1); well.rotateX(Math.PI / 2); well.translate(fx, fy, fz - 1.2); pb.add(P, well, null, [0.12, 0.12, 0.12]);
   const blade = lathe([[2, 0, true], [1.5, 1.2], [0.01, 1.4]], 10); blade.rotateX(Math.PI / 2); blade.translate(fx, fy, fz - 1.4); pb.add(P, blade, null, [0.25, 0.25, 0.25]);
-  for (let k = 1; k <= 5; k++) { const t = new THREE.TorusGeometry((fr * k) / 5.2, 0.18, 4, 28); t.translate(fx, fy, fz + 0.15); pb.add('iron', paint(t, [0.3, 0.3, 0.3])); }
+  for (let k = 1; k <= 4; k++) { const t = new THREE.TorusGeometry((fr * k) / 4.2, 0.2, 3, 16); t.translate(fx, fy, fz + 0.15); pb.add('iron', paint(t, [0.3, 0.3, 0.3])); }
   for (let k = 0; k < 4; k++) { const a = (k * Math.PI) / 4; pb.add('iron', paint(rod([fx - Math.cos(a) * fr, fy - Math.sin(a) * fr, fz + 0.1], [fx + Math.cos(a) * fr, fy + Math.sin(a) * fr, fz + 0.1], 0.18, 4), [0.3, 0.3, 0.3])); }
   const bez = new THREE.TorusGeometry(fr + 0.4, 0.5, 5, 28); bez.translate(fx, fy, fz); pb.add(P, bez, null, [0.9, 0.9, 0.88]);
   // side louvres on the right third

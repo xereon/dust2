@@ -279,8 +279,8 @@ function normalRows(S, y0, y1) {
     nrmT[o4 + 2] = ((1 / l) * 0.5 + 0.5) * 255;
     nrmT[o4 + 3] = 255;
     const lap = (hL + hR + hD + hU) * 0.25 - hC; // >0 in creases
-    const cav = clamp01(1 - lap * D * 1.6);
-    const ao = aoT[o] * (0.55 + 0.45 * cav);
+    const cav = clamp01(1 - lap * D * 2.4);
+    const ao = aoT[o] * (0.45 + 0.55 * cav);
     const albK = 0.8 + 0.2 * cav;
     albT[o4] = clamp01(alb[o * 3] * albK) * 255 + 0.5;
     albT[o4 + 1] = clamp01(alb[o * 3 + 1] * albK) * 255 + 0.5;
@@ -435,7 +435,9 @@ export function cloth(o) {
     const k = 1 + m * (o.mottle ?? 0.12);
     ctx.r *= k; ctx.g *= k; ctx.b *= k;
     // fabric slubs: band-limited anisotropic noise (a real twill is far below texel size)
-    ctx.h += vnoise(ctx.u * 2.6 * weave, ctx.v * 2.6 * weave, 0.5) * 0.006 + vnoise(ctx.u * 0.9, ctx.v * 3.5, 3.1) * 0.004;
+    ctx.h += vnoise(ctx.u * 2.6 * weave, ctx.v * 2.6 * weave, 0.5) * 0.008 + vnoise(ctx.u * 0.9, ctx.v * 3.5, 3.1) * 0.006;
+    // twill: fine diagonal wale (normal detail that resolves on the 2048 atlas)
+    { const w = (ctx.u + ctx.v) / (0.12 / weave); const f = w - Math.floor(w); ctx.h += (Math.abs(f - 0.5) - 0.25) * 0.006; }
     ctx.rough = 0.88 + m * 0.06;
     if (o.wrinkle) o.wrinkle(ctx);
     if (o.detail) o.detail(ctx);
@@ -465,7 +467,9 @@ export function nylon(o) {
     const m = fbm(ctx.x * 0.6, ctx.y * 0.6, ctx.z * 0.6, 2);
     const k = 1 + m * 0.1; ctx.r *= k; ctx.g *= k; ctx.b *= k;
     // cordura texture (band-limited)
-    ctx.h += vnoise(ctx.u * 3.2, ctx.v * 3.2, 1.7) * 0.004;
+    ctx.h += vnoise(ctx.u * 3.2, ctx.v * 3.2, 1.7) * 0.006;
+    // cordura basket weave
+    ctx.h += 0.004 * Math.sin(ctx.u * 60) * Math.sin(ctx.v * 60);
     ctx.rough = 0.8 + m * 0.08;
     if (o.detail) o.detail(ctx);
     if (o.dust) mix3(ctx, DUST, dustAmount(ctx, 20, o.dust) * 0.45);

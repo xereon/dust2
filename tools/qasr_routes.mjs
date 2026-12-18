@@ -94,7 +94,7 @@ function walk(name, pts) {
       }
       if (ticks > 64 * 120) return { name, ok: false, why: 'timeout' };
     }
-    if (VERBOSE) console.log(`  ${name}: reached wp${i} ${JSON.stringify(pts[i])} at ${src(pos)}`);
+    if (VERBOSE) console.log(`  ${name}: reached wp${i} ${JSON.stringify(pts[i])} at ${src(pos)} t=${(ticks * DT).toFixed(1)}s d=${Math.round(dist)}`);
   }
   return { name, ok: true, site, dist: Math.round(dist), secs: +(ticks * DT).toFixed(1), falls, steep, maxDrop: Math.round(maxDrop), end: src(pos) };
 }

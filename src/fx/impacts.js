@@ -65,15 +65,15 @@ function splash(fx, P, N, sun, big) {
   S.sprite = SPR.MIST0; S.flags = PF.LIT | PF.SOFT; S.sun = sun; S.fadeIn = 0; S.fadeOut = 0.3;
   fx.pool.emit(S, fx.now);
   // ripples: two rings spreading on the water plane
-  for (let i = 0; i < 2; i++) {
+  for (let i = 0; i < 3; i++) {
     S.reset();
     S.pos.copy(P).addScaledVector(N, 0.3);
     S.vel.copy(N);
-    S.delay = i * 0.12;
-    S.life = 0.9 + i * 0.3; S.size0 = 1.5; S.size1 = (18 + i * 10) * big; S.sizePow = 2;
+    S.delay = i * 0.1;
+    S.life = 0.9 + i * 0.35; S.size0 = 2; S.size1 = (16 + i * 9) * big; S.sizePow = 2;
     S.rot = R() * 6.283;
-    S.c0.set(0.9, 0.95, 1.0, 0.45); S.c1.set(0.9, 0.95, 1.0, 0);
-    S.sprite = SPR.RING; S.flags = PF.LIT | PF.FLAT; S.sun = sun; S.fadeIn = 0.05; S.fadeOut = 0.2;
+    S.c0.set(0.9, 0.95, 1.0, 0.3 - i * 0.07); S.c1.set(0.9, 0.95, 1.0, 0);
+    S.sprite = SPR.RING; S.flags = PF.LIT | PF.FLAT; S.sun = sun; S.fadeIn = 0.15; S.fadeOut = 0.0;
     fx.pool.emit(S, fx.now);
   }
 }

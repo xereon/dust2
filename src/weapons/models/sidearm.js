@@ -53,9 +53,9 @@ export function pistolCfg({ gripTop, ang, width = 1.2, slideTravel = 1.2 }) {
 /** Slide cross-section by style. */
 function slideSection(style, W, vb, vt) {
   if (style === 'round') return [[-W / 2, vb], [W / 2, vb], [W / 2, vt - 0.32, 0.05], [W / 2 - 0.06, vt - 0.08, 0.22], [0, vt, 0.3], [-W / 2 + 0.06, vt - 0.08, 0.22], [-W / 2, vt - 0.32, 0.05]];
-  if (style === 'wedge') return [[-W / 2, vb], [W / 2, vb], [W / 2, vt - 0.42, 0.03], [W / 2 - 0.24, vt, 0.04], [-W / 2 + 0.24, vt, 0.04], [-W / 2, vt - 0.42, 0.03]];
-  if (style === 'step') return [[-W / 2, vb], [W / 2, vb], [W / 2, vt - 0.2, 0.03], [W / 2 - 0.12, vt - 0.12, 0.02], [W / 2 - 0.12, vt, 0.03], [-W / 2 + 0.12, vt, 0.03], [-W / 2 + 0.12, vt - 0.12, 0.02], [-W / 2, vt - 0.2, 0.03]];
-  return [[-W / 2, vb], [W / 2, vb], [W / 2, vt, 0.08], [-W / 2, vt, 0.08]];   // slab
+  if (style === 'wedge') return [[-W / 2, vb, 0.05], [W / 2, vb, 0.05], [W / 2, vt - 0.42, 0.08], [W / 2 - 0.24, vt, 0.08], [-W / 2 + 0.24, vt, 0.08], [-W / 2, vt - 0.42, 0.08]];
+  if (style === 'step') return [[-W / 2, vb, 0.05], [W / 2, vb, 0.05], [W / 2, vt - 0.2, 0.05], [W / 2 - 0.12, vt - 0.12, 0.03], [W / 2 - 0.12, vt, 0.06], [-W / 2 + 0.12, vt, 0.06], [-W / 2 + 0.12, vt - 0.12, 0.03], [-W / 2, vt - 0.2, 0.05]];
+  return [[-W / 2, vb, 0.05], [W / 2, vb, 0.05], [W / 2, vt, 0.14], [-W / 2, vt, 0.14]];   // slab
 }
 
 /**
@@ -72,7 +72,7 @@ export function buildSidearm(b, o) {
   const nose = style === 'wedge' ? 1.2 : style === 'round' ? 0.5 : 0.35;
   // ---------------- slide ----------------
   b.part('slide', [0, 0, 0]);
-  const sl = cross(slideSection(style, W, vb, vt), L, { u0: 0, bevel: 0.05, cseg: 3 });
+  const sl = cross(slideSection(style, W, vb, vt), L, { u0: 0, bevel: 0.075, bseg: 3, cseg: 6 });
   b.add(o.slide, deform(sl, (v) => {
     const u = -v.z;
     if (u > L - nose) {
@@ -84,41 +84,36 @@ export function buildSidearm(b, o) {
   }, 30));
   if (o.window && D) {
     // lightening window ahead of the ejection port: dark recess with the barrel visible
-    b.add('dark', box(W * 0.5, 0.04, L * 0.2, { r: 0.04 }), { p: [0, vt - 0.01, -(L * 0.74)] });
+    b.add('blued', box(W * 0.5, 0.04, L * 0.2, { r: 0.04 }), { p: [0, vt - 0.01, -(L * 0.74)], c: 0x404040 });
     b.add('steel', cyl(0.22, 0.22, L * 0.18, 14, { u0: L * 0.65 }), { p: [0, vt - 0.3, 0] });
   }
   if (o.rib) {
     // raised ventilated sight rib along the top
     b.add(o.rib, side([[0.4, vt - 0.02], [L - 0.3, vt - 0.02], [L - 0.3, vt + 0.16], [0.4, vt + 0.16]], 0.38, { r: 0.04, bevel: 0.03 }));
-    if (D) for (let u = 1.2; u < L - 0.8; u += 0.45) b.add('dark', box(0.4, 0.1, 0.18, { r: 0.02 }), { p: [0, vt + 0.08, -u] });
+    if (D) for (let u = 1.2; u < L - 0.8; u += 0.45) b.add(o.rib, box(0.4, 0.1, 0.18, { r: 0.03 }), { p: [0, vt + 0.07, -u], c: 0x505050 });
   }
   if (D) {
+    // serrations as sculpted relief in the slide's own metal (no dark decals): rows of bevelled
+    // ridges proud of the flank; 'slots' rake them forward, 'scallops' make them short and round
     const cuts = o.cuts || 'ribs';
-    if (cuts === 'scallops') {
-      // fish-scale scallops: rows of shallow ovals (dark floor, lit rim)
-      for (let i = 0; i < 6; i++) for (const sx of [1, -1]) {
-        b.add('steel', sphere(0.13, 8, 6), { p: [sx * (W / 2 - 0.03), vb + Hh * 0.45, -(0.35 + i * 0.22)], s: [0.35, 2.2, 0.62], c: 0x6a6a6a });
-      }
-    } else if (cuts === 'slots') {
-      // angled through-slots (Kestrel): raked forward
-      for (let i = 0; i < 7; i++) for (const sx of [1, -1]) b.add('dark', box(0.03, Hh * 0.6, 0.07, { r: 0.015 }), { p: [sx * (W / 2 + 0.004), vb + Hh * 0.46, -(0.3 + i * 0.16)], r: [-22, 0, 0] });
-      for (let i = 0; i < 4; i++) for (const sx of [1, -1]) b.add('dark', box(0.03, Hh * 0.45, 0.06, { r: 0.015 }), { p: [sx * (W / 2 + 0.004), vb + Hh * 0.5, -(L - 1.4 + i * 0.16)], r: [-22, 0, 0] });
-    } else if (cuts === 'ribs') {
-      for (let i = 0; i < 9; i++) for (const sx of [1, -1]) {
-        b.add('dark', box(0.03, Hh * 0.7, 0.05, { r: 0.01 }), { p: [sx * (W / 2 + 0.004), vb + Hh * 0.44, -(0.3 + i * 0.12)] });
-        b.add(o.slide, box(0.035, Hh * 0.72, 0.055, { r: 0.012 }), { p: [sx * (W / 2 + 0.012), vb + Hh * 0.44, -(0.36 + i * 0.12)], c: 0xc8c8c8 });
-      }
+    if (cuts !== 'none') {
+      const rake = cuts === 'slots' ? -20 : 0, n = cuts === 'scallops' ? 6 : 9, pitch = cuts === 'scallops' ? 0.2 : 0.13;
+      const hgt = cuts === 'scallops' ? Hh * 0.45 : Hh * 0.62;
+      const ridge = cuts === 'scallops' ? G.capsule(0.05, hgt, { cap: 3, rad: 8, axis: 'y' }) : box(0.05, hgt, 0.06, { r: 0.022, bseg: 2 });
+      const rear = (u0, cnt) => { for (let i = 0; i < cnt; i++) for (const sx of [1, -1]) b.add(o.slide, ridge, { p: [sx * (W / 2 + 0.01), vb + Hh * 0.47, -(u0 + i * pitch)], r: [rake, 0, 0], s: cuts === 'scallops' ? [0.6, 1, 1] : 1, c: 0xd8d8d8 }); };
+      rear(0.3, n);
+      if (cuts !== 'scallops') rear(L - 1.5, 5);
     }
     // ejection port (right) with the barrel hood inside + lit rim
     const p0 = L * 0.34, p1 = L * 0.56;
-    b.add('dark', side([[p0, vt - 0.02], [p1, vt - 0.02], [p1, vt - 0.55], [p0, vt - 0.55]], 0.02, { x: W / 2 + 0.005, bevel: 0 }));
+    b.add('blued', side([[p0, vt - 0.02], [p1, vt - 0.02], [p1, vt - 0.55], [p0, vt - 0.55]], 0.03, { x: W / 2 - 0.01, bevel: 0.01 }), { c: 0x3a3a3a });
     b.add('steel', side([[p0 + 0.05, vt - 0.05], [p1 - 0.05, vt - 0.05], [p1 - 0.05, vt - 0.3], [p0 + 0.05, vt - 0.3]], 0.3, { x: W / 2 - 0.1, bevel: 0.02 }), { c: 0xb0b0b0 });
     b.add(o.slide, side([[p0 - 0.03, vt], [p1 + 0.03, vt], [p1 + 0.03, vt - 0.58], [p0 - 0.03, vt - 0.58]], 0.05,
       { x: W / 2 + 0.012, bevel: 0.015, r: 0.04, holes: [[[p0, vt - 0.03], [p1, vt - 0.03], [p1, vt - 0.54], [p0, vt - 0.54]]] }), { c: 0xd0d0d0 });
     // sights: rear notch block + front blade; tritium / painted dots
     const top = vt + (o.rib ? 0.16 : 0);
     b.add(o.sightMat || 'steel', side([[0.12, top], [0.62, top], [0.56, top + 0.22], [0.18, top + 0.22]], 0.7, { r: 0.03, bevel: 0.02 }), { c: 0x5a5a5a });
-    b.add('dark', box(0.12, 0.14, 0.52, { r: 0.02 }), { p: [0, top + 0.16, -0.37] });
+    for (const sx of [-0.2, 0.2]) b.add(o.sightMat || 'steel', box(0.2, 0.12, 0.42, { r: 0.03 }), { p: [sx, top + 0.27, -0.37], c: 0x5a5a5a });
     b.add(o.sightMat || 'steel', side([[L - 0.55, top], [L - 0.25, top], [L - 0.28, top + 0.22], [L - 0.5, top + 0.22]], 0.14, { r: 0.03 }), { c: 0x5a5a5a });
     const dot = o.tritium ? 'tritium' : o.dot || 'paint_white';
     b.add(dot, cyl(0.04, 0.04, 0.02, 8, { u0: L - 0.53 }), { p: [0, top + 0.14, 0] });
@@ -137,7 +132,7 @@ export function buildSidearm(b, o) {
     // ported compensator block bolted under the slide nose
     const c0 = L - 0.05, c1 = L + o.comp;
     b.add(o.compMat || o.frame, side([[c0, vt - 0.05], [c1 - 0.15, vt - 0.1], [c1, vt - 0.35], [c1, vb - 0.15], [c0, vb - 0.2]], W * 1.02, { r: 0.1, bevel: 0.06 }));
-    if (D) for (let i = 0; i < 3; i++) b.add('dark', box(0.32, 0.08, 0.22, { r: 0.03 }), { p: [0, vt - 0.08, -(c0 + 0.35 + i * (o.comp - 0.3) / 3)] });
+    if (D) for (let i = 0; i < 3; i++) b.add(o.compMat || o.frame, box(0.32, 0.08, 0.22, { r: 0.04 }), { c: 0x404040, p: [0, vt - 0.08, -(c0 + 0.35 + i * (o.comp - 0.3) / 3)] });
     b.add('dark', cyl(0.2, 0.2, 0.05, 12, { u0: c1 - 0.02 }));
     muzzleU = c1 + 0.02;
   }
@@ -147,7 +142,7 @@ export function buildSidearm(b, o) {
   b.add(o.frame, side([[0.55, vb + 0.02], [fL, vb + 0.02], [fL, vb - 0.15], [fL - 0.15, fb], [2.0, fb], [0.55, fb + 0.1]], W * 0.96, { r: 0.07, bevel: 0.06 }));
   if (o.rail && D) {
     b.add(o.frame, cross([[-0.33, 0], [0.33, 0], [0.33, 0.12], [-0.33, 0.12]], 1.3, { u0: fL - 1.55, bevel: 0.02 }), { p: [0, fb - 0.12, 0] });
-    for (let i = 0; i < 3; i++) b.add('dark', box(0.68, 0.05, 0.12, { r: 0.02 }), { p: [0, fb - 0.12, -(fL - 1.3 + i * 0.4)] });
+    for (let i = 0; i < 3; i++) b.add(o.frame, box(0.68, 0.05, 0.12, { r: 0.02 }), { p: [0, fb - 0.12, -(fL - 1.3 + i * 0.4)], c: 0x606060 });
   }
   // trigger guard
   const tg0 = o.tg0 ?? 1.9, tg1 = o.tg1 ?? 4.1, tgb = fb - 0.95;
@@ -159,7 +154,12 @@ export function buildSidearm(b, o) {
   const g0 = o.g0 ?? -0.25, g1 = o.g1 ?? tg0 + 0.05;
   const t = Math.tan(ang * DEG);
   const gm = o.grip || o.frame, vert = /^wood|^bakelite/;
-  b.add(gm, side(gripPts(g0, g1, fb + 0.15, gL, ang, { grooves: o.grooves, beaver: true, palm: o.palmSwell ?? 0.15 }), gW, { r: 0.12, bevel: 0.22, bseg: 3, cseg: 4 }), { uvRot: vert.test(gm) });
+  const gTop = fb + 0.15;
+  const gg = G.deform(side(gripPts(g0, g1, gTop, gL, ang, { grooves: o.grooves, beaver: true, palm: o.palmSwell ?? 0.15 }), gW, { r: 0.14, bevel: 0.3, bseg: 4, cseg: 5 }), (v) => {
+    const k = Math.min(1, Math.max(0, (gTop - v.y) / gL));
+    v.x *= 1 + 0.1 * Math.sin(k * Math.PI);   // palm swell
+  }, 50);
+  b.add(gm, gg, { uvRot: vert.test(gm) });
   if (o.panel && D) {
     // inset side panels (wood / bakelite / stipple) proud of the frame
     for (const sx of [-1, 1]) b.add(o.panel, side(gripPts(g0 + 0.3, g1 - 0.25, fb - 0.35, gL - 1.0, ang).map((p) => [p[0], p[1], 0.2]), 0.14, { x: sx * (gW / 2 + 0.02), r: 0.15, bevel: 0.05, bseg: 2 }), { uvRot: vert.test(o.panel) });
@@ -167,7 +167,7 @@ export function buildSidearm(b, o) {
   }
   if (o.wire && D) {
     // copper wire bound round the grip in two bands
-    for (const [a0, a1] of [[0.2, 0.42], [0.58, 0.8]]) {
+    for (const [a0, a1] of [[0.5, 0.72]]) {
       const n = 9;
       for (let i = 0; i < n; i++) {
         const y = fb + 0.15 - gL * (a0 + (a1 - a0) * (i / (n - 1)));
@@ -202,7 +202,7 @@ export function buildSidearm(b, o) {
     const s0 = L + bx - 0.1;
     b.part('silencer', [0, 0, -s0]);
     b.add(o.supMat || o.slide, lathe([[0.18, s0], [0.5, s0 + 0.08], [0.58, s0 + 0.3], [0.58, s0 + o.sup - 0.25], [0.5, s0 + o.sup], [0.16, s0 + o.sup], [0.15, s0 + o.sup - 0.1]], 6, { crease: 25, phi0: Math.PI / 6 }), { c: 0xcccccc });
-    if (D) for (let i = 0; i < 3; i++) b.add('dark', box(1.2, 0.04, 0.05, { r: 0.02 }), { p: [0, 0, -(s0 + 1.2 + i * (o.sup - 2.2) / 2)], r: [0, 0, 90], s: [1, 1, 1] });
+    if (D) for (let i = 0; i < 3; i++) b.add(o.supMat || o.slide, box(1.2, 0.04, 0.05, { r: 0.02 }), { p: [0, 0, -(s0 + 1.2 + i * (o.sup - 2.2) / 2)], r: [0, 0, 90], c: 0x505050 });
     b.add('dark', cyl(0.14, 0.14, 0.05, 12, { u0: s0 + o.sup - 0.03 }));
     b.anchor('muzzle_s', [0, 0, -(s0 + o.sup + 0.02)]);
     b.anchor('silGrab', [0, 0, -(s0 + o.sup * 0.6)]);
@@ -220,7 +220,7 @@ export function buildSidearm(b, o) {
 
 export const SIDEARMS = {
   // Atlas Fennec: painted slab slide, fish-scale scallops, cedar grip bound with copper wire
-  glock: { L: 6.85, H: 1.12, W: 0.98, style: 'slab', slide: 'paint_sand', frame: 'steel', grip: 'wood_cedar', wire: 'wire', ang: 20, gripL: 4.1, gripW: 1.18, tg: 'round', cuts: 'scallops', selector: true, magBase: 'paint_rust', singleDot: true, dot: 'paint_red' },
+  glock: { L: 6.85, H: 1.12, W: 0.98, style: 'slab', slide: 'gunmetal', frame: 'paint_sand', grip: 'wood_cedar', wire: 'wire', ang: 20, gripL: 4.1, gripW: 1.18, tg: 'round', cuts: 'scallops', selector: true, magBase: 'paint_rust', singleDot: true, dot: 'paint_red' },
   // Kestrel SP-1: anodised wedge slide + lightening window, stippled polymer frame
   usp: { L: 7.1, H: 1.12, W: 1.0, style: 'wedge', slide: 'anod_slate', frame: 'poly_slate', grip: 'stipple_slate', ang: 18, gripL: 4.3, gripW: 1.2, tg: 'square', lever: true, rail: true, bx: 0.55, sup: 6.9, cuts: 'slots', window: true, tritium: true, supMat: 'anod_dark' },
   // Kestrel SP-5: long low wedge, two-tone, ribbed grip insert

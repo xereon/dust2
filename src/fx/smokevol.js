@@ -223,8 +223,8 @@ export class SmokeVolumeRenderer {
       try {
         rp.ambientAt(pos, _n.set(0, 1, 0), _c); outUp.set(_c.r, _c.g, _c.b);
         rp.ambientAt(pos, _n.set(0, -1, 0), _c); outDn.set(_c.r, _c.g, _c.b);
-        // GI irradiance is stored /PI (radiance-like); match the hemisphere units
-        outUp.multiplyScalar(Math.PI * k); outDn.multiplyScalar(Math.PI * k);
+        // GI probes give irradiance directly (measured on Qasr: ~0.8 up vs 3.3 sun)
+        outUp.multiplyScalar(k); outDn.multiplyScalar(k);
         if (outUp.x + outUp.y + outUp.z > 1e-3) return;
       } catch { /* fall through */ }
     }

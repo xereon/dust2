@@ -40,7 +40,9 @@
 //   grime: 1 noise + 2-3 ground taps on walls, 13 on floors (low-res, nearest, cached).
 //   detail normal: 1 tap, faded out past 360u. layer: 3 taps where its mask > 0.
 //   Boot: everything is still baked lazily on first use; ground field ~5-40 ms once.
-//   Ultra: hero keys bake at 2048² (~22 MB each with mips), POM keys at 1024².
+//   Ultra: POM keys bake at 1024²; hero keys stay 1024² (2048² opt-in: ?tex2k / setHiRes).
+//   Every bake ends in a tiny readback (sync) so queued bakes never pile up transient
+//   render targets, and material bakes are probed (AO/albedo) and rebaked smaller if empty.
 //
 // Every map comes from one height field + masks per material (src/art/gen/*.js), so
 // albedo, normal, roughness and AO correlate. Baked into render targets on the game's
@@ -173,9 +175,11 @@ function initBaker() {
   for (const j of state.jobs.values()) {
     j.def.key = j.key;
     j.def.lib = LIB + LIB_GROUND + LIB_WOOD;
-    // ultra: hero materials at 2048², parallax keys at >= 1024² (close-up detail at 50u)
+    // ultra: parallax keys at >= 1024² (close-up detail comes from the detail normals).
+    // Hero 2048² is opt-in (?tex2k / setHiRes) until proven: a 2048² bake holds ~96 MB of
+    // transient targets and ~67 MB of output, and a Qasr-sized set exhausted SwiftShader.
     let base = j.def.size || (j.def.hero ? 1024 : 512);
-    if (ultra && j.kind === 'mat') base = j.def.hero ? 2048 : j.def.pom ? Math.max(base, 1024) : base;
+    if (ultra && j.kind === 'mat') base = j.def.hero ? (state.hiRes || World.params?.has?.('tex2k') ? 2048 : 1024) : j.def.pom ? Math.max(base, 1024) : base;
     j.size = Math.max(64, Math.round(base * state.qs));
   }
   state.baker = baker;
@@ -202,6 +206,24 @@ function bakeJob(j) {
       const px = new Uint8Array(4);
       r.readRenderTargetPixels(baked.target, 0, 0, 1, 1, px);
     }
+    // Readback guard: a bake that came out empty (allocation failure under memory pressure,
+    // driver limits on large MRT targets) has AO = 0 and albedo = 0 everywhere, which renders
+    // indirect-lit surfaces pure black. Probe a few texels; on failure rebake at half size.
+    if (j.kind === 'mat' && !state.own) {
+      let size = j.size;
+      while (!bakeOK(r, baked.target) && size > 256) {
+        const was = size;
+        baked.target.dispose();
+        size = Math.max(256, size >> 1);
+        j.fieldMat?.dispose();
+        j.fieldMat = baker.fieldMaterial(j.def, size, j.canvasTex);
+        baked = baker.bake(j.def, size, j.fieldMat, j.def.aniso === false ? 1 : state.aniso);
+        state.stats.rebaked = (state.stats.rebaked || 0) + 1;
+        Dbg.warn(`[TextureLib] ${j.key}: empty bake at ${was}², rebaked at ${size}²`);
+      }
+      j.size = size;
+    }
+    else if (!state.own) r.readRenderTargetPixels(baked.target, 0, 0, 1, 1, _px);   // sync: bounds transient memory
     if (state.own) baked = readBack(r, baked, j.size, j.def);
   } catch (e) {
     console.error(`[TextureLib] bake failed for ${j.key}`, e);
@@ -218,6 +240,19 @@ function bakeJob(j) {
   }
   state.stats.perKey[j.key] = +(performance.now() - tk).toFixed(1);
   state.stats.baked = (state.stats.baked || 0) + 1;
+}
+
+const _px = new Uint8Array(4);
+function bakeOK(r, t) {
+  const w = t.width;
+  let ao = 0, alb = 0;
+  for (const [x, y] of [[w >> 2, w >> 2], [(3 * w) >> 2, w >> 1], [w >> 1, (3 * w) >> 2], [w >> 3, (5 * w) >> 3]]) {
+    r.readRenderTargetPixels(t, x, y, 1, 1, _px, undefined, 2);
+    if (_px[0] >= 13) ao++;
+    r.readRenderTargetPixels(t, x, y, 1, 1, _px, undefined, 0);
+    if (_px[0] + _px[1] + _px[2] + _px[3] > 0) alb++;
+  }
+  return ao > 0 && alb > 0;
 }
 
 // Bake one key now if possible (no-op before ready has set up the baker, or in Node).
@@ -420,6 +455,8 @@ export const TextureLib = {
   setProfile(on) { state.profile = !!on; },
   /** Bake every material during ready instead of on first use (labs, benchmarks). */
   setEager(on) { state.eager = !!on; },
+  /** Allow 2048² hero bakes on ultra (default off; call before ready). */
+  setHiRes(on) { state.hiRes = !!on; },
   /** Labs: world-space direction to the sun used by POM self-shadowing when there is no
    *  render pipeline (the game uses World.renderer.sunDir). */
   setSunDir(v) { SHARED.sunFallback.copy(v).normalize(); },

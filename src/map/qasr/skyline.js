@@ -144,81 +144,95 @@ export function build(K) {
   }
 
   // ---- hills: full ring. A high ridge behind the citadel (north), terraced slopes east and
-  // west, the open wadi valley to the south. Terraces are cut into the near slopes (stepped
-  // contours with olive groves on the treads), rock strata band the steep faces, and colour
-  // fades toward the haze with distance (aerial perspective on top of the renderer's).
-  const RAD = [6600, 7300, 8000, 8700, 9500, 10400, 11300];
-  const N = 150;
+  // west, the open wadi valley to the south. The near slopes are sampled finely so the
+  // terrace risers read; limestone strata band the faces; colour fades toward the haze with
+  // distance. terrainZ() evaluates the exact mesh, so everything placed on the hills is
+  // sunk into it rather than floating.
+  const RAD = [6600, 6850, 7100, 7350, 7600, 7850, 8100, 8400, 8700, 9500, 10400, 11300];
+  const N = 160;
   const ridge = (a) => {
     const north = Math.max(0, Math.sin(a)), south = Math.max(0, -Math.sin(a));
     const n = 0.55 + 0.25 * Math.sin(a * 7 + 1.3) + 0.12 * Math.sin(a * 17 + 0.4) + 0.08 * Math.sin(a * 31 + 2.2);
     return (0.55 + 0.95 * north - 0.5 * south) * n;
   };
-  const BASE = [-260, 120, 380, 640, 900, 1050, 800];
-  const hz = (a, k) => {
-    if (k === 0) return BASE[0];
-    let z = -260 + (BASE[k] + 260) * ridge(a);
-    // terraces on the near rings: quantise to 60u risers with a short batter
-    if (k <= 3 && z > -100) { const st = 60, f = (z % st + st) % st; z = z - f + st * Math.max(0, f / st - 0.75) * 4; }
+  // base height profile by radius (0 at the inner ring -> ridge -> falling away behind)
+  const prof = (R) => {
+    const t = (R - 6600) / (10400 - 6600);
+    return t <= 1 ? Math.sin(Math.min(1, t) * Math.PI / 2) ** 1.3 * 1050 : 1050 - (R - 10400) * 0.28;
+  };
+  const zAt = (a, R) => {
+    if (R <= RAD[0]) return -260;
+    let z = -260 + (prof(R) + 260) * ridge(a);
+    if (R <= 8700 && z > -120) { const st = 56, f = (z % st + st) % st; z = z - f + st * Math.max(0, f / st - 0.72) / 0.28; }
     return z;
   };
-  const P = (a, k) => [cx + RAD[k] * Math.cos(a), cy + RAD[k] * Math.sin(a), hz(a, k)];
+  const Z = []; for (let i = 0; i <= N; i++) { Z.push(RAD.map((R) => zAt(Math.PI * 2 * (i % N) / N, R))); }
+  const P = (i, k) => { const a = Math.PI * 2 * i / N; return [cx + RAD[k] * Math.cos(a), cy + RAD[k] * Math.sin(a), Z[i][k]]; };
+  /** Exact height of the hill mesh at (x, y) (same triangulation as emitted). */
+  const terrainZ = (x, y) => {
+    const a = (Math.atan2(y - cy, x - cx) + Math.PI * 2) % (Math.PI * 2), R = Math.hypot(x - cx, y - cy);
+    if (R <= RAD[0]) return -260;
+    let k = 0; while (k < RAD.length - 2 && R > RAD[k + 1]) k++;
+    const i = Math.floor(a / (Math.PI * 2) * N), f = a / (Math.PI * 2) * N - i, g = Math.min(1, (R - RAD[k]) / (RAD[k + 1] - RAD[k]));
+    const z00 = Z[i][k], z10 = Z[i + 1][k], z01 = Z[i][k + 1], z11 = Z[i + 1][k + 1];
+    // triangles (A,B,C) and (A,C,D): A=(i,k) B=(i+1,k) C=(i+1,k+1) D=(i,k+1)
+    return f >= g ? z00 + (z10 - z00) * f + (z11 - z10) * g : z00 + (z11 - z01) * f + (z01 - z00) * g;
+  };
   const uv = (p) => [p[0] / 1400, p[1] / 1400];
   const HAZE = [0.9, 0.86, 0.8];
   const tint = (p, k) => {
-    // limestone strata by height, greener terrace soil on the near rings, haze with distance
     const strata = 0.9 + 0.1 * Math.sin(p[2] / 23) * Math.sin(p[2] / 61 + 1);
-    const green = k >= 1 && k <= 3 ? 0.12 : 0;
+    const green = k <= 8 ? 0.1 : 0;
     const base = [0.86 * strata - green * 0.5, 0.8 * strata, 0.68 * strata - green * 0.4];
-    const f = Math.min(1, 0.25 + k * 0.12);
-    return base.map((v, i) => v + (HAZE[i] - v) * f);
+    const f = Math.min(1, 0.22 + (RAD[Math.min(k | 0, RAD.length - 1)] - 6600) / 4700 * 0.6);
+    return base.map((v, j) => v + (HAZE[j] - v) * f);
   };
   for (let i = 0; i < N; i++) {
-    const a0 = Math.PI * 2 * i / N, a1 = Math.PI * 2 * (i + 1) / N;
     for (let k = 0; k < RAD.length - 1; k++) {
-      const A = P(a0, k), B = P(a1, k), C = P(a1, k + 1), D = P(a0, k + 1);
-      const col = (p) => tint(p, k + 0.5);
+      const A = P(i, k), B = P(i + 1, k), C = P(i + 1, k + 1), D = P(i, k + 1);
+      const col = (p) => tint(p, k);
       K.poly('adobe', orient([A, B, C], [0, 0, 1]), { uv, col });
       K.poly('adobe', orient([A, C, D], [0, 0, 1]), { uv, col });
     }
   }
+  /** Box standing on the hills: base sunk 50u below the lowest terrain point under it. */
+  const onHill = (x0, y0, x1, y1, h, mat, color) => {
+    const zs = [terrainZ(x0, y0), terrainZ(x1, y0), terrainZ(x1, y1), terrainZ(x0, y1), terrainZ((x0 + x1) / 2, (y0 + y1) / 2)];
+    const lo = Math.min(...zs), hi = Math.max(...zs);
+    K.box([x0, y0, lo - 50], [x1, y1, hi + h], mat, { col: false, color });
+  };
   // olive groves on the terraces (east, west and north slopes)
   let nGrove = 0;
   for (let t = 0; t < 46; t++) {
     const a = r() * Math.PI * 2;
     if (Math.sin(a) < -0.4) continue;
-    const k = 1 + Math.floor(r() * 2), fr = r();
-    const R0 = RAD[k] + (RAD[k + 1] - RAD[k]) * fr;
-    const gz = hz(a, k) * (1 - fr) + hz(a, k + 1) * fr;
-    K.prop('grove', [420 + r() * 300, 180, 26, t], [cx + R0 * Math.cos(a), cy + R0 * Math.sin(a), gz - 6], (a * 180 / Math.PI) + 90);
+    const R0 = 6900 + r() * 1600, gx = cx + R0 * Math.cos(a), gy = cy + R0 * Math.sin(a);
+    K.prop('grove', [380 + r() * 260, 150, 24, t], [gx, gy, terrainZ(gx, gy) - 10], (a * 180 / Math.PI) + 90);
     nGrove++;
   }
-  // hamlets and walls on the slopes
+  // hamlets on the slopes
   for (let t = 0; t < 22; t++) {
-    const a = r() * Math.PI * 2, k = 2;
+    const a = r() * Math.PI * 2;
     if (Math.sin(a) < -0.5) continue;
-    const R0 = RAD[k] + 100 + r() * 500;
+    const R0 = 7600 + r() * 1400;
     const px = cx + R0 * Math.cos(a), py = cy + R0 * Math.sin(a);
-    const frac = (R0 - RAD[k]) / (RAD[k + 1] - RAD[k]);
-    const gz = hz(a, k) * (1 - frac) + hz(a, k + 1) * frac;
     const n = 1 + Math.floor(r() * 4);
     for (let j = 0; j < n; j++) {
       const sz = 90 + r() * 90, H = 90 + r() * 140, ox = (r() - 0.5) * 300, oy = (r() - 0.5) * 300;
-      K.box([px + ox - sz / 2, py + oy - sz / 2, gz - 120], [px + ox + sz / 2, py + oy + sz / 2, gz + H], 'plaster_white', { col: false, color: 0.8 });
+      onHill(px + ox - sz / 2, py + oy - sz / 2, px + ox + sz / 2, py + oy + sz / 2, H, 'plaster_white', 0.8);
     }
   }
   // a hilltop village on the northern ridge: walls, stacked houses, a tower (pure silhouette)
   {
     let best = Math.PI / 2, bz = -Infinity;
-    for (let a = Math.PI * 0.3; a < Math.PI * 0.7; a += 0.02) { const z = hz(a, 5); if (z > bz) { bz = z; best = a; } }
-    const vx = cx + RAD[5] * Math.cos(best), vy = cy + RAD[5] * Math.sin(best), vz = bz;
+    for (let a = Math.PI * 0.3; a < Math.PI * 0.7; a += 0.02) { const z = zAt(a, 10400); if (z > bz) { bz = z; best = a; } }
+    const vx = cx + 10400 * Math.cos(best), vy = cy + 10400 * Math.sin(best);
     for (let j = 0; j < 34; j++) {
       const ox = (r() - 0.5) * 1100, oy = (r() - 0.5) * 360, d2 = Math.abs(ox) / 550;
       const sz = 80 + r() * 110, H = 120 + r() * 220 * (1.2 - d2);
-      K.box([vx + ox - sz / 2, vy + oy - sz / 2, vz - 200], [vx + ox + sz / 2, vy + oy + sz / 2, vz + H], r() < 0.7 ? 'plaster_white' : 'adobe', { col: false, color: 0.82 });
+      onHill(vx + ox - sz / 2, vy + oy - sz / 2, vx + ox + sz / 2, vy + oy + sz / 2, H, r() < 0.7 ? 'plaster_white' : 'adobe', 0.82);
     }
-    K.box([vx - 50, vy - 50, vz], [vx + 50, vy + 50, vz + 520], 'stone_block', { col: false, color: 0.82 });
-    K.box([vx - 600, vy - 220, vz - 100], [vx + 600, vy - 200, vz + 110], 'stone_block', { col: false, color: 0.8 });
+    onHill(vx - 50, vy - 50, vx + 50, vy + 50, 520, 'stone_block', 0.82);
   }
   K.skylineGroves = nGrove;
   K.skylineStats = { blocks: nBlocks, dishes: nDish };

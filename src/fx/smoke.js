@@ -135,16 +135,22 @@ export class SmokeVolume {
     // ground under the grenade
     this.groundY = pos.y - 2;
     if (col) {
-      _a.copy(pos).setY(pos.y + 4); _b.copy(pos).setY(pos.y - 160);
+      // trace from well above: a grenade resting a few units over the floor (or slightly
+      // inside a displacement) must still find the floor surface, not start in solid
+      _a.copy(pos).setY(pos.y + 40); _b.copy(pos).setY(pos.y - 160);
       const tr = col.rayTrace(_a, _b, MASK_VISIBLE);
-      if (tr.fraction < 1) this.groundY = tr.endpos.y;
+      if (tr.fraction < 1 && !tr.startSolid) this.groundY = tr.endpos.y;
     }
     this.origin.set(pos.x - (GX / 2 + 0.5) * CELL, this.groundY - CELL, pos.z - (GZ / 2 + 0.5) * CELL);
     let si = GX >> 1, sj = 1, sk = GZ >> 1;
-    sj = Math.max(1, Math.min(GY - 1, Math.floor((pos.y + 6 - this.origin.y) / CELL)));
-    // source must be open: climb until it is
+    sj = Math.max(1, Math.min(GY - 1, Math.floor((Math.max(pos.y, this.groundY) + 6 - this.origin.y) / CELL)));
+    // the seed must be an open voxel with open space above it: climb to the first one
+    // (a smoke resting 4u over the floor used to seed inside the floor brush and never fill)
     let s = this.idx(si, sj, sk);
-    for (let tries = 0; tries < 4 && col && this.blockedAt(s); tries++) { sj++; s = this.idx(si, sj, sk); }
+    for (let tries = 0; tries < 8 && col && sj < GY - 2; tries++) {
+      if (!this.blockedAt(s) && !this.blockedAt(this.idx(si, sj + 1, sk))) break;
+      sj++; s = this.idx(si, sj, sk);
+    }
     this.cellCenter(s, this.src);
     this.dist[s] = 0; this.anchor[s] = -1; this.state[s] = 1;
     this.heap.push(0, s);
@@ -163,7 +169,7 @@ export class SmokeVolume {
     return (col.pointContents(_d) & MASK_VISIBLE) !== 0;
   }
   metric(ax, ay, az, bx, by, bz) {
-    const dx = ax - bx, dy = (ay - by) * 1.05, dz = az - bz;
+    const dx = ax - bx, dy = (ay - by) * 1.1, dz = az - bz;
     return Math.sqrt(dx * dx + dy * dy + dz * dz);
   }
   revealT(d) { return this.t0 + 0.05 + 0.8 * Math.pow(d / 200, 1.2); }
@@ -355,7 +361,8 @@ export class SmokeVolume {
         } else sk = 1;
       }
       const hf = Math.min(1, Math.max(0, (_a.y - this.groundY) / 140));
-      const sun = Math.exp(-tau * SIG_CELL * 0.85) * ws;
+      // ~2x extinction toward the sun: a clearly lit half and a shadowed half
+      const sun = Math.exp(-tau * SIG_CELL * 1.7) * ws;
       const sky = Math.exp(-up * 0.45) * sk * (0.7 + 0.3 * hf);
       const i = c % GX, k = ((c / GX) | 0) % GZ, j = (c / (GX * GZ)) | 0;
       const o = vr.texel(s, i, j, k);

@@ -26,7 +26,8 @@ export const wadiZ = (y) => (y < RIVER.s1 || y > RIVER.n1 ? 0 : y < RIVER.s0 ? -
 export const Z = { wadi: 0, a: 96, a1: 144, a2: 192, mid: 128, ledge: 192, roof: 224, b: 64, cit: 256 };
 
 const PLAIN = { mat: 'plaster_white' };
-const COR = {};
+// cornice profile on the street walls: a deep moulded band under the coping
+const COR = { h: 14, out: 7 };
 
 export function build(K) {
   /** River section strips between x0..x1 from ySouth to yNorth (see WADI below). */

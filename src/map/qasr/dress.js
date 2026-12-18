@@ -470,16 +470,16 @@ function citadel(K) {
   run([550, 1650], [550, 1100], [-1, 0], [[300, 500]]);
   // ---- Warden banners on the keep wall and over the south gate
   for (const x of [-250, 250]) P(K, 'banner', [80, 230, 'wardens', 'indigo'], x, 1650, z + 400, Sd);
-  P(K, 'banner', [70, 170, 'wardens', 'madder'], -205, 1100, z + 330, N);
-  P(K, 'banner', [70, 170, 'wardens', 'indigo'], -205, 980, z + 330, Sd);
+  P(K, 'banner', [70, 170, 'wardens', 'madder'], -420, 1100, z + 330, N);
+  P(K, 'banner', [70, 170, 'wardens', 'indigo'], 10, 1100, z + 330, N);
   // ---- the well: octagonal kerb, timber frame, rope and bucket
-  const wc = [380, 1270];
+  const wc = [-200, 1600];
   K.prismSolid(ngon(wc, 34, 10), z, z + 32, 'stone_block', { color: 0.92 });
   K.prismSolid(ngon(wc, 26, 10), z + 32, z + 33, 'window_frame', { col: false, color: 0.1 });
   for (const s of [-1, 1]) K.box([wc[0] + s * 30 - 3, wc[1] - 3, z + 32], [wc[0] + s * 30 + 3, wc[1] + 3, z + 104], 'cedar', { col: false, color: 0.7 });
   K.box([wc[0] - 36, wc[1] - 3, z + 98], [wc[0] + 36, wc[1] + 3, z + 104], 'cedar', { col: false, color: 0.7 });
   P(K, 'hangingRope', [36], wc[0], wc[1] - 3, z + 98, 0);
-  P(K, 'jerrycan', [0], 420, 1250, z, 20);
+  P(K, 'jerrycan', [0], -160, 1585, z, 20);
   // ---- supplies along the walls
   P(K, 'crate', [[64, 64, 64], 2], 430, 1590, z, 0);
   P(K, 'crate', [[48, 48, 48], 2], 370, 1600, z, 15);

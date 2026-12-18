@@ -216,8 +216,9 @@ vec4 genMisc(int m, vec2 p) {
     return vec4(d, z * 0.8 + n * 0.3, 0.6 + 0.4 * n, 1.0);
   }
   if (m == 18) { // ring
-    float v = exp(-pow((r - 0.78) / 0.12, 2.0)) * (0.7 + 0.3 * fbm(vec3(p * 6.0, 2.0), 3));
-    v *= 1.0 - smoothstep(0.93, 1.0, r);
+    float v = exp(-pow((r - 0.74) / 0.17, 2.0)) * (0.65 + 0.35 * fbm(vec3(p * 6.0, 2.0), 3));
+    v += 0.12 * (1.0 - smoothstep(0.15, 0.7, r)) * fbm(vec3(p * 4.0, 5.0), 3);
+    v *= 1.0 - smoothstep(0.82, 1.0, r);
     return vec4(v, 0.5, v, 1.0);
   }
   if (m == 19) { // dust streak (sand spray), soft elongated plume, head at top

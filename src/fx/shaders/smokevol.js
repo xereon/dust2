@@ -117,7 +117,7 @@ float volDensity(int i, vec3 p, out vec4 tex, out float e) {
 // Full density at q: voxel field -> big lobes (rim noise) -> fine erosion. Fills the
 // lighting inputs when wantLight.
 float density(vec3 q, bool wantLight, out vec4 light, out vec3 ambU, out vec3 ambD, out float fire) {
-  float den = 0.0, e = 0.0, ageMin = 99.0, dsc = 0.0;
+  float den = 0.0, e = 0.0, ageMin = 99.0, dsc = 0.0, hg = 0.0;
   light = vec4(0.0); ambU = vec3(0.0); ambD = vec3(0.0); fire = 0.0;
   for (int i = 0; i < NV; i++) {
     if (uVO[i].w < 0.0) continue;
@@ -125,7 +125,7 @@ float density(vec3 q, bool wantLight, out vec4 light, out vec3 ambU, out vec3 am
     vec4 tx; float ei;
     float d = volDensity(i, q, tx, ei);
     if (d <= 0.0) continue;
-    den += d; e += ei * d; dsc += uVK[i].y * d;
+    den += d; e += ei * d; dsc += uVK[i].y * d; hg += (q.y - uVO[i].y - uCell) * d;
     ageMin = min(ageMin, uVB0[i].w);
     if (wantLight) {
       light += vec4(tx.b, tx.a, uVK[i].z, 0.0) * d;
@@ -135,7 +135,7 @@ float density(vec3 q, bool wantLight, out vec4 light, out vec3 ambU, out vec3 am
   }
   if (den <= 0.002) return 0.0;
   float inv = 1.0 / den;
-  e *= inv; dsc *= inv;
+  e *= inv; dsc *= inv; hg *= inv;
   if (wantLight) { light *= inv; ambU *= inv; ambD *= inv; fire *= inv; }
   den = min(den, 1.0);
   if (uDetail > 0.5) {
@@ -146,12 +146,14 @@ float density(vec3 q, bool wantLight, out vec4 light, out vec3 ambU, out vec3 am
     vec4 nb = texture(tNoise, q * (1.0 / 300.0) + gWarp + vec3(0.0, -rise, 0.0));
     float big = smoothstep(0.2, 0.8, nb.r * 0.75 + nb.b * 0.25);
     float young = 1.0 - smoothstep(0.4, 2.5, ageMin);
-    float rim = 1.0 - smoothstep(0.58 - 0.12 * young, 1.06, e + (big - 0.5) * (0.6 + 0.25 * young));
+    // ground creep: the base keeps spreading outward as a low skirt while the dome settles
+    float creep = smoothstep(0.5, 5.0, ageMin) * (1.0 - smoothstep(8.0, 50.0, hg)) * (1.0 - fire);
+    float rim = 1.0 - smoothstep(0.58 - 0.12 * young + 0.3 * creep, 1.06 + 0.25 * creep, e + (big - 0.5) * (0.7 + 0.25 * young));
     gDbg = uDebug > 2.5 ? nb.b : uDebug > 1.5 ? nb.r : big;
     den *= rim;
     // fine erosion at the edges (wisps), solid core
     vec4 n2 = texture(tNoise, q * (1.0 / 125.0) + gWarp * 2.3 + vec3(uTime * 0.004, -rise * 2.5, 0.0));
-    float er = (1.0 - n2.g) * (0.32 + 0.2 * young) * (0.4 + 0.6 * smoothstep(0.3, 0.9, e));
+    float er = (1.0 - n2.g) * (0.38 + 0.2 * young) * (0.3 + 0.7 * smoothstep(0.25, 0.9, e));
     den = clamp((den - er) / max(1.0 - er, 0.05), 0.0, 1.0) * (0.8 + 0.4 * n2.b);
   } else {
     den *= 1.0 - smoothstep(0.75, 1.02, e);
@@ -225,7 +227,7 @@ void main() {
       float Ts = pow(max(lt.x, 1e-3), lightFade);
       if (uLocalShadow > 0.5) {
         float ds = density(q + uSunDir * 26.0, false, lt2, aU2, aD2, fire2);
-        Ts *= exp(-ds * uSigma * 26.0 * 0.9 * lightFade);
+        Ts *= exp(-ds * uSigma * 26.0 * 1.8 * lightFade);
       }
       float powder = 1.0 - 0.7 * exp(-den * 3.0);
       // lobe occlusion: smoke just above shades the ambient (creases between billows)
@@ -234,9 +236,10 @@ void main() {
         float du = density(q + vec3(0.0, 22.0, 0.0) - rd * 10.0, false, lt2, aU2, aD2, fire2);
         ao = exp(-du * 1.6);
       }
-      vec3 sunL = uSunCol * (Ts * phase * 0.5 * powder + pow(max(lt.x, 1e-3), 0.35 * lightFade) * 0.07);
+      vec3 sunL = uSunCol * (Ts * phase * 0.5 * powder + pow(max(lt.x, 1e-3), 0.5 * lightFade) * 0.08);
       // ambient: GI irradiance above / below, sky visibility from the CPU, darker deep inside
-      vec3 amb = mix(aD, aU, clamp(lt.y * 1.1, 0.0, 1.0)) * (0.2 + 0.55 * lt.y) * (0.35 + 0.65 * ao);
+      // multiple scattering keeps the shadow side luminous: ~3:1 lit/shadow, not black
+      vec3 amb = mix(aD, aU, clamp(lt.y * 1.1, 0.0, 1.0)) * (0.45 + 0.75 * lt.y) * (0.5 + 0.5 * ao);
       vec3 alb = mix(uAlbedo, vec3(0.16, 0.15, 0.14), fire);
       vec3 S = alb * (sunL + amb) / PI;
       L += T * S * (1.0 - tr);

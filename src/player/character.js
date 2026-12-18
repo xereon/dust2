@@ -43,8 +43,8 @@ function teamAssets(team) {
   let a = cache.get(key);
   if (a) return a;
   const mb0 = buildAgent(key, 0), mb1 = buildAgent(key, 1);
-  // ultra bakes the atlas at 2048² (4x texels: legible weave, seams and eyes up close)
-  const atlasSize = World.quality === 'ultra' ? 2048 : 1024;
+  // high / ultra bake the atlas at 2048² (4x texels: legible weave, seams and eyes up close)
+  const atlasSize = World.quality === 'low' || World.quality === 'medium' ? 1024 : 2048;
   const layout = layoutAtlas(mb0, atlasSize);
   layout.remap(mb1);
   const geo = [mb0.build(), mb1.build()];
@@ -58,7 +58,9 @@ function teamAssets(team) {
     for (const is of mb.islands) for (let k = is.vStart; k < is.vEnd; k++) out[k] = is.part.name;
     return out;
   });
-  const material = new THREE.MeshStandardMaterial({
+  // physical: a soft fabric sheen at grazing angles (most of an agent is cloth)
+  const material = new THREE.MeshPhysicalMaterial({
+    sheen: 0.4, sheenRoughness: 0.65, sheenColor: new THREE.Color(0.55, 0.53, 0.5),
     map: flatTex(255, 255, 255, true), normalMap: flatTex(128, 128, 255), roughnessMap: null, metalnessMap: null, aoMap: null,
     roughness: 0.9, metalness: 0, vertexColors: true,
   });
@@ -66,7 +68,7 @@ function teamAssets(team) {
   material.roughnessMap = orm; material.metalnessMap = orm; material.aoMap = orm;
   material.roughness = 1; material.metalness = 1;
   // the renderer's screen-space AO already darkens ambient; keep the baked AO to cavities
-  material.aoMapIntensity = 0.55;
+  material.aoMapIntensity = 0.85;
   material.name = `agent_${key}`;
   skinShading(material);
   // hook the renderer's lighting patch now so the first visible frame doesn't recompile

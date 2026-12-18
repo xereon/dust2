@@ -39,7 +39,7 @@ const THUMB_REST = thumbRest();
 //            knuckle strap, long-shirt sleeve with indigo cloth wound round the forearm.
 const STYLE = {
   CT: { glove: 'glove_w', palm: 'palm_w', knuckle: 'palm_w', sleeve: 'sleeve_w', bareTips: 0, skin: 'skin', cuff: 'glove_w', seam: 'palm_w' },
-  T: { glove: 'glove_r', palm: 'palm_r', knuckle: 'palm_r', sleeve: 'sleeve_r', wrap: 'wrap_r', bareTips: 1, skin: 'skin', cuff: 'palm_r', seam: 'palm_r' },
+  T: { glove: 'glove_r', palm: 'palm_r', knuckle: 'palm_r', sleeve: 'sleeve_r', wrap: 'wrap_r', bareTips: 1, skin: 'skin', cuff: 'glove_r', seam: 'palm_r' },
 };
 
 // Tapered capsule along -Z from 0 (radius r0) to L (radius r1), flattened dorsally.
@@ -100,6 +100,8 @@ class SkinBuilder {
 }
 
 const cache = new Map();
+/** Sleeve radius (before the 0.84 vertical squash) at distance u up the forearm. */
+const sleeveR = (u) => 1.55 + 0.05 * (u - 2) - 0.0012 * (u - 2) * (u - 2);
 
 /** Builds the (unposed) rig template for a team; returns { geo, mats, bones: [{name, parent, pos, rot}] }. */
 function template(team) {
@@ -209,20 +211,27 @@ function template(team) {
   const toBack = M([0, 0, 0], [0, 180, 0]);
   const fore = G.lathe([[0.001, 0.4], [0.8, 0.5], [0.95, 0.9], [1.05, 1.8], [1.15, 3.0]], 20, { crease: 80 });
   fore.scale(1, 0.78, 1);
-  const cuffLen = team === 'T' ? 1.9 : 2.4;
+  const cuffLen = team === 'T' ? 1.4 : 2.4;
   sb.add(st.skin, fore, arm, world[arm], { m: toBack });   // wrist gap only; sleeve covers the rest
   {
-    // sleeve: bunched compression folds near the cuff, looser further up the arm
+    // sleeve: compression folds bunched above the cuff (sharp valleys, spiralling and broken up
+    // round the arm, not rings), long drape folds further up, gravity sag on the underside.
+    // Under a Raider wrap the folds are pressed flat so the cloth never pokes through.
+    const wrapped = !!st.wrap;
     const prof = [[1.22, 1.55], [1.48, 1.8]];
-    for (let i = 0; i <= 20; i++) { const u = 2.0 + i * 0.5; prof.push([1.55 + 0.05 * (u - 2) - 0.0012 * (u - 2) * (u - 2), u]); }
-    const sl = G.lathe(prof, 28, { crease: 80 });
+    for (let i = 0; i <= 34; i++) { const u = 2.0 + i * 0.3; prof.push([sleeveR(u), u]); }
+    const sl = G.lathe(prof, 44, { crease: 80 });
     sl.scale(1, 0.84, 1);
     sb.add(st.sleeve, G.deform(sl, (v) => {
       const a = Math.atan2(v.y, v.x), u = -v.z;
-      const near = Math.exp(-Math.max(0, u - 2) * 0.35);
-      const fold = (Math.sin(u * 3.1 + a * 1.5 + Math.sin(a * 3) * 0.8) * 0.06 + Math.sin(u * 1.3 - a * 2.2) * 0.035) * (0.35 + near)
-        + Math.sin(a * 5 + u * 0.4) * 0.012;
-      v.x *= 1 + fold; v.y *= 1 + fold;
+      const near = Math.exp(-Math.max(0, u - 2) * 0.32);
+      const ph = u * 2.3 + 0.9 * Math.sin(a * 2 + u * 0.35) + a * 0.85;
+      const comp = (Math.abs(Math.sin(ph)) ** 0.6 - 0.62) * 0.11 * (0.25 + near) * (0.6 + 0.4 * Math.sin(a * 3 + u));
+      const drape = 0.035 * Math.sin(a * 3 + u * 0.18) + 0.02 * Math.sin(a * 7 - u * 0.5);
+      const sag = Math.max(0, -Math.sin(a)) * 0.03 * Math.min(1, (u - 2) / 4);
+      let f = comp + drape + sag;
+      if (wrapped && u < 8.2) f *= 0.25;
+      v.x *= 1 + f; v.y *= 1 + f;
     }, 80), arm, world[arm], { m: toBack });
     // cuff band + velcro tab
     const cb = G.lathe([[1.3, 1.45], [1.48, 1.5], [1.53, 1.65], [1.53, 2.25], [1.47, 2.4]], 28, { crease: 70 });
@@ -241,13 +250,40 @@ function template(team) {
   sb.add(st.palm, G.deform(G.box(1.3, 0.1, 0.8, { r: 0.06 }), (v) => { v.y -= 0.3 * v.x * v.x; }, 70), arm, world[arm], { m: M([0.1, 0.9, cuffLen * 0.45]) });
   sb.add('steel', G.box(0.26, 0.08, 0.26, { r: 0.03 }), arm, world[arm], { m: M([0.1, 0.98, cuffLen * 0.45]) });
   if (st.wrap) {
-    // cloth strips wound round the forearm over the sleeve: wide flat overlapping turns
-    for (let i = 0; i < 8; i++) {
-      const u = 2.2 + i * 0.68, r = 1.72 + 0.05 * (u - 2) - 0.0012 * (u - 2) * (u - 2);
-      const g = G.lathe([[r * 0.98, 0], [r + 0.1, 0.06], [r + 0.12, 0.42], [r + 0.04, 0.8], [r * 0.97, 0.84]], 24, { crease: 70 });
-      g.scale(1, 0.86, 1);
-      sb.add(st.wrap, g, arm, world[arm], { m: M([0, 0, u + 0.84], [i % 2 ? 9 : -7, i % 2 ? 6 : -5, i * 37]), c: i % 3 === 1 ? 0xc8c8c8 : 0xffffff });
+    // one continuous cloth ribbon wound up the forearm (helix, overlapping turns, lumpy where it
+    // crosses itself) instead of separate bands; always clear of the sleeve beneath
+    const turns = 7.6, u0 = 2.15, u1 = 7.9, w = 0.84, N = Math.round(turns * 40);
+    const SEC = [[-0.5, 0], [-0.42, 0.045], [0, 0.075], [0.42, 0.045], [0.5, 0], [0, -0.01]];
+    const pos = [], idx = [];
+    for (let k = 0; k <= N; k++) {
+      const t = k / N, u = u0 + (u1 - u0) * t, a = t * turns * Math.PI * 2;
+      const r = sleeveR(u) * 1.08 + 0.1 + 0.03 * Math.sin(a * 2.3) + 0.04 * Math.max(0, Math.sin(a * 0.5 + u));
+      const c = Math.cos(a), sn = Math.sin(a) * 0.86;
+      // lens-shaped section (rounded edges, smooth normals): inner flat, outer domed
+      for (let e = 0; e < SEC.length; e++) {
+        const [du, dr] = SEC[e];
+        const rr = r + dr;
+        pos.push(c * rr, sn * rr, u + du * w + 0.04 * Math.sin(a * 3));
+      }
+      if (k < N) {
+        const m = SEC.length, b0 = k * m, b1 = b0 + m;
+        for (let e = 0; e < m; e++) { const e1 = (e + 1) % m; idx.push(b0 + e, b0 + e1, b1 + e, b0 + e1, b1 + e1, b1 + e); }
+      }
     }
+    let rg = new THREE.BufferGeometry();
+    rg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    rg.setIndex(idx);
+    rg.computeVertexNormals();
+    // orient outward: if the outer-most vertex's normal points inward, flip all triangles
+    {
+      const n = rg.attributes.normal, p = rg.attributes.position, j = 2;   // SEC[2] = outer crown
+      if (n.getX(j) * p.getX(j) + n.getY(j) * p.getY(j) < 0) {
+        for (let i = 0; i < idx.length; i += 3) { const t2 = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t2; }
+        rg.setIndex(idx); rg.computeVertexNormals();
+      }
+    }
+    rg = rg.toNonIndexed();
+    sb.add(st.wrap, rg, arm, world[arm], { m: M() });
   }
 
   const t = { ...sb.build(), bones };

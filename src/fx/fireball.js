@@ -34,7 +34,7 @@ void main() {
     float nb = n3(q);
     float nd = n3(q * 2.7 + 0.31);
     float r = length(p * vec3(1.0, 0.9 + 0.2 * t, 1.0) - vec3(0.0, 0.18 * t, 0.0));
-    float shape = R * (0.62 + 0.55 * nb + 0.18 * nd) - r;
+    float shape = R * (0.45 + 0.85 * nb + 0.25 * nd) - r;
     float den = smoothstep(0.0, 0.12 + 0.1 * t, shape) * (1.0 - 0.35 * t);
     if (den < 0.003) continue;
     // temperature: hot core that shrinks and cools; turbulent hot pockets early on
@@ -42,14 +42,15 @@ void main() {
     // early: the whole ball is incandescent; soot patches spread over the lumps as it cools
     float heat = pow(1.0 - t, 1.25);
     float soot = smoothstep(0.78 - 0.7 * t, 0.98 - 0.55 * t, nd * 0.6 + nb * 0.4);
-    float temp = heat * (0.62 + 0.55 * nd) * (1.0 - soot) + core * heat * 0.45;
+    // turbulent: hot cores between darker, cooler folds from the very first frame
+    float temp = heat * (0.35 + 0.75 * nd * nd) * (1.0 - soot) + core * heat * 0.35;
     // self shadow toward the light (4 taps)
     float tau = 0.0;
     for (int k = 1; k <= 4; k++) {
       vec3 ps = p + L * float(k) * 0.13;
       vec3 qs = ps * 0.42 + seed + vec3(0.0, -t * 0.22, t * 0.08);
       float rs = length(ps * vec3(1.0, 0.9 + 0.2 * t, 1.0) - vec3(0.0, 0.18 * t, 0.0));
-      tau += smoothstep(0.0, 0.15, R * (0.62 + 0.55 * n3(qs) + 0.18 * n3(qs * 2.7 + 0.31)) - rs);
+      tau += smoothstep(0.0, 0.15, R * (0.45 + 0.85 * n3(qs) + 0.25 * n3(qs * 2.7 + 0.31)) - rs);
     }
     float sh = exp(-tau * 1.1);
     float a = 1.0 - exp(-den * dz * 6.5);

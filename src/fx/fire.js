@@ -186,6 +186,40 @@ export class FireVolume {
         pool.emit(S, now);
       }
     }
+    // flame carpet + glowing body: short licks filling the gaps between the tall tongues and
+    // a soft incandescent haze around them, so the pool reads as one fire, not separate sprites
+    this.bodyAcc = (this.bodyAcc || 0) + dt;
+    const bodyRate = 0.05 / Math.max(0.5, fx.scale);
+    while (this.bodyAcc > bodyRate) {
+      this.bodyAcc -= bodyRate;
+      const j = (R() * this.n) | 0;
+      if (!this.cellBurning(j, now)) continue;
+      const k = this.extT >= 0 ? 0.4 : 1;
+      S.reset();
+      const sz = 14 + R() * 10;
+      S.pos.set(this.cells[j * 4] + (R() - 0.5) * 34, this.cells[j * 4 + 1] + sz * 0.55, this.cells[j * 4 + 2] + (R() - 0.5) * 34);
+      S.vel.set((R() - 0.5) * 8, 10 + R() * 14, (R() - 0.5) * 8);
+      S.gravity = -0.05; S.drag = 0.8;
+      S.life = 0.35 + R() * 0.3;
+      S.size0 = sz; S.size1 = sz * 1.2;
+      S.rot = (R() - 0.5) * 0.4;
+      S.c0.set(0.75 * k, 1.0, 0, 0.9); S.c1.set(0.5 * k, 0.8, 0, 0.8);
+      S.sprite = SPR.FIRE0; S.frames = 16;
+      S.flags = PF.FIRE | PF.ADD | PF.SOFT;
+      S.fadeIn = 0.08; S.fadeOut = 0.55; S.floorY = this.cells[j * 4 + 1] - 2;
+      pool.emit(S, now);
+      if (R() < 0.35) {
+        S.reset();
+        S.pos.set(this.cells[j * 4], this.cells[j * 4 + 1] + 22, this.cells[j * 4 + 2]);
+        S.vel.set(0, 12, 0);
+        S.life = 0.6 + R() * 0.3; S.size0 = 40 + R() * 20; S.size1 = S.size0 * 1.15;
+        S.rot = R() * 6.283;
+        S.c0.set(1.1 * k, 0.38 * k, 0.06 * k, 0.5); S.c1.set(0.7 * k, 0.18 * k, 0.03 * k, 0);
+        S.sprite = SPR.GLOW; S.flags = PF.ADD | PF.SOFT; S.floorY = this.cells[j * 4 + 1] - 4;
+        S.fadeIn = 0.3; S.fadeOut = 0.5;
+        pool.emit(S, now);
+      }
+    }
     // soft ground glow merging the flames into one burning pool
     this.glowAcc = (this.glowAcc || 0) + dt;
     while (this.glowAcc > 0.09) {
