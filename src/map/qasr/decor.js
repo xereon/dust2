@@ -44,10 +44,16 @@ export function decorate(K, walls) {
     const used = [];
     const free = (d, half) => used.every(([a, b]) => d + half < a || d - half > b);
     const take = (d, half) => used.push([d - half, d + half]);
+    // spots reserved by the set dressing (banners): pre-occupy the upper wall there
+    const nd = K.noDecor || [];
     // upper-wall occupancy, separate from the street level: [d0, d1, z0, z1]
     const upper = [];
     const freeUp = (d, half, z0, z1) => upper.every(([a, b, c, e]) => d + half < a || d - half > b || z1 < c || z0 > e);
     const takeUp = (d, half, z0, z1) => upper.push([d - half, d + half, z0, z1]);
+    for (const [bx, by, bw] of nd) {
+      const t = (bx - w.A.x) * ux + (by - w.A.y) * uy, off = Math.abs((bx - w.A.x) * -uy + (by - w.A.y) * ux);
+      if (off < 20 && t > -bw && t < L + bw) { takeUp(t, bw, -1e4, 1e4); }
+    }
 
     // ---- street door (one per longer wall, sometimes)
     if (L > 220 && H > 150 && r() < 0.42) {
@@ -75,7 +81,7 @@ export function decorate(K, walls) {
       for (let k = 0; k < n; k++) {
         if (r() > (arched ? 0.95 : 0.78)) continue;
         const d = 60 + (k + 0.5) * ((L - 120) / n);
-        if (!free(d, 30)) continue;
+        if (!free(d, 30) || !freeUp(d, 30, zf + zr - 20, zf + zr + 80)) continue;
         const ww = 34 + Math.round(r() * 3) * 4, wh = 52 + Math.round(r() * 3) * 4;
         const z = zf + zr;
         if (z + wh > w.top - 24) continue;
@@ -124,7 +130,7 @@ export function decorate(K, walls) {
     // ---- satellite dish on a wall bracket high up
     if (H > 260 && L > 140 && r() < 0.22) {
       const d = 40 + r() * (L - 80);
-      if (free(d, 20)) { const [px, py] = at(d); K.prop('satelliteDish', [], [px, py, w.top - 60 - r() * 40], yaw); take(d, 20); takeUp(d, 30, w.top - 120, w.top); }
+      if (free(d, 20) && freeUp(d, 30, w.top - 120, w.top)) { const [px, py] = at(d); K.prop('satelliteDish', [], [px, py, w.top - 60 - r() * 40], yaw); take(d, 20); takeUp(d, 30, w.top - 120, w.top); }
     }
     if (L > 120 && r() < 0.3) {
       const d = 40 + r() * (L - 80);
@@ -136,7 +142,7 @@ export function decorate(K, walls) {
     }
     if (L > 140 && H > 230 && r() < 0.4) {
       const d = 50 + r() * (L - 100);
-      if (free(d, 24)) { const [px, py] = at(d); K.prop('acUnit', [], [px, py, zf + 190 + r() * 40], yaw); take(d, 24); takeUp(d, 24, zf + 180, zf + 260); }
+      if (free(d, 24) && freeUp(d, 24, zf + 180, zf + 260)) { const [px, py] = at(d); K.prop('acUnit', [], [px, py, zf + 190 + r() * 40], yaw); take(d, 24); takeUp(d, 24, zf + 180, zf + 260); }
     }
     // ---- timber roof beams (vigas) poking out under the coping
     if (H > 200 && L > 120 && r() < 0.22) {

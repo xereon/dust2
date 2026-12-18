@@ -471,6 +471,8 @@ function citadel(K) {
   run([550, 1650], [550, 1100], [-1, 0], [[300, 500]]);
   // ---- Warden banners on the keep wall and over the south gate
   for (const x of [-250, 250]) P(K, 'banner', [80, 230, 'wardens', 'indigo'], x, 1650, z + 400, Sd);
+  // keep facade dressing off the banners (decor reads K.noDecor: [x, y, halfWidth])
+  K.noDecor = (K.noDecor || []).concat([[-250, 1650, 70], [250, 1650, 70], [-420, 1100, 60], [10, 1100, 60]]);
   P(K, 'banner', [70, 170, 'wardens', 'madder'], -420, 1100, z + 330, N);
   P(K, 'banner', [70, 170, 'wardens', 'indigo'], 10, 1100, z + 330, N);
   // ---- the well: octagonal kerb, timber frame, rope and bucket
@@ -534,10 +536,10 @@ function lane(K, mat, pts, z, w, col = 1.12) {
 function paving(K) {
   // A court: flagstone with relaid cobble and sett patches, a worn lane gate -> fountain -> stair
   for (const [c, r, m, sd] of [[[-1820, -40], 70, 'cobblestone#decal', 1], [[-1150, 480], 80, 'paving_setts#decal', 2], [[-1560, 200], 55, 'cobblestone#decal', 3],
-    [[-1100, 120], 60, 'paving_setts#decal', 4], [[-1700, 520], 50, 'stone_block#decal', 5], [[-1300, -60], 45, 'cobblestone#decal', 6]]) patch(K, m, c, Z.a, r, sd);
+    [[-1100, 120], 60, 'paving_setts#decal', 4], [[-1700, 520], 50, 'paving_setts#decal', 5], [[-1300, -60], 45, 'cobblestone#decal', 6]]) patch(K, m, c, Z.a, r, sd);
   // Citadel: big flagstones with patched slabs; lanes from the spawn to the three gates
-  for (const [c, r, m, sd] of [[[-300, 1300], 90, 'stone_block#decal', 7], [[260, 1560], 80, 'paving_setts#decal', 8], [[350, 1200], 60, 'cobblestone#decal', 9],
-    [[-420, 1420], 55, 'stone_block#decal', 10]]) patch(K, m, c, Z.cit, r, sd);
+  for (const [c, r, m, sd] of [[[-300, 1300], 90, 'cobblestone#decal', 7], [[260, 1560], 80, 'paving_setts#decal', 8], [[350, 1200], 60, 'cobblestone#decal', 9],
+    [[-420, 1420], 55, 'paving_setts#decal', 10]]) patch(K, m, c, Z.cit, r, sd);
   // Olive Yard: cobbles with a few flagstone and sett patches, a lane steps -> gate
   for (const [c, r, m, sd] of [[[-1550, -820], 70, 'flagstone#decal', 11], [[-1180, -520], 60, 'paving_setts#decal', 12], [[-1600, -420], 50, 'flagstone#decal', 13]]) patch(K, m, c, Z.a, r, sd);
 }
