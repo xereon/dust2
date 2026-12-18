@@ -25,7 +25,7 @@ uniform vec3 rpGIMin, rpGIInvSize;
 uniform float rpGIOn;
 uniform vec3 uCamPos, uSunDir, uSunCol;
 uniform vec4 uDens;   // x base density, y height falloff 1/H, z base height, w enclosed boost
-uniform float uMaxDist, uFrame, uHistOK, uG, uSteps;
+uniform float uMaxDist, uFrame, uHistOK, uG, uSteps, uShaft;
 uniform vec2 uLowTexel, uFullTexel;
 varying vec2 vUv;
 
@@ -67,7 +67,7 @@ void main() {
   float n = uSteps;
   float fz = -(uCamWorld[2].xyz).x * rd.x - (uCamWorld[2].xyz).y * rd.y - (uCamWorld[2].xyz).z * rd.z; // view depth per unit t
   float jit = rpIGN(gl_FragCoord.xy + uFrame * 5.588238);
-  float acc = 0.0, tau = 0.0;
+  float acc = 0.0, tau = 0.0, visSum = 0.0;
   float prevT = 0.0;
   for (int i = 0; i < 32; i++) {
     if (float(i) >= n) break;
@@ -78,9 +78,14 @@ void main() {
     vec3 p = uCamPos + rd * t;
     float h = p.y - uDens.z;
     float dens = uDens.x * exp(-max(h, 0.0) * uDens.y) * (1.0 + uDens.w * enclosed(p));
-    acc += sunVis(p, t * fz) * dens * exp(-tau) * dt;
+    float sv = sunVis(p, t * fz);
+    visSum += sv;
+    acc += sv * dens * exp(-tau) * dt;
     tau += dens * dt;
   }
+  // shaft emphasis: rays that also cross shadow (arches, awnings, roof gaps) get their lit
+  // segments boosted, rays through uniformly sunlit open air do not (keeps daylight clean)
+  acc *= 1.0 + uShaft * (1.0 - visSum / max(n, 1.0));
   float cosT = dot(rd, uSunDir);
   float ph = mix(hg(cosT, uG), 0.0795775, 0.3);
   vec3 L = uSunCol * ph * acc;
@@ -116,7 +121,7 @@ export class Volumetrics {
       rpGI3: lightUniforms.rpGI3, rpGIMin: lightUniforms.rpGIMin, rpGIInvSize: lightUniforms.rpGIInvSize, rpGIOn: lightUniforms.rpGIOn,
       uCamPos: { value: new THREE.Vector3() }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color() },
       uDens: { value: new THREE.Vector4(2e-5, 1 / 500, 0, 6) },
-      uMaxDist: { value: 2600 }, uFrame: { value: 0 }, uHistOK: { value: 0 }, uG: { value: 0.6 }, uSteps: { value: 16 },
+      uMaxDist: { value: 2600 }, uFrame: { value: 0 }, uHistOK: { value: 0 }, uG: { value: 0.6 }, uSteps: { value: 16 }, uShaft: { value: 4 },
       uLowTexel: { value: new THREE.Vector2() }, uFullTexel: { value: new THREE.Vector2() },
     } });
     this.w = this.h = 1;

@@ -35,18 +35,18 @@ import { VelocityPass } from './post/velocity.js';
 import { makeRT } from './post/common.js';
 
 const CV = {
-  exposure: [0.82, 0.05, 8, 'scene exposure (pre-tonemap multiplier)'],
+  exposure: [1.08, 0.05, 8, 'scene exposure (pre-tonemap multiplier)'],
   bloom_strength: [0.05, 0, 1, 'bloom mix'],
   bloom_threshold: [1.6, 0, 20, 'bloom luminance threshold (exposed HDR)'],
-  ao_intensity: [1.5, 0, 4, 'GTAO power (0 = off)'],
+  ao_intensity: [2.2, 0, 4, 'GTAO power (0 = off)'],
   ao_radius: [42, 4, 200, 'GTAO world radius (units)'],
-  fog_density: [1.3, 0, 10, 'height fog density (multiplier)'],
+  fog_density: [0.45, 0, 10, 'height fog density (multiplier)'],
   sun_intensity: [1.0, 0, 4, 'sun intensity (x map value)'],
   sky_intensity: [1.0, 0, 4, 'sky light intensity (x) — rebakes GI'],
   bounce_intensity: [1.2, 0, 3, 'bounce light (x) — rebakes GI'],
   saturation: [0.54, 0, 2, 'grade saturation'],
-  contrast: [1.18, 0.3, 2, 'grade S-curve (1 = neutral)'],
-  highlights: [0.12, 0, 0.5, 'grade highlight stretch'],
+  contrast: [1.24, 0.3, 2, 'grade S-curve (1 = neutral)'],
+  highlights: [0.16, 0, 0.5, 'grade highlight stretch'],
   grain: [0.15, 0, 3, 'film grain amount'],
   vignette: [0.22, 0, 1, 'vignette strength'],
   shadow_bias: [1.0, 0, 5, 'shadow bias (x)'],
@@ -65,14 +65,14 @@ const CV = {
   r_taa_sharpen: [0.3, 0, 1, 'TAA output sharpen'],
   r_taa_feedback: [0.9, 0.5, 0.98, 'TAA history weight'],
   r_autoexposure: [1, 0, 1, 'eye adaptation'],
-  ae_strength: [0.5, 0, 1, 'eye adaptation: fraction of the brightness difference compensated'],
+  ae_strength: [0.7, 0, 1, 'eye adaptation: fraction of the brightness difference compensated'],
   ae_ref: [-2.25, -10, 8, 'eye adaptation: log2 scene luminance that needs no correction'],
   ae_min: [0.55, 0.1, 1, 'eye adaptation: min exposure multiplier'],
-  ae_max: [2.0, 1, 8, 'eye adaptation: max exposure multiplier'],
+  ae_max: [3.0, 1, 8, 'eye adaptation: max exposure multiplier'],
   ae_speed_up: [1.1, 0.05, 20, 'eye adaptation: opening-up rate (1/s, dark target)'],
   ae_speed_down: [2.8, 0.05, 20, 'eye adaptation: closing-down rate (1/s, bright target)'],
   r_volumetric: [1, 0, 2, 'volumetric sun: 0 off, 1 cheap, 2 full'],
-  vol_intensity: [2.5, 0, 8, 'volumetric sun brightness'],
+  vol_intensity: [4.0, 0, 12, 'volumetric sun brightness'],
   vol_density: [1.5e-5, 0, 1e-3, 'volumetric base density (open air)'],
   vol_enclosed: [60, 0, 100, 'volumetric density boost in enclosed spaces (dust)'],
   r_ssil: [1, 0, 1, 'screen-space indirect light (fine-scale bounce)'],
@@ -81,10 +81,14 @@ const CV = {
   r_contactshadows: [1, 0, 1, 'screen-space contact shadows toward the sun'],
   cs_length: [9, 1, 60, 'contact shadow ray length (units)'],
   r_motionblur: [0.3, 0, 1, 'camera motion blur shutter (0 = off, 0.5 = 180 degrees)'],
+  ao_direct: [0.25, 0, 1, 'AO share applied to direct light (contact darkening in sun)'],
+  ae_overshoot: [0.55, 0.3, 1.5, 'eye adaptation damping (<1 overshoots briefly, 1 = none)'],
+  sky_saturation: [1.15, 0.5, 2, 'sky saturation'],
   r_ssr: [1, 0, 1, 'screen-space reflections (metal, glass, polished / wet stone)'],
   ssr_max_roughness: [0.55, 0.05, 1, 'SSR: roughest surface that gets screen-space reflections'],
   ssr_distance: [2400, 100, 8000, 'SSR: max ray length (units, grows with distance)'],
   r_velocity: [1, 0, 1, 'per-object motion vectors for TAA (characters, grenades)'],
+  vol_shafts: [2, 0, 16, 'volumetric: boost of lit dust where a ray also crosses shadow'],
   vol_dynamic: [1, 0, 1, 'volumetric sun: props/characters cast shafts near the camera'],
   r_postdebug: [0, 0, 5, '1 AO, 2 contact shadows, 3 screen-space bounce, 4 volumetric sun, 5 SSR'],
 };
@@ -715,8 +719,12 @@ export class RenderPipeline {
     const S = this.ssr.material.uniforms;
     S.uMaxRough.value = c.ssr_max_roughness; S.uMaxDist.value = c.ssr_distance; S.uSteps.value = this.q?.ssrSteps || 16;
     this.vol.material.uniforms.uDynCasters.value = c.vol_dynamic > 0 ? 1 : 0;
+    this.vol.material.uniforms.uShaft.value = c.vol_shafts;
     A.uCS.value.x = c.r_contactshadows > 0 ? 1 : 0;
     A.uCS.value.y = c.cs_length;
+    A.uAODirect.value = c.ao_direct;
+    A.uSkySat.value = c.sky_saturation;
+    this.ae.params.uDamp.value = c.ae_overshoot;
     this._applyVolSun();
     lightUniforms.rpDebug.value = c.r_debugview !== 4 ? c.r_debugview : 0;
     shadowUniforms.rpShadowOn.value = c.r_shadows ? 1 : 0;

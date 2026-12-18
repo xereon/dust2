@@ -14,7 +14,7 @@ export const skyUniforms = {
   rpSunGlow: { value: new THREE.Color() },     // Mie forward-scatter strength (radiance units)
   rpSunDisc: { value: new THREE.Color() },     // sun disc radiance
   rpSunCos: { value: Math.cos(0.65 * Math.PI / 180) },
-  rpCirrus: { value: 0.22 },
+  rpCirrus: { value: 0.6 },
   rpSkyTime: { value: 0 },
 };
 
@@ -68,14 +68,19 @@ vec3 rpSkyRadiance(vec3 d, float disc) {
       vec2 q = vec2(uv.x * 0.9 + uv.y * 0.4, uv.y * 2.6 - uv.x * 0.5) * 1.1 + rpSkyTime * vec2(0.002, 0.0007);
       float n = rpFbm(q);
       float w = rpFbm(q * 3.1 + n * 1.7);
-      float c = smoothstep(0.52, 0.86, n * 0.75 + w * 0.35) * smoothstep(0.015, 0.22, y) * rpCirrus;
-      vec3 cloudCol = rpSkyHorizon * 1.25 + rpSunGlow * 0.08 * rpPhaseHG(mu, 0.6);
-      col = mix(col, cloudCol, c * 0.55);
+      // streaky high ice cloud: a broad soft sheet plus sharper filaments
+      float sheet = smoothstep(0.45, 0.8, n * 0.75 + w * 0.35);
+      float fil = smoothstep(0.55, 0.75, rpFbm(vec2(q.x * 0.6, q.y * 5.0) + w));
+      float c = clamp(sheet * 0.7 + fil * 0.5, 0.0, 1.0) * smoothstep(0.015, 0.25, y) * rpCirrus;
+      vec3 cloudCol = rpSkyHorizon * 1.45 + rpSunGlow * 0.12 * rpPhaseHG(mu, 0.6);
+      col = mix(col, cloudCol, c * 0.7);
     }
     // sun disc with limb darkening + a soft 1-2px rim so it antialiases
     float edge = smoothstep(rpSunCos - 0.000012, rpSunCos + 0.000008, mu);
     float r = clamp((1.0 - mu) / max(1.0 - rpSunCos, 1e-6), 0.0, 1.0);
     col += rpSunDisc * edge * (1.0 - 0.45 * r * r);
+    // glare: tight bright corona that bloom spreads into a soft halo
+    col += rpSunGlow * (1.6 * pow(max(mu, 0.0), 2200.0) + 0.35 * pow(max(mu, 0.0), 160.0));
   }
   return col;
 }

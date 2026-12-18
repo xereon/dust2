@@ -25,7 +25,7 @@ uniform vec4 uVolOn;      // x vol on, y ssil on, z ssil strength, w vol strengt
 uniform vec2 uVolTexel;
 uniform vec4 uCS;         // x on, y length (units), z thickness (units), w fade distance
 uniform vec3 uSunView;    // to-sun direction in view space
-uniform float uFrame;
+uniform float uFrame, uAODirect, uSkySat;
 uniform highp sampler3D rpGI3;
 uniform vec3 rpGIMin, rpGIInvSize;
 uniform float rpGIOn;
@@ -60,14 +60,17 @@ float rpIGN2(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0
 
 // bilateral upsample of a low-res buffer whose alpha holds linear depth
 vec3 volUpsample(vec2 uv, float z) {
+  // 3x3 tent around the nearest low-res texel, depth-weighted: smooths the quarter-res
+  // jitter pattern without bleeding across depth edges
   vec2 p = uv / uVolTexel - 0.5;
-  vec2 f = fract(p);
-  vec2 b = (floor(p) + 0.5) * uVolTexel;
+  vec2 c0 = (floor(p + 0.5) + 0.5) * uVolTexel;
+  vec2 f = p - floor(p + 0.5);
   vec3 s = vec3(0.0); float ws = 0.0;
-  for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) {
-    vec2 q = b + vec2(i, j) * uVolTexel;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 q = c0 + vec2(i, j) * uVolTexel;
     vec4 t = texture(tVol, q);
-    float bw = (i == 0 ? 1.0 - f.x : f.x) * (j == 0 ? 1.0 - f.y : f.y);
+    vec2 dd = vec2(i, j) - f;
+    float bw = max(0.0, 1.5 - abs(dd.x)) * max(0.0, 1.5 - abs(dd.y));
     float w = bw / (1e-3 + abs(t.a - z) / max(z, 1.0) * 20.0) + 1e-5;
     s += t.rgb * w; ws += w;
   }
@@ -117,6 +120,7 @@ void main() {
   c.rgb = min(c.rgb, vec3(6.0e4));
   float d = texture(tDepth, vUv).r;
   if (d >= 1.0) {
+    { float sl = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)); c.rgb = max(vec3(0.0), sl + (c.rgb - sl) * uSkySat); }
     if (uVolOn.x > 0.5) { vec3 vl = volUpsample(vUv, 1e5); if (!bad(vl)) c.rgb += vl * uVolOn.w * uFogTint; }
     gl_FragColor = vec4(c.rgb, 1.0); return;
   }
@@ -162,7 +166,9 @@ void main() {
   }
   // AO scales the ambient fraction, contact shadows the direct (sun) fraction
   float cs = uCS.x > 0.5 && ind < 0.98 ? contactShadow(vp, z) : 1.0;
-  c.rgb = base * (ind * aoc + (1.0 - ind) * cs);
+  // a little of the AO also reaches direct light: wall/floor and crate/floor joins read as
+  // contact even in sun (artistic, like the baked contact AO of offline lightmaps)
+  c.rgb = base * (ind * aoc + (1.0 - ind) * cs * mix(vec3(1.0), aoc, uAODirect));
   if (uDebug > 1.5 && uDebug < 2.5) { gl_FragColor = vec4(vec3(cs), 1.0); return; }
   if (uVolOn.y > 0.5) {
     // fine-scale bounce light, received by the ambient-lit part of the surface
@@ -186,6 +192,8 @@ void main() {
   // the horizon haze) tinted by the map's haze colour
   vec3 hd = normalize(vec3(rd.x, clamp(rd.y, 0.0, 0.25) * 0.35 + 0.01, rd.z));
   vec3 fogCol = rpSkyRadiance(hd, 0.0) * uFogTint;
+  // Mie forward scatter of the dust (g ~0.7): views toward the sun glow through the haze
+  fogCol += rpSunGlow * 0.35 * rpPhaseHG(dot(rd, rpSunDir), 0.7) * uFogTint;
   c.rgb = mix(c.rgb, fogCol, fog);
   if (uVolOn.x > 0.5) {
     vec3 vl = volUpsample(vUv, z);
@@ -208,6 +216,7 @@ export class AtmospherePass {
         uCamWorld: { value: new THREE.Matrix4() },
         uCamPos: { value: new THREE.Vector3() },
         uFog: { value: new THREE.Vector4(1.2e-4, 1 / 700, 0, 0.82) },
+        uAODirect: { value: 0.25 }, uSkySat: { value: 1.15 },
         uFogTint: { value: new THREE.Color(1, 1, 1) },
         uDebug: { value: 0 },
         tVol: { value: null }, tSSIL: { value: null }, tGB: { value: null }, tSSR: { value: null },
