@@ -71,7 +71,70 @@ function extrudeRaw(shp, width, o = {}) {
     bevelOffset: -bs, bevelSegments: o.bseg ?? 3, curveSegments: o.cseg ?? 6, steps: o.steps ?? 1,
   });
   geo.translate(0, 0, -(width - 2 * bev) / 2);
+  extrudeEdges(geo, shp, (width - 2 * bev) / 2, bev, o.cseg ?? 6);
   return geo;
+}
+
+// ---- edge-wear mask ------------------------------------------------------------------------------
+// Per-vertex `vmEdge` (0..1): how much a vertex sits on a convex, wearable edge. The materials'
+// wear shader reads it (materials.js), so chipped / polished edges show at any screen size instead
+// of only where screen-space curvature resolves. Set where the topology makes it safe: inside the
+// rolled bevel rows round an extrusion's caps, and along tight convex fillets of the profile (long
+// wall strips) — never on cap faces, whose fan triangles would smear it across the whole face.
+const EDGE_K0 = 2.4, EDGE_K1 = 6.0;   // profile curvature (1/in) for no / full wear
+function outlineWear(pts, closed, convexFn) {
+  const m = pts.length, w = new Float32Array(m);
+  for (let i = 0; i < m; i++) {
+    if (!closed && (i === 0 || i === m - 1)) continue;
+    const a = pts[(i - 1 + m) % m], b = pts[i], c = pts[(i + 1) % m];
+    const ax = b[0] - a[0], ay = b[1] - a[1], bx = c[0] - b[0], by = c[1] - b[1];
+    const l1 = Math.hypot(ax, ay), l2 = Math.hypot(bx, by);
+    if (l1 < 1e-5 || l2 < 1e-5 || l1 > 0.3 || l2 > 0.3) continue;
+    const turn = Math.atan2(ax * by - ay * bx, ax * bx + ay * by);
+    if (!convexFn(turn, i)) continue;
+    const k = Math.abs(turn) / ((l1 + l2) * 0.5);
+    w[i] = Math.min(1, Math.max(0, (k - EDGE_K0) / (EDGE_K1 - EDGE_K0))) * Math.min(1, Math.abs(turn) / 0.12);
+  }
+  return w;
+}
+function extrudeEdges(geo, shp, half, bev, cseg) {
+  const P = geo.attributes.position, n = P.count;
+  const e = new Float32Array(n);
+  let pts = shp.extractPoints(cseg).shape.map((v) => [v.x, v.y]);
+  if (pts.length > 2) { const f = pts[0], l = pts[pts.length - 1]; if (Math.hypot(f[0] - l[0], f[1] - l[1]) < 1e-6) pts = pts.slice(0, -1); }
+  let area = 0;
+  for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; area += a[0] * b[1] - b[0] * a[1]; }
+  const pw = pts.length > 2 ? outlineWear(pts, true, (t) => (area > 0 ? t > 0 : t < 0)) : new Float32Array(pts.length);
+  // spatial hash of outline points (cell 0.12")
+  const C = 0.12, grid = new Map();
+  pts.forEach((q, i) => { const k = Math.floor(q[0] / C) + ',' + Math.floor(q[1] / C); let l = grid.get(k); if (!l) grid.set(k, (l = [])); l.push(i); });
+  const nearest = (x, y) => {
+    const cx = Math.floor(x / C), cy = Math.floor(y / C);
+    let best = -1, bd = 1e9;
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+      const l = grid.get((cx + i) + ',' + (cy + j)); if (!l) continue;
+      for (const k of l) { const d = (pts[k][0] - x) ** 2 + (pts[k][1] - y) ** 2; if (d < bd) { bd = d; best = k; } }
+    }
+    return best;
+  };
+  const side = geo.groups.find((g) => g.materialIndex === 1);
+  const s0 = side ? side.start : 0, s1 = side ? side.start + side.count : n;
+  for (let i = s0; i < s1 && i < n; i++) {
+    const z = Math.abs(P.getZ(i)) - half;
+    let s = bev > 0 ? Math.min(1, Math.max(0, z / bev)) : 0;
+    let v = bev > 0 && s > 0.02 && s < 0.98 ? Math.sqrt(Math.sin(Math.PI * s)) : 0;
+    if (s < 0.98) { const k = nearest(P.getX(i), P.getY(i)); if (k >= 0) v = Math.max(v, pw[k]); }
+    e[i] = v;
+  }
+  geo.setAttribute('vmEdge', new THREE.BufferAttribute(e, 1));
+}
+/** Lathe profile [[r, u]...] -> per-vertex edge wear (LatheGeometry layout: segment-major). */
+function latheEdges(geo, prof) {
+  const m = prof.length;
+  const pw = outlineWear(prof, false, (t, i) => prof[i][0] > 0.02 && prof[i][0] >= (prof[i - 1][0] + prof[i + 1][0]) * 0.5 - 1e-4);
+  const n = geo.attributes.position.count, e = new Float32Array(n);
+  for (let i = 0; i < n; i++) e[i] = pw[i % m];
+  geo.setAttribute('vmEdge', new THREE.BufferAttribute(e, 1));
 }
 
 /** Side profile [(u, v)] extruded across X (width), centered on x = xc. */
@@ -102,6 +165,7 @@ export function top(pts, height, o = {}) {
 /** Lathe around the bore axis. prof: [[r, u], ...]. */
 export function lathe(prof, segs = 24, o = {}) {
   const g = new THREE.LatheGeometry(prof.map((p) => new THREE.Vector2(Math.max(0.0001, p[0]), p[1])), segs, o.phi0 ?? 0, o.phiLen ?? Math.PI * 2);
+  latheEdges(g, prof);
   g.applyMatrix4(_m.makeRotationX(-Math.PI / 2)); // y(u) -> -z
   return prep(g, o);
 }
@@ -153,7 +217,7 @@ export function taper(geo, f) {
 // Normalises a raw geometry: non-indexed, creased normals (caps of extrusions kept flat).
 function prep(g, o = {}, flip = false) {
   let geo = g.index ? g.toNonIndexed() : g;
-  for (const k of Object.keys(geo.attributes)) if (k !== 'position' && k !== 'normal') geo.deleteAttribute(k);
+  for (const k of Object.keys(geo.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'vmEdge') geo.deleteAttribute(k);
   if (flip) flipWinding(geo);
   const crease = (o.crease ?? 38) * DEG;
   if (o.flat) geo.computeVertexNormals();
@@ -167,12 +231,20 @@ function prep(g, o = {}, flip = false) {
     geo = mergeGeometries(parts, false);
   } else geo = toCreasedNormals(geo, crease);
   geo.clearGroups();
+  ensureEdge(geo);
+  return geo;
+}
+/** Every builder geometry carries `vmEdge` so merges stay attribute-compatible (0 = no edge). */
+export function ensureEdge(geo) {
+  if (!geo.attributes.vmEdge) geo.setAttribute('vmEdge', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count), 1));
   return geo;
 }
 function sliceTris(geo, start, count) {
   const out = new THREE.BufferGeometry();
   const p = geo.attributes.position;
   out.setAttribute('position', new THREE.BufferAttribute(p.array.slice(start * 3, (start + count) * 3), 3));
+  const e = geo.attributes.vmEdge;
+  if (e) out.setAttribute('vmEdge', new THREE.BufferAttribute(e.array.slice(start, start + count), 1));
   return out;
 }
 function faceNormals(geo) { geo.computeVertexNormals(); return geo; }
@@ -244,7 +316,7 @@ export class ModelBuilder {
   /** Add geometry with optional transform {p, r (deg XYZ), s, c (hex|[r,g,b] tint), mirror}. */
   add(mat, geo, o = {}) {
     if (!geo) return this;
-    const g = geo.clone();
+    const g = ensureEdge(geo.clone());
     const m = new THREE.Matrix4().compose(_v.set(...(o.p || [0, 0, 0])),
       _q.setFromEuler(_e.set(...(o.r || [0, 0, 0]).map((a) => a * DEG), o.ro || 'XYZ')),
       typeof o.s === 'number' ? _s.set(o.s, o.s, o.s) : o.s ? _s.set(...o.s) : _s.set(1, 1, 1));

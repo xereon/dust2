@@ -5,6 +5,8 @@ import { World } from '../src/core/world.js';
 import { Viewmodel, buildWorldModel } from '../src/weapons/viewmodel.js';
 import { VM_CFG } from '../src/weapons/models/index.js';
 
+// VMSTYLE=classic runs the same checks on the classic (cl_vmstyle) weapons + gloves
+if (process.env.VMSTYLE) World.cvar.cl_vmstyle = process.env.VMSTYLE;
 const scene = new THREE.Scene(), vs = new THREE.Scene();
 const cam = new THREE.PerspectiveCamera(74, 16 / 9, 1, 12000), vc = new THREE.PerspectiveCamera(54, 16 / 9, 0.5, 400);
 cam.position.set(100, 64, 50); cam.updateMatrixWorld();

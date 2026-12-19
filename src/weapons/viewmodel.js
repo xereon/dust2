@@ -97,6 +97,9 @@ export class Viewmodel {
     this._inv = new THREE.Matrix4(); this._tgtP = new THREE.Vector3(); this._tgtQ = new THREE.Quaternion();
     this.fallen = [];
 
+    // cl_vmstyle / scanned-layer fallback (models/style.js): drop cached models + arms, rebuild
+    World.on?.('vmstyle', () => this.restyle());
+
     if (World.weapons) import('./registry.js').then((m) => { this.defs = m.WEAPONS || m.default || null; }).catch(() => {});
   }
 
@@ -194,6 +197,15 @@ export class Viewmodel {
     this._attachArms();
     this.kick.reset();
     this.play('draw');
+  }
+
+  /** Rebuild the current weapon and arms (after an art-style switch). */
+  restyle() {
+    const key = this.key;
+    if (this.cur) { this.inner.remove(this.cur.model.root); if (this.cur.model2) this.inner.remove(this.cur.model2.root); }
+    for (const a of Object.values(this.armsBy)) for (const s of ['R', 'L']) a[s].mount.parent?.remove(a[s].mount);
+    this.models.clear(); this.armsBy = {}; this.cur = null; this.key = null;
+    if (key) this.setWeapon(key);
   }
 
   _modelKey(key) {

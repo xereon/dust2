@@ -8,14 +8,16 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as G from './geo.js';
 import { getMaterial } from './materials.js';
+import { vmStyle } from './style.js';
+import { template as classicTemplate } from './arms_classic.js';
 
 const DEG = Math.PI / 180;
 // finger: knuckle position, segment lengths, radii (base, mid, tip), splay (deg about Y)
 const FINGERS = [
-  { k: [-1.02, 0.02, -3.45], L: [1.6, 0.96, 0.78], R: [0.33, 0.3, 0.27, 0.24], splay: 5 },
-  { k: [-0.34, 0.06, -3.62], L: [1.76, 1.08, 0.82], R: [0.34, 0.31, 0.28, 0.25], splay: 1 },
-  { k: [0.34, 0.0, -3.5], L: [1.66, 1.02, 0.8], R: [0.32, 0.29, 0.26, 0.23], splay: -3 },
-  { k: [0.96, -0.12, -3.16], L: [1.28, 0.78, 0.7], R: [0.28, 0.25, 0.23, 0.21], splay: -8 },
+  { k: [-1.02, 0.02, -3.45], L: [1.6, 0.96, 0.78], R: [0.35, 0.3, 0.26, 0.21], splay: 5 },
+  { k: [-0.34, 0.06, -3.62], L: [1.76, 1.08, 0.82], R: [0.36, 0.31, 0.27, 0.22], splay: 1 },
+  { k: [0.34, 0.0, -3.5], L: [1.66, 1.02, 0.8], R: [0.34, 0.29, 0.25, 0.2], splay: -3 },
+  { k: [0.96, -0.12, -3.16], L: [1.28, 0.78, 0.7], R: [0.3, 0.25, 0.22, 0.18], splay: -8 },
 ];
 const THUMB = { base: [-0.9, -0.32, -0.8], L: [1.5, 1.18, 0.98], R: [0.44, 0.37, 0.34, 0.3] };
 // Thumb metacarpal rest frame: the bone points along `dir` (forward, thumb-side, palmar) and
@@ -38,9 +40,22 @@ const THUMB_REST = thumbRest();
 //   Raiders: sun-faded canvas backs with oiled-leather palms, open (fingerless) tips, a leather
 //            knuckle strap, long-shirt sleeve with indigo cloth wound round the forearm.
 const STYLE = {
-  CT: { glove: 'glove_w', palm: 'palm_w', knuckle: 'palm_w', sleeve: 'sleeve_w', bareTips: 0, skin: 'skin', cuff: 'glove_w', seam: 'palm_w' },
-  T: { glove: 'glove_r', palm: 'palm_r', knuckle: 'palm_r', sleeve: 'sleeve_r', wrap: 'wrap_r', bareTips: 1, skin: 'skin', cuff: 'glove_r', seam: 'palm_r' },
+  CT: { glove: 'glove_w', palm: 'palm_w', knuckle: 'palm_w', sleeve: 'sleeve_w', bareTips: 0, skin: 'skin', cuff: 'glove_w', seam: 'palm_w', thread: 'thread_w' },
+  T: { glove: 'glove_r', palm: 'palm_r', knuckle: 'palm_r', sleeve: 'sleeve_r', wrap: 'wrap_r', bareTips: 1, skin: 'skin', cuff: 'glove_r', seam: 'palm_r', thread: 'thread_r' },
 };
+
+/**
+ * Stitched seam from a to b (bone-local): a shallow welt (two panel edges pressed together, shaded
+ * dark in the join) with raised thread dashes along it — relief, not a painted line.
+ */
+function seamLine(sb, st, bone, bindM, a, b, scale = 1) {
+  const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A), len = d.length();
+  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, -1), d.clone().normalize());
+  const at = (t, off = [0, 0, 0]) => new THREE.Matrix4().compose(A.clone().addScaledVector(d, t), q, new THREE.Vector3(1, 1, 1)).multiply(new THREE.Matrix4().makeTranslation(...off));
+  for (const sx of [-1, 1]) sb.add(st.glove, G.capsule(0.03 * scale, len * 0.96, { cap: 2, rad: 5 }), bone, bindM, { m: at(0.5, [sx * 0.035 * scale, 0, 0]), c: 0xd4d4d4 });
+  const n = Math.max(2, Math.round(len / (0.15 * scale)));
+  for (let k = 0; k < n; k++) sb.add(st.thread, G.capsule(0.016 * scale, 0.065 * scale, { cap: 1, rad: 4 }), bone, bindM, { m: at((k + 0.5) / n, [0, 0.03 * scale, 0]) });
+}
 
 // Tapered capsule along -Z from 0 (radius r0) to L (radius r1), flattened dorsally.
 function phalanx(r0, r1, L, flat = 0.86, tip = false) {
@@ -50,7 +65,7 @@ function phalanx(r0, r1, L, flat = 0.86, tip = false) {
   // shaft: bulge near the base joint, slight waist, flare into the next joint
   // knuckle break: the joint pad, a pinched crease just past it, a slim shaft, and the next
   // joint swelling (fingers read as segments, not sausages)
-  prof.push([r0 * 1.03, L * 0.08], [r0 * 0.9, L * 0.2], [(r0 + r1) * 0.5 * 0.9, L * 0.5], [r1 * 0.92, L * 0.76], [r1 * 1.02, L * 0.9]);
+  prof.push([r0 * 1.04, L * 0.07], [r0 * 0.83, L * 0.19], [(r0 + r1) * 0.5 * 0.88, L * 0.5], [r1 * 0.9, L * 0.74], [r1 * 1.04, L * 0.9]);
   const tr = tip ? r1 * 1.06 : r1;
   for (let i = 0; i <= n; i++) { const a = (i / n) * Math.PI / 2; prof.push([tr * Math.cos(a), L + tr * Math.sin(a) * (tip ? 1.2 : 1)]); }
   const g = G.lathe(prof, 16, { crease: 80 });
@@ -79,7 +94,7 @@ function jointShade(r0, L, j) {
 class SkinBuilder {
   constructor() { this.byMat = new Map(); }
   add(mat, geo, bone, bindM, o = {}) {
-    const g = geo.clone();
+    const g = G.ensureEdge(geo.clone());
     // optional per-vertex shade (rgb multiplier, may exceed 1) from the raw, pre-transform shape:
     // painted creases / rubbed highlights that keep reading once normal detail is sub-pixel
     let shade = null;
@@ -106,8 +121,10 @@ class SkinBuilder {
       }
     }
     const tint = o.c ? new THREE.Color(o.c) : new THREE.Color(1, 1, 1);
+    const own = g.attributes.color && g.attributes.color.itemSize === 3 ? g.attributes.color : null;
     for (let i = 0; i < n; i++) {
       col[i * 3] = tint.r; col[i * 3 + 1] = tint.g; col[i * 3 + 2] = tint.b;
+      if (own) { col[i * 3] *= own.getX(i); col[i * 3 + 1] *= own.getY(i); col[i * 3 + 2] *= own.getZ(i); }
       if (shade) { col[i * 3] *= shade[i * 3]; col[i * 3 + 1] *= shade[i * 3 + 1]; col[i * 3 + 2] *= shade[i * 3 + 2]; }
       si[i * 4] = bone; sw[i * 4] = 1;
     }
@@ -221,15 +238,22 @@ function template(team) {
   // hypothenar pad on the pinky edge of the palm
   sb.add(st.palm, G.sphere(0.48, 14, 10), root, world[root], { m: M([0.86, -0.24, -1.55], [0, 0, 0], [0.75, 0.8, 1.9]) });
   // knuckles
-  FINGERS.forEach((f) => {
-    // subtle knuckle bumps (mostly buried in the back of the hand)
-    sb.add(st.glove, G.sphere(f.R[0] * 0.72, 12, 8), root, world[root], { m: M([f.k[0], f.k[1], f.k[2] + 0.1], [0, 0, 0], [1.0, 0.62, 1.0]) });
+  // knuckle row: the metacarpal heads raise the glove shell into four distinct bumps, each
+  // capped by a moulded leather pad on a stitched strap (valleys between them shaded darker)
+  const dorsal = (x) => 0.43 - 0.2 * x * x;   // back-of-hand height across the knuckle line
+  FINGERS.forEach((f, i) => {
+    const x = f.k[0], y = dorsal(x) - 0.06, z = f.k[2] + 0.28;
+    sb.add(st.glove, G.sphere(f.R[0] * 0.95, 14, 10), root, world[root], { m: M([x, y - 0.06, z], [0, 0, 0], [1.05, 0.6, 1.1]) });
+    if (st.knuckle) {
+      const pad = G.deform(G.sphere(f.R[0] * 0.9, 16, 8, { tLen: Math.PI / 2 }), (v) => { v.y *= 0.62; }, 70);
+      sb.add(st.knuckle, pad, root, world[root], { m: M([x, y + 0.04, z], [-8, 0, 0], [1.0, 1, 1.1]), shade: (v) => { const k = 0.8 + 0.25 * Math.min(1, Math.max(0, v.y / (f.R[0] * 0.6))); return [k, k, k]; } });
+    }
   });
   if (st.knuckle) {
-    // padded strip across the knuckles (stitched leather) + a seam line down the back of the hand
-    const strip = G.deform(G.box(2.55, 0.12, 0.62, { r: 0.05 }), (v) => { v.y -= 0.15 * v.x * v.x; v.z += 0.11 * v.x; }, 60);
-    sb.add(st.knuckle, strip, root, world[root], { m: M([-0.02, 0.46, -3.2], [4, 0, -1]) });
-    for (const x of [-0.62, 0.0, 0.62]) sb.add(st.seam, G.capsule(0.03, 2.0, { cap: 2, rad: 4 }), root, world[root], { m: M([x, 0.5 - 0.1 * x * x, -1.75], [6, 0, 0]) });
+    // strap under the pads + stitched seams down the back of the hand (welt + thread dashes)
+    const strip = G.deform(G.box(2.6, 0.07, 0.5, { r: 0.03 }), (v) => { v.y -= 0.2 * v.x * v.x; v.z += 0.11 * v.x; }, 60);
+    sb.add(st.knuckle, strip, root, world[root], { m: M([-0.02, 0.43, -3.15], [4, 0, -1]), c: 0xb0b0b0 });
+    for (const x of [-0.62, 0.0, 0.62]) seamLine(sb, st, root, world[root], [x, dorsal(x) + 0.02, -0.5], [x * 1.05, dorsal(x) + 0.03, -2.75]);
   }
   // --- fingers ---
   FINGERS.forEach((f, i) => {
@@ -249,8 +273,8 @@ function template(team) {
         sb.add(st.glove, G.torus(r1 * 0.98, 0.05, { rs: 6, ts: 14 }), fingerIdx[i][j], world[fingerIdx[i][j]], { m: M([0, 0, -f.L[j] + 0.05], [0, 0, 0], [1, 0.86, 1]) });
       }
       if (!bare) for (const sx of [-1, 1]) {
-        sb.add(st.palm === st.glove ? st.glove : st.palm, G.capsule(0.035, f.L[j] * 0.85, { cap: 2, rad: 5 }), fingerIdx[i][j], world[fingerIdx[i][j]],
-          { m: M([sx * r0 * 0.97, -r0 * 0.1, -f.L[j] * 0.5]) });
+        sb.add(st.glove, G.capsule(0.03, f.L[j] * 0.85, { cap: 2, rad: 5 }), fingerIdx[i][j], world[fingerIdx[i][j]],
+          { m: M([sx * r0 * 0.97, -r0 * 0.1, -f.L[j] * 0.5]), c: 0xb8b8b8 });
       }
       // articulated joints: a dorsal knuckle bump at the base of each segment + a palmar crease
       if (j > 0) {
@@ -261,8 +285,8 @@ function template(team) {
       if (j > 0) for (const dz of [0.06, 0.16]) sb.add(mat, G.torus(r0 * 0.95, 0.022, { rs: 3, ts: 10, arc: Math.PI * 0.7 }), fingerIdx[i][j], world[fingerIdx[i][j]], { m: M([0, 0, -dz], [0, 0, 36]), c: 0x5a5a5a });
       if (!bare && j === 2) sb.add(st.seam || st.palm, G.torus(f.R[3] * 1.05, 0.03, { rs: 4, ts: 14 }), fingerIdx[i][j], world[fingerIdx[i][j]], { m: M([0, 0, -f.L[2] * 0.55], [0, 0, 0], [1, 0.86, 1]) });
       // leather knuckle pad over the first joint + a stitched seam down the back of each finger
-      if (!bare && j === 0) sb.add(st.knuckle || st.palm, G.deform(G.box(r0 * 1.35, 0.1, f.L[0] * 0.46, { r: 0.05 }), (v) => { v.y -= 0.6 * v.x * v.x; }, 70), fingerIdx[i][j], world[fingerIdx[i][j]], { m: M([0, r0 * 0.86, -f.L[0] * 0.3]) });
-      if (!bare && j > 0) sb.add(st.seam || st.palm, G.capsule(0.028, f.L[j] * 0.7, { cap: 2, rad: 4 }), fingerIdx[i][j], world[fingerIdx[i][j]], { m: M([0, r0 * 0.9, -f.L[j] * 0.5]) });
+      if (!bare && j === 0) sb.add(st.knuckle || st.palm, G.sphere(1, 14, 6, { tLen: Math.PI / 2 }), fingerIdx[i][j], world[fingerIdx[i][j]], { m: M([0, r0 * 0.74, -f.L[0] * 0.34], [0, 0, 0], [r0 * 0.78, 0.13, f.L[0] * 0.26]), shade: (v) => { const k = 0.78 + 0.3 * Math.max(0, v.y); return [k, k, k]; } });
+      if (!bare && j > 0) seamLine(sb, st, fingerIdx[i][j], world[fingerIdx[i][j]], [0, r0 * 0.83, -f.L[j] * 0.2], [0, r1 * 0.86, -f.L[j] * 0.8], 0.6);
       // leather finger pads on the palm side of gloved segments
       if (!bare) sb.add(st.palm, G.deform(G.capsule(r0 * 0.62, f.L[j] * 0.55, { cap: 3, rad: 8 }), (v) => { v.y *= 0.45; }, 70), fingerIdx[i][j], world[fingerIdx[i][j]], { m: M([0, -r0 * 0.6, -f.L[j] * 0.5]) });
     }
@@ -309,21 +333,43 @@ function template(team) {
       v.x *= 1 + f; v.y *= 1 + f;
     }, 80), arm, world[arm], { m: toBack, shade: wrapped ? (v) => { const u = -v.z, k = u > 1.9 && u < 8.1 ? 0.28 : 1; return [k, k * 0.95, k * 0.92]; } : null });
     // cuff band + velcro tab
-    const cb = G.lathe([[1.3, 1.45], [1.48, 1.5], [1.53, 1.65], [1.53, 2.25], [1.47, 2.4]], 28, { crease: 70 });
-    cb.scale(1, 0.85, 1);
-    sb.add(st.sleeve, cb, arm, world[arm], { m: toBack, c: 0xcfcfcf });
+    // (no separate cuff band: the glove gauntlet flares over the sleeve end)
     if (team === 'CT') {
       // buttoned cuff tab + button
       sb.add(st.sleeve, G.deform(G.box(0.8, 0.12, 0.75, { r: 0.06 }), (v) => { v.y -= 0.25 * v.x * v.x; }, 70), arm, world[arm], { m: M([-0.5, 1.26, 1.9], [0, 0, 25]), c: 0xb8b8b8 });
       sb.add('dark', G.cyl(0.1, 0.1, 0.06, 10, { axis: 'y' }), arm, world[arm], { m: M([-0.62, 1.36, 1.9], [0, 0, 25]) });
     }
   }
-  // glove cuff around the wrist, with a strap on top
-  const cuff = G.lathe([[0.82, -0.75], [0.98, -0.5], [1.1, -0.1], [1.13, 0.3], [1.14, cuffLen - 0.2], [1.06, cuffLen]], 20, { crease: 70 });
-  cuff.scale(1, 0.78, 1);
-  sb.add(st.cuff, cuff, arm, world[arm], { m: toBack });
-  sb.add(st.palm, G.deform(G.box(1.3, 0.1, 0.8, { r: 0.06 }), (v) => { v.y -= 0.3 * v.x * v.x; }, 70), arm, world[arm], { m: M([0.1, 0.9, cuffLen * 0.45]) });
-  sb.add('steel', G.box(0.26, 0.08, 0.26, { r: 0.03 }), arm, world[arm], { m: M([0.1, 0.98, cuffLen * 0.45]) });
+  // gauntlet cuff: snug at the wrist, flaring over the sleeve end into a rolled hem, with a
+  // stitched hem seam, a split vent on the thumb side and a strap + buckle over the wrist
+  const gEnd = cuffLen + 0.9;                                // flare reaches past the sleeve hem
+  const gR = (u) => (u < 0.2 ? 1.1 : 1.1 + 0.48 * Math.pow(Math.min(1, (u - 0.2) / (gEnd - 0.2)), 1.3));
+  const gSq = (u) => 0.78 + 0.07 * Math.min(1, Math.max(0, u / gEnd));
+  const gprof = [[0.82, -0.75], [0.98, -0.5], [1.08, -0.1]];
+  for (let k = 0; k <= 8; k++) { const u = 0.2 + (gEnd - 0.2) * (k / 8); gprof.push([gR(u), u]); }
+  gprof.push([gR(gEnd) + 0.06, gEnd + 0.05], [gR(gEnd) + 0.07, gEnd + 0.16], [gR(gEnd) - 0.02, gEnd + 0.22], [gR(gEnd) - 0.12, gEnd + 0.18]);
+  const cuff = G.deform(G.lathe(gprof, 32, { crease: 70 }), (v) => { const u = -v.z; v.y *= gSq(u); }, 70);
+  sb.add(st.cuff, cuff, arm, world[arm], { m: toBack, shade: (v) => { const u = -v.z, k = u > gEnd ? 0.86 : 1 - 0.1 * Math.max(0, 1 - Math.abs(u - (gEnd - 0.28)) / 0.06); return [k, k, k]; } });
+  // stitched hem seam round the flare
+  {
+    const u = gEnd - 0.28, R = gR(u) + 0.012, n = 46;
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 2;
+      if (Math.abs(a - Math.PI * 1.05) < 0.25) continue;     // vent
+      const p = [Math.cos(a) * R, Math.sin(a) * R * gSq(u), u];
+      sb.add(st.thread, G.capsule(0.017, 0.07, { cap: 1, rad: 4 }), arm, world[arm], { m: M(p, [0, 0, a * 180 / Math.PI + 90], [1, 1, 1]).multiply(M([0, 0, 0], [0, 90, 0])) });
+    }
+  }
+  // stitched panel seam down the outer side of the gauntlet
+  for (const a of [0.35, 1.95, 3.6, 5.0]) {
+    const pt = (u) => { const r = gR(u) + 0.01; return [Math.cos(a) * r, Math.sin(a) * r * gSq(u), u]; };
+    seamLine(sb, st, arm, world[arm], pt(0.35), pt(gEnd - 0.4), 0.9);
+  }
+  // thumb-side split vent: a dark slot with a gusset
+  sb.add('dark', G.box(0.05, 0.55, 0.04, { r: 0.015 }), arm, world[arm], { m: M([-gR(gEnd - 0.2) * 1.0, -0.12, gEnd - 0.12], [0, 0, 0]) });
+  const sy = gR(1.1) * gSq(1.1);
+  sb.add(st.palm, G.deform(G.box(1.25, 0.09, 0.7, { r: 0.05 }), (v) => { v.y -= 0.32 * v.x * v.x; }, 70), arm, world[arm], { m: M([0.1, sy + 0.02, 1.1], [-12, 0, 0]) });
+  sb.add('steel', G.box(0.3, 0.08, 0.3, { r: 0.03 }), arm, world[arm], { m: M([0.1, sy + 0.08, 1.1], [-12, 0, 0]) });
   if (st.wrap) {
     // cloth wound up the forearm like a real wrap: a diagonal ribbon (steep enough that the
     // spiral reads), width varying turn to turn, a counter-wound binding layer over the wrist,
@@ -331,7 +377,10 @@ function template(team) {
     // rolled-edge section: 14 points round a flattened lens (domed top, soft rolled hems)
     const SEC = [];
     for (let i = 0; i < 14; i++) { const q = (i / 14) * Math.PI * 2; SEC.push([0.5 * Math.cos(q), Math.sin(q) > 0 ? 0.085 * Math.sin(q) ** 0.7 : 0.014 * Math.sin(q)]); }
-    const pos = [], idx = [];
+    const pos = [], idx = [], cols = [];
+    // hem shade: the rolled edges sit in the overlap shadow of the next turn (a dark seam, never a
+    // bright sheen line)
+    const hem = (du) => { const t = Math.min(1, Math.max(0, (Math.abs(du) - 0.3) / 0.2)); const k = 1 - 0.42 * t * t * (3 - 2 * t); return [k, k, k]; };
     const ribbon = (u0, u1, turns, w0, dir, lift, phase) => {
       const N = Math.round(turns * 64), base = pos.length / 3;
       for (let k = 0; k <= N; k++) {
@@ -342,7 +391,7 @@ function template(team) {
         const r = sleeveR(u) * 1.08 + 0.1 * tuck + lift + 0.012 * t * turns + (0.03 * Math.sin(a * 2.3) + 0.04 * Math.max(0, Math.sin(a * 0.5 + u * 1.3))) * tuck;
         const c = Math.cos(a), sn = Math.sin(a) * 0.86;
         const twist = 0.12 * Math.sin(a * 1.5);          // ribbon edges roll slightly
-        for (const [du, dr0] of SEC) { const dr = dr0 * (0.3 + 0.7 * tuck); pos.push(c * (r + dr + du * twist), sn * (r + dr + du * twist), u + du * w); }
+        for (const [du, dr0] of SEC) { const dr = dr0 * (0.3 + 0.7 * tuck); pos.push(c * (r + dr + du * twist), sn * (r + dr + du * twist), u + du * w); cols.push(...hem(du)); }
         if (k < N) {
           const m = SEC.length, b0 = base + k * m, b1 = b0 + m;
           for (let e = 0; e < m; e++) { const e1 = (e + 1) % m; idx.push(b0 + e, b0 + e1, b1 + e, b0 + e1, b1 + e1, b1 + e); }
@@ -359,7 +408,7 @@ function template(team) {
         const r = sleeveR(7.9) * 1.1 + 0.16 + t * 0.15;
         const x = Math.cos(a) * r - t * 0.3, y = Math.sin(a) * r * 0.86 - t * 2.4, z = 7.7 + t * 0.5;
         const w = 0.55 * (1 - 0.3 * t);
-        for (const [du, dr] of SEC) pos.push(x + dr * Math.cos(a), y + dr * 0.3, z + du * w);
+        for (const [du, dr] of SEC) { pos.push(x + dr * Math.cos(a), y + dr * 0.3, z + du * w); cols.push(...hem(du)); }
         if (k < N) {
           const m = SEC.length, b0 = base + k * m, b1 = b0 + m;
           for (let e = 0; e < m; e++) { const e1 = (e + 1) % m; idx.push(b0 + e, b0 + e1, b1 + e, b0 + e1, b1 + e1, b1 + e); }
@@ -368,6 +417,7 @@ function template(team) {
     }
     let rg = new THREE.BufferGeometry();
     rg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    rg.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
     rg.setIndex(idx);
     rg.computeVertexNormals();
     {
@@ -406,7 +456,7 @@ export const POSES = {
  */
 export class Arm {
   constructor(team, left) {
-    const T = template(team);
+    const T = vmStyle() === 'classic' ? classicTemplate(team) : template(team);
     this.mount = new THREE.Group();
     this.mount.name = left ? 'arm_L' : 'arm_R';
     if (left) this.mount.scale.x = -1;

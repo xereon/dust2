@@ -7,6 +7,7 @@ import { buildLevante, buildMaestrale, buildGrecale, buildLibeccio } from './fer
 import { buildS3, buildS8, buildL9, buildR12 } from './ondra.js';
 import { buildPresetSidearm, buildTramontana } from './sidearm.js';
 import { buildKnife, buildGrenade, buildC4, buildDefuseKit } from './equipment.js';
+import { vmStyle, matStyle } from './style.js';
 
 // pos: gun-space origin in camera space before cvar offsets (viewmodel_offset is added on top).
 // rot: extra [pitch, yaw, roll] deg. kick: [back in, up deg] per shot. Builders: see the line
@@ -82,7 +83,8 @@ export function buildWeaponModel(key, lod = 0) {
  */
 export function buildWorldModel(key) {
   key = resolveKey(key);
-  let tpl = worldCache.get(key);
+  const ck = `${vmStyle()}/${matStyle()}:${key}`;
+  let tpl = worldCache.get(ck);
   if (!tpl) {
     const m = buildWeaponModel(key, 1);
     m.root.updateMatrixWorld(true);
@@ -106,7 +108,7 @@ export function buildWorldModel(key) {
       grip: h.R ? new THREE.Vector3(0, h.R.p[1], h.R.p[2]) : new THREE.Vector3(),
       support: h.L ? new THREE.Vector3(0, h.L.p[1] + 1, h.L.p[2]) : null,
     };
-    worldCache.set(key, tpl);
+    worldCache.set(ck, tpl);
   }
   const g = new THREE.Group();
   g.name = `wm_${key}`;

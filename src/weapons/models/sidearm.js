@@ -12,6 +12,8 @@
 //   Kestrel Arc Stunner (taser) boxy polymer stunner with an amber cartridge and prongs
 // Profiles in (u, v): u from the slide rear toward the muzzle, v up from the bore.
 import * as G from './geo.js';
+import * as Classic from './sidearm_classic.js';
+import { vmStyle } from './style.js';
 
 const { side, cross, lathe, cyl, box, sphere, torus, deform } = G;
 const DEG = Math.PI / 180;
@@ -82,6 +84,8 @@ export function buildSidearm(b, o) {
     }
     if (u < 0.25 && style !== 'round') v.y -= Math.max(0, v.y - (vt - 0.1)) * (1 - u / 0.25) * 0.8;   // rear chamfer
   }, 30));
+  // slide back: a raised cover plate (reads in first person, where the rear face fills the view)
+  if (D) b.add('polymer', cross(G.rectPts(-(W / 2 - 0.15), vb + 0.14, W / 2 - 0.15, vt - 0.24, 0.07), 0.04, { u0: -0.03, bevel: 0.014, bseg: 2 }));
   if (o.window && D) {
     // lightening window ahead of the ejection port: dark recess with the barrel visible
     b.add('blued', box(W * 0.5, 0.04, L * 0.2, { r: 0.04 }), { p: [0, vt - 0.01, -(L * 0.74)], c: 0x404040 });
@@ -93,43 +97,72 @@ export function buildSidearm(b, o) {
     if (D) for (let u = 1.2; u < L - 0.8; u += 0.45) b.add(o.rib, box(0.4, 0.1, 0.18, { r: 0.03 }), { p: [0, vt + 0.07, -u], c: 0x505050 });
   }
   if (D) {
-    // serrations as sculpted relief in the slide's own metal (no dark decals): rows of bevelled
-    // ridges proud of the flank; 'slots' rake them forward, 'scallops' make them short and round
+    // serrations: angled V-grooves in the slide finish's normal (a '+serrNN' material variant on a
+    // skin-thin panel flush with the flank), not geometry fins or a painted decal
     const cuts = o.cuts || 'ribs';
+    const flankTop = vt - (style === 'wedge' ? 0.46 : style === 'round' ? 0.36 : style === 'step' ? 0.24 : 0.17);
     if (cuts !== 'none') {
-      // angled grooves: thin raked fins with deep V gaps between them (light falls into the
-      // gaps, so they read as cut grooves); 'scallops' = shorter, fewer, wider-spaced cuts
-      const rake = cuts === 'slots' ? -28 : cuts === 'scallops' ? -36 : -18;
-      const n = cuts === 'scallops' ? 7 : 10, pitch = cuts === 'scallops' ? 0.16 : 0.11;
-      const hgt = cuts === 'scallops' ? Hh * 0.5 : Hh * 0.62;
-      const fin = G.deform(box(0.06, hgt, 0.07, { r: 0.012, bseg: 2 }), (v) => { v.z *= 1 - 0.55 * Math.max(0, v.x / 0.03); }, 40);
-      const rows = (u0, cnt) => { for (let i = 0; i < cnt; i++) for (const sx of [1, -1]) b.add(o.slide, fin, { p: [sx * (W / 2 + 0.005), vb + Hh * 0.47, -(u0 + i * pitch)], r: [rake, 0, 0], s: [sx, 1, 1], c: 0xe0e0e0 }); };
-      rows(0.28, n);
-      if (cuts !== 'scallops') rows(L - 1.35, 6);
+      const rake = cuts === 'slots' ? 16 : cuts === 'scallops' ? 24 : 0;
+      const serr = `${o.slide}+serr${rake}`;
+      const panel = (u0, u1, v0) => {
+        const pts = [[u0, v0, 0.02], [u1, v0, 0.02], [u1 + (flankTop - v0) * Math.tan(rake * DEG) * 0.0, flankTop, 0.02], [u0, flankTop, 0.02]];
+        for (const sx of [1, -1]) b.add(serr, side(pts, 0.012, { x: sx * (W / 2 + 0.004), bevel: 0.004, bseg: 1 }));
+      };
+      panel(0.22, cuts === 'scallops' ? 1.25 : 1.4, vb + 0.1);
+      if (cuts !== 'scallops') panel(L - 1.55, L - 0.62, vb + 0.16);
     }
-    // ejection port (right) with the barrel hood inside + lit rim
-    const p0 = L * 0.34, p1 = L * 0.56;
-    b.add('blued', side([[p0, vt - 0.02], [p1, vt - 0.02], [p1, vt - 0.55], [p0, vt - 0.55]], 0.03, { x: W / 2 - 0.01, bevel: 0.01 }), { c: 0x3a3a3a });
-    b.add('steel', side([[p0 + 0.05, vt - 0.05], [p1 - 0.05, vt - 0.05], [p1 - 0.05, vt - 0.3], [p0 + 0.05, vt - 0.3]], 0.3, { x: W / 2 - 0.1, bevel: 0.02 }), { c: 0xb0b0b0 });
-    b.add(o.slide, side([[p0 - 0.03, vt], [p1 + 0.03, vt], [p1 + 0.03, vt - 0.58], [p0 - 0.03, vt - 0.58]], 0.05,
-      { x: W / 2 + 0.012, bevel: 0.015, r: 0.04, holes: [[[p0, vt - 0.03], [p1, vt - 0.03], [p1, vt - 0.54], [p0, vt - 0.54]]] }), { c: 0xd0d0d0 });
-    // sights: rear notch block + front blade; tritium / painted dots
-    const top = vt + (o.rib ? 0.16 : 0);
-    b.add(o.sightMat || 'steel', side([[0.12, top], [0.62, top], [0.56, top + 0.22], [0.18, top + 0.22]], 0.7, { r: 0.03, bevel: 0.02 }), { c: 0x5a5a5a });
-    for (const sx of [-0.2, 0.2]) b.add(o.sightMat || 'steel', box(0.2, 0.12, 0.42, { r: 0.03 }), { p: [sx, top + 0.27, -0.37], c: 0x5a5a5a });
-    b.add(o.sightMat || 'steel', side([[L - 0.55, top], [L - 0.25, top], [L - 0.28, top + 0.22], [L - 0.5, top + 0.22]], 0.14, { r: 0.03 }), { c: 0x5a5a5a });
+    // ejection port: a dark liner that follows the slide section from the top centre over the
+    // right shoulder and down the flank, with the barrel hood (bright steel) standing in it and a
+    // dark gap all round, plus the extractor; reads from above (first person) and from the side
+    const p0 = L * 0.33, p1 = L * 0.56, pd = vt - 0.56;
+    const portPath = {
+      slab: [[-0.08, vt], [W / 2, vt, 0.14], [W / 2, pd]],
+      wedge: [[-0.08, vt], [W / 2 - 0.24, vt, 0.08], [W / 2, vt - 0.42, 0.08], [W / 2, pd]],
+      round: [[-0.08, vt], [W / 2 - 0.06, vt - 0.08, 0.22], [W / 2, vt - 0.32, 0.05], [W / 2, pd]],
+      step: [[-0.08, vt], [W / 2 - 0.12, vt, 0.06], [W / 2 - 0.12, vt - 0.12, 0.03], [W / 2, vt - 0.2, 0.05], [W / 2, pd]],
+    }[style];
+    const strip = (path, t0, t1) => {
+      // offset a centre-top -> flank polyline outward (away from the bore axis) into a thin band
+      const off = (t) => path.map((q, i) => {
+        const a = path[Math.max(0, i - 1)], c = path[Math.min(path.length - 1, i + 1)];
+        let nx = c[1] - a[1], ny = -(c[0] - a[0]);
+        const l = Math.hypot(nx, ny) || 1; nx /= l; ny /= l;
+        if (nx * q[0] + ny * (q[1] - (vb + vt) / 2) < 0) { nx = -nx; ny = -ny; }
+        return [q[0] + nx * t, q[1] + ny * t, q[2] != null ? q[2] + t : 0];
+      });
+      return [...off(t1), ...off(t0).reverse()];
+    };
+    b.add('dark', cross(strip(portPath, 0.002, 0.014), p1 - p0, { u0: p0, bevel: 0.006, bseg: 1, cseg: 4 }), { c: 0x101010 });
+    // barrel hood: proud of the liner, leaving a dark gap at the rear, front (chamber mouth) and left
+    // (on wedge / round / stepped slides it stays inside the flat top so it never pokes out of the shoulder)
+    const hx0 = -0.2, hx1 = { slab: W / 2 + 0.02, step: W / 2 - 0.12, round: W / 2 - 0.22, wedge: W / 2 - 0.26 }[style];
+    b.add('bright', box(hx1 - hx0, 0.36, p1 - p0 - 0.34, { r: 0.035 }), { p: [(hx0 + hx1) / 2, vt - 0.16, -(p0 + 0.1 + (p1 - p0 - 0.34) / 2)], c: 0xc8c8c8 });
+    b.add('bright', box(0.16, 0.05, 0.08, { r: 0.015 }), { p: [0.05, vt + 0.025, -(p0 + 0.3)], c: 0x9a9a9a });   // loaded-chamber tab
+    // extractor: a long flat claw along the right flank, just behind the port
+    b.add('steel', side([[p0 - 0.9, vt - 0.24], [p0 + 0.02, vt - 0.24], [p0 + 0.02, vt - 0.38], [p0 - 0.9, vt - 0.36]].map((q) => [...q, 0.02]), 0.03, { x: W / 2 + 0.01, bevel: 0.008, bseg: 1 }), { c: 0x8a8a8a });
+    // sights: dovetailed rear sight with a square notch, front blade; tritium / painted dots
+    const top = vt + (o.rib ? 0.16 : 0), sm = o.sightMat || 'paint_black';
+    b.add(sm, side([[0.08, top - 0.02], [0.66, top - 0.02], [0.6, top + 0.12], [0.14, top + 0.12]], W * 0.86, { r: 0.02, bevel: 0.02 }));   // dovetail base
+    b.add(sm, side([[0.12, top + 0.1], [0.6, top + 0.1], [0.55, top + 0.34], [0.2, top + 0.34]], 0.3, { r: 0.03, bevel: 0.02 }), { p: [0.24, 0, 0] });
+    b.add(sm, side([[0.12, top + 0.1], [0.6, top + 0.1], [0.55, top + 0.34], [0.2, top + 0.34]], 0.3, { r: 0.03, bevel: 0.02 }), { p: [-0.24, 0, 0] });
+    // front blade sits on the (possibly drooping) nose: same height law as the slide deform above
+    const kf = Math.max(0, (L - 0.42 - (L - nose)) / nose);
+    const ftop = o.rib ? top : vb + (vt - vb) * (1 - (style === 'wedge' ? 0.32 : 0.12) * kf * kf);
+    b.add(sm, side([[L - 0.62, ftop - 0.03], [L - 0.22, ftop - 0.03], [L - 0.27, ftop + 0.3], [L - 0.52, ftop + 0.3]], 0.15, { r: 0.03, bevel: 0.02 }));
     const dot = o.tritium ? 'tritium' : o.dot || 'paint_white';
-    b.add(dot, cyl(0.04, 0.04, 0.02, 8, { u0: L - 0.53 }), { p: [0, top + 0.14, 0] });
-    if (!o.singleDot) for (const sx of [-0.22, 0.22]) b.add(dot, cyl(0.032, 0.032, 0.02, 8, { u0: 0.11 }), { p: [sx, top + 0.13, 0] });
+    b.add(dot, cyl(0.045, 0.045, 0.02, 10, { u0: L - 0.535 }), { p: [0, ftop + 0.2, 0] });
+    if (!o.singleDot) for (const sx of [-0.24, 0.24]) b.add(dot, cyl(0.04, 0.04, 0.02, 10, { u0: 0.115 }), { p: [sx, top + 0.24, 0] });
     if (o.selector) b.add('steel', side([[0.4, vb + 0.35], [0.9, vb + 0.35], [0.9, vb + 0.55], [0.4, vb + 0.55]], 0.08, { x: -W / 2 - 0.03, r: 0.05 }));
-    // maker's stamp panel (left flank): a slightly raised plate
-    b.add(o.slide, side([[L * 0.55, vb + 0.25], [L * 0.85, vb + 0.25], [L * 0.85, vb + 0.5], [L * 0.55, vb + 0.5]].map((p) => [...p, 0.05]), 0.02, { x: -W / 2 - 0.005, bevel: 0.008 }), { c: 0xe0e0e0 });
+    // maker's stamp panel (left flank): a slightly raised, darker plate
+    b.add(o.slide, side([[L * 0.55, vb + 0.25], [L * 0.85, vb + 0.25], [L * 0.85, vb + 0.5], [L * 0.55, vb + 0.5]].map((p) => [...p, 0.05]), 0.02, { x: -W / 2 - 0.005, bevel: 0.008 }), { c: 0xb4b4b4 });
   }
   b.part('body');
-  // barrel crown / compensator
-  const bx = o.bx ?? 0.05;
-  b.add('steel', lathe([[0.2, L - 0.3], [0.26, L - 0.2], [0.26, L + bx], [0.14, L + bx + 0.02], [0.14, L - 0.1]], 16), { c: 0xaaaaaa });
-  b.add('dark', cyl(0.14, 0.14, 0.05, 12, { u0: L + bx - 0.06 }));
+  // barrel + crown: the barrel stands proud of the slide nose with a rounded, recessed crown and
+  // a dark bore; a dark bushing gap rings it on the slide's front face
+  const bx = o.bx ?? 0.1;
+  b.add('bright', lathe([[0.2, L - 0.3], [0.27, L - 0.24], [0.27, L + bx - 0.04], [0.25, L + bx], [0.2, L + bx + 0.005], [0.175, L + bx - 0.03], [0.175, L - 0.1]], 24), { c: 0xb8b8b8 });
+  b.add('dark', cyl(0.176, 0.176, 0.05, 16, { u0: L + bx - 0.09 }));
+  b.add('dark', lathe([[0.27, L + 0.004], [0.33, L + 0.004], [0.33, L + 0.006], [0.27, L + 0.006]], 20));
   let muzzleU = L + bx + 0.02;
   if (o.comp) {
     // ported compensator block bolted under the slide nose
@@ -143,6 +176,11 @@ export function buildSidearm(b, o) {
   const fb = vb - (o.frameH ?? 0.5);
   const fL = o.frameL ?? L - 0.25;
   b.add(o.frame, side([[0.55, vb + 0.02], [fL, vb + 0.02], [fL, vb - 0.15], [fL - 0.15, fb], [2.0, fb], [0.55, fb + 0.1]], W * 0.96, { r: 0.07, bevel: 0.06 }));
+  if (D && !o.comp) {
+    // recoil-spring guide rod end in the dust cover / slide nose
+    b.add('dark', cyl(0.105, 0.105, 0.02, 14, { u0: L - 0.005 }), { p: [0, vb + 0.09, 0] });
+    b.add('bright', lathe([[0.075, L - 0.2], [0.075, L + 0.03], [0.055, L + 0.05], [0.001, L + 0.05]], 14), { p: [0, vb + 0.09, 0], c: 0xaaaaaa });
+  }
   if (o.rail && D) {
     b.add(o.frame, cross([[-0.33, 0], [0.33, 0], [0.33, 0.12], [-0.33, 0.12]], 1.3, { u0: fL - 1.55, bevel: 0.02 }), { p: [0, fb - 0.12, 0] });
     for (let i = 0; i < 3; i++) b.add(o.frame, box(0.68, 0.05, 0.12, { r: 0.02 }), { p: [0, fb - 0.12, -(fL - 1.3 + i * 0.4)], c: 0x606060 });
@@ -175,7 +213,13 @@ export function buildSidearm(b, o) {
       for (let i = 0; i < n; i++) {
         const y = fb + 0.15 - gL * (a0 + (a1 - a0) * (i / (n - 1)));
         const mid = (g0 + g1) / 2 - (fb + 0.15 - y) * t;
-        b.add(o.wire, torus(1, 0.04, { rs: 4, ts: 18 }), { p: [0, y, -mid], r: [90 - ang, 0, 0], s: [gW / 2 + 0.05, ((g1 - g0) / 2 + 0.12) / Math.cos(ang * DEG), 1] });
+        // a closed rounded-rectangle loop hugging the grip section (palm swell included)
+        const k = Math.min(1, Math.max(0, (gTop - y) / gL));
+        const hw = gW / 2 * (1 + 0.1 * Math.sin(k * Math.PI)) + 0.025, hd = ((g1 - g0) / 2 + 0.07) / Math.cos(ang * DEG), cr = Math.min(0.3, hw * 0.7);
+        const loop = [];
+        for (const [cx, cy, a0] of [[hw - cr, hd - cr, 0], [-(hw - cr), hd - cr, 90], [-(hw - cr), -(hd - cr), 180], [hw - cr, -(hd - cr), 270]])
+          for (let q = 0; q <= 3; q++) { const a = (a0 + q * 30) * DEG; loop.push([cx + Math.cos(a) * cr, cy + Math.sin(a) * cr, 0]); }
+        b.add(o.wire, G.tube(loop, 0.035, { closed: true, seg: 40, rs: 4 }), { p: [0, y, -mid], r: [90 - ang, 0, 0] });
       }
     }
   }
@@ -239,6 +283,7 @@ export const SIDEARMS = {
 };
 
 export function buildPresetSidearm(b, key) {
+  if (vmStyle() === 'classic') return Classic.buildPresetSidearm(b, key);
   const o = SIDEARMS[key] || SIDEARMS.glock;
   const cfg = buildSidearm(b, o);
   if (key === 'zeus' && b.detail) {
@@ -254,6 +299,7 @@ export function buildPresetSidearm(b, key) {
 
 // ---------------- Ferro Tramontana: heavy semi-automatic pistol ----------------
 export function buildTramontana(b) {
+  if (vmStyle() === 'classic') return Classic.buildTramontana(b);
   const cfg = buildSidearm(b, {
     L: 7.6, H: 1.38, W: 1.22, style: 'slab', slide: 'stainless', frame: 'blued_deep', grip: 'blued_deep', panel: 'wood_walnut', panelScrews: true,
     ang: 17, gripL: 4.6, gripW: 1.28, tg: 'square', cuts: 'ribs', rib: 'blued_deep', comp: 1.9, compMat: 'blued_deep', hammer: true, lever: true, tg1: 4.4, travel: 1.4, singleDot: true, dot: 'paint_red',
