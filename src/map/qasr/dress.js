@@ -511,30 +511,6 @@ function citadel(K) {
 }
 
 // ============================================================================ PAVING VARIETY
-/** Irregular patch of another stone laid into a floor (decal layer: no z-fight, no shadow). */
-function patch(K, mat, [cx, cy], z, r, seed, n = 14, col = 1) {
-  const R = rng(seed), P = [];
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2, k = 0.7 + 0.3 * R() + 0.12 * Math.sin(a * 3 + seed);
-    P.push([cx + Math.cos(a) * r * k, cy + Math.sin(a) * r * k * (0.75 + 0.25 * R()), z + 0.25]);
-  }
-  for (let i = 0; i < n; i++) K.poly(mat, orient([[cx, cy, z + 0.25], P[i], P[(i + 1) % n]], [0, 0, 1]), { col, normal: [0, 0, 1] });
-}
-/** Worn lane: a ribbon along a polyline where traffic has polished and lightened the stone. */
-function lane(K, mat, pts, z, w, col = 1.12) {
-  for (let i = 0; i < pts.length - 1; i++) {
-    const [ax, ay] = pts[i], [bx, by] = pts[i + 1];
-    const dx = bx - ax, dy = by - ay, l = Math.hypot(dx, dy), nx = -dy / l, ny = dx / l;
-    const n = Math.max(1, Math.round(l / 60));
-    for (let j = 0; j < n; j++) {
-      const t0 = j / n, t1 = (j + 1) / n;
-      const w0 = w * (0.8 + 0.2 * Math.sin(i * 3 + j * 1.7)), w1 = w * (0.8 + 0.2 * Math.sin(i * 3 + (j + 1) * 1.7));
-      const p0 = [ax + dx * t0, ay + dy * t0], p1 = [ax + dx * t1, ay + dy * t1];
-      const Q = [[p0[0] - nx * w0 / 2, p0[1] - ny * w0 / 2, z + 0.18], [p1[0] - nx * w1 / 2, p1[1] - ny * w1 / 2, z + 0.18], [p1[0] + nx * w1 / 2, p1[1] + ny * w1 / 2, z + 0.18], [p0[0] + nx * w0 / 2, p0[1] + ny * w0 / 2, z + 0.18]];
-      K.poly(mat, orient(Q, [0, 0, 1]), { col: (p) => col * (0.97 + 0.03 * Math.sin(p[0] * 0.05 + p[1] * 0.07)), normal: [0, 0, 1] });
-    }
-  }
-}
 function paving(K) {
   // Stone variants and worn lanes are now blended into the floor material through the paint
   // channels (qasr/paint.js: R reveals a second stone in feathered noise patches, lanes sweep
