@@ -80,7 +80,7 @@ const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 defCvar('r_pom', 1, 0, 1, 'parallax occlusion mapping on stone/brick/adobe (high/ultra)');
 defCvar('r_pom_shadow', 1, 0, 1, 'parallax self-shadowing toward the sun');
 defCvar('r_pom_scale', 1, 0, 3, 'parallax depth multiplier');
-defCvar('r_mid', 1, 0, 2, '~1 m relief normal + ~8 m macro variation (multiplier)');
+defCvar('r_mid', 0, 0, 2, '(off by default: critic R4 regression) ~1 m relief normal + ~8 m macro variation (multiplier)');
 defCvar('r_grime', 1, 0, 1, 'world-space grime: dirt at wall feet, run-off, sand banks');
 
 const Q = () => World.quality || 'high';

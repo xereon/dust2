@@ -83,7 +83,7 @@ export const SHARED = {
   atGroundXf: { value: new THREE.Vector4(0, 0, 0, 0) },
   // x on (ground field ready * r_grime), y feet dirt, z run-off, w drift against walls
   atGrime: { get value() { const g = SHARED.groundReady ? cvar('r_grime', 1) : 0; return _grime.set(g, 1, 1, 1); } },
-  atMidOn: { get value() { return cvar('r_mid', 1); } },
+  atMidOn: { get value() { return cvar('r_mid', 0); } },
   groundReady: false,
 };
 
