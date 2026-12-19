@@ -4,6 +4,7 @@
 // open valley of the wadi to the south. Nothing here collides; everything lands in the shared
 // per-material buckets, so it adds only a handful of draw calls.
 import { rng } from '../../core/mathx.js';
+import { winPane } from './util.js';
 
 const orient = (P, n) => {
   let nx = 0, ny = 0, nz = 0;
@@ -67,7 +68,7 @@ export function build(K) {
         for (let k = 0; k < nw; k++) {
           const m = (k + 0.5) * L / nw;
           const Q = [[ax + ux * (m - 11), ay + uy * (m - 11), zw], [ax + ux * (m + 11), ay + uy * (m + 11), zw], [ax + ux * (m + 11), ay + uy * (m + 11), zw + 40], [ax + ux * (m - 11), ay + uy * (m - 11), zw + 40]];
-          K.poly('window_frame', orient(Q, nn), { col: 0.1, normal: nn });
+          winPane(K, orient(Q, nn), nn);
         }
       }
     }
@@ -103,7 +104,7 @@ export function build(K) {
           : [[bx + m - 12, sgn > 0 ? by + d + 0.6 : by - 0.6], [bx + m + 12, sgn > 0 ? by + d + 0.6 : by - 0.6]];
         let P = [[q[0][0], q[0][1], zw], [q[1][0], q[1][1], zw], [q[1][0], q[1][1], zw + 44], [q[0][0], q[0][1], zw + 44]];
         const n = fx ? [sgn, 0, 0] : [0, sgn, 0];
-        K.poly('window_frame', orient(P, n), { col: 0.1, normal: n });
+        winPane(K, orient(P, n), n);
       }
       if (s > 0 && r() < 0.45) {
         const m = L * (0.3 + 0.4 * r()), bw = 60;
@@ -215,15 +216,105 @@ export function build(K) {
     const lo = Math.min(...zs), hi = Math.max(...zs);
     K.box([x0, y0, lo - 80], [x1, y1, hi + h], mat + '#far', { col: false, color });
   };
-  // olive groves on the terraces (east, west and north slopes)
+  // (the old scatter of tiny grove props read as pale specks: its draws are kept so the hilltop
+  // village below stays where it was, and readable groves are built further down)
+  for (let t = 0; t < 46; t++) { const a = r() * Math.PI * 2; if (Math.sin(a) < -0.4) continue; r(); r(); }
   let nGrove = 0;
-  for (let t = 0; t < 46; t++) {
-    const a = r() * Math.PI * 2;
-    if (Math.sin(a) < -0.4) continue;
-    const R0 = 6900 + r() * 1600, gx = cx + R0 * Math.cos(a), gy = cy + R0 * Math.sin(a);
-    K.prop('grove', [380 + r() * 260, 150, 24, t], [gx, gy, terrainZ(gx, gy) - 10], (a * 180 / Math.PI) + 90);
-    nGrove++;
+  const rh = rng(0x7e44);
+  const FAR = (m) => m + '#far';                       // far field: no shadow casting
+  // ---- terrace retaining walls: one along every 150u contour of the terraced belt, facing
+  // downhill (toward the town), dry-stone grey against the sand so the steps read from afar
+  const RISE = 150, NA = 360;
+  const contourR = (a, zc) => {
+    const ca = Math.cos(a), sa = Math.sin(a);
+    let lo = RAD[0] + 1, hi = 8700;
+    if (terrainZ(cx + hi * ca, cy + hi * sa) < zc || terrainZ(cx + lo * ca, cy + lo * sa) >= zc) return null;
+    for (let it = 0; it < 22; it++) { const m = (lo + hi) / 2; if (terrainZ(cx + m * ca, cy + m * sa) < zc) lo = m; else hi = m; }
+    return (lo + hi) / 2;
+  };
+  let nTerr = 0;
+  const terraces = [];                                  // [a, R, zc] samples, for the groves
+  for (let zc = GROUND + RISE; zc < 900; zc += RISE) {
+    let prev = null;
+    for (let i = 0; i <= NA; i++) {
+      const a = (i % NA) / NA * Math.PI * 2;
+      const R = Math.sin(a) < -0.45 ? null : contourR(a, zc);
+      if (R == null) { prev = null; continue; }
+      const p = [cx + R * Math.cos(a), cy + R * Math.sin(a)];
+      if (i % 3 === 0) terraces.push([a, R, zc]);
+      if (prev) {
+        // wall: face toward the centre, 70u tall, sunk 40u; a capstone strip on top
+        const h = 62 + 14 * Math.sin(a * 23 + zc), q0 = prev, q1 = p;
+        const inw = (q) => { const dx = cx - q[0], dy = cy - q[1], l = Math.hypot(dx, dy); return [q[0] - dx / l * 30, q[1] - dy / l * 30]; };
+        const n0 = [cx - (q0[0] + q1[0]) / 2, cy - (q0[1] + q1[1]) / 2, 0];
+        const tone = 0.9 + 0.08 * Math.sin(i * 1.7 + zc);
+        K.poly(FAR('stone_block'), orient([[q0[0], q0[1], zc - 40], [q1[0], q1[1], zc - 40], [q1[0], q1[1], zc + h], [q0[0], q0[1], zc + h]], n0), { col: [tone, tone * 0.96, tone * 0.9] });
+        const a0 = inw(q0), a1 = inw(q1);
+        K.poly(FAR('stone_block'), orient([[q0[0], q0[1], zc + h], [q1[0], q1[1], zc + h], [a1[0], a1[1], zc + h - 6], [a0[0], a0[1], zc + h - 6]], [0, 0, 1]), { col: [1.0, 0.97, 0.9] });
+        nTerr++;
+      }
+      prev = p;
+    }
   }
+  // ---- olive groves: rows of dark round canopies on the terrace treads, 30-60 trees each
+  const canopy = (x, y, z, rad, ht, k) => {
+    const n = 6, mid = z + ht * 0.45, top = z + ht, g = [0.2 * k, 0.26 * k, 0.15 * k], gl = [0.27 * k, 0.33 * k, 0.19 * k];
+    const ring = [], low = [];
+    for (let j = 0; j < n; j++) { const t = (j + 0.5 * (k > 0.9)) / n * Math.PI * 2; ring.push([x + rad * Math.cos(t), y + rad * Math.sin(t), mid]); low.push([x + rad * 0.55 * Math.cos(t), y + rad * 0.55 * Math.sin(t), z]); }
+    for (let j = 0; j < n; j++) {
+      const A = ring[j], B = ring[(j + 1) % n], C = low[(j + 1) % n], D = low[j];
+      const nn = [(A[0] + B[0]) / 2 - x, (A[1] + B[1]) / 2 - y, 0.4 * rad];
+      K.poly(FAR('plaster_white'), orient([A, B, [x, y, top]], [nn[0], nn[1], rad]), { col: gl });
+      K.poly(FAR('plaster_white'), orient([D, C, B, A], [nn[0], nn[1], -0.2 * rad]), { col: g });
+    }
+  };
+  const grove = (a0, a1, R0, rows, per) => {
+    // trees in rows following the terraces between angles a0..a1, from radius R0 outward
+    let n = 0;
+    for (let j = 0; j < rows; j++) {
+      const Rr = R0 + j * 150 + rh() * 30;
+      for (let i = 0; i < per; i++) {
+        if (rh() < 0.1) continue;
+        const a = a0 + (a1 - a0) * (i + 0.5 + (rh() - 0.5) * 0.3) / per;
+        const x = cx + Rr * Math.cos(a), y = cy + Rr * Math.sin(a);
+        const s = 0.8 + rh() * 0.45;
+        canopy(x, y, terrainZ(x, y) - 6, 62 * s, 120 * s, 0.8 + rh() * 0.35);
+        n++;
+      }
+    }
+    nGrove++;
+    return n;
+  };
+  let nTrees = 0;
+  // the NE / E slopes framed by the hills view, plus the W and N slopes for the overview
+  for (const [a0, a1, R0, rows, per] of [[0.08, 0.2, 6900, 4, 11], [0.36, 0.5, 7300, 5, 10], [0.7, 0.82, 6800, 4, 12], [1.02, 1.12, 7600, 3, 12], [-0.22, -0.1, 7000, 4, 10],
+    [2.4, 2.55, 7000, 4, 11], [2.95, 3.1, 7200, 4, 10], [1.75, 1.9, 7000, 3, 12]]) nTrees += grove(a0, a1, R0, rows, per);
+  // ---- hamlets: tight clusters of flat-roofed houses on the terraces, with a tower or dome
+  const hamlet = (a, R, nb) => {
+    const hx = cx + R * Math.cos(a), hy = cy + R * Math.sin(a);
+    const tx = -Math.sin(a), ty = Math.cos(a), ox = -Math.cos(a), oy = -Math.sin(a);   // along slope / toward centre
+    for (let j = 0; j < nb; j++) {
+      const u = (j % 4 - 1.5) * 150 + (rh() - 0.5) * 40, v = Math.floor(j / 4) * -150 + (rh() - 0.5) * 30;
+      const px = hx + tx * u - ox * v, py = hy + ty * u - oy * v;
+      const sz = 90 + rh() * 60, H = 110 + rh() * 110;
+      onHill(px - sz / 2, py - sz / 2, px + sz / 2, py + sz / 2, H, rh() < 0.75 ? 'plaster_white' : 'adobe', 0.86 + rh() * 0.1);
+      // windows on the face toward the town
+      const zt = terrainZ(px, py);
+      const fx = Math.abs(ox) > Math.abs(oy), sg = fx ? Math.sign(ox) : Math.sign(oy);
+      for (let w = -1; w <= 1; w += 2) {
+        const wz = zt + 40 + rh() * 30, c = fx ? [px + sg * (sz / 2 + 0.8), py + w * sz * 0.22] : [px + w * sz * 0.22, py + sg * (sz / 2 + 0.8)];
+        const P = fx ? [[c[0], c[1] - 10, wz], [c[0], c[1] + 10, wz], [c[0], c[1] + 10, wz + 30], [c[0], c[1] - 10, wz + 30]]
+          : [[c[0] - 10, c[1], wz], [c[0] + 10, c[1], wz], [c[0] + 10, c[1], wz + 30], [c[0] - 10, c[1], wz + 30]];
+        const nn = fx ? [sg, 0, 0] : [0, sg, 0];
+        winPane(K, orient(P, nn), nn);
+      }
+    }
+    if (rh() < 0.5) onHill(hx - 30, hy - 30, hx + 30, hy + 30, 330, 'stone_block', 0.84);
+    else { const z = terrainZ(hx, hy) + 150; onHill(hx - 55, hy - 55, hx + 55, hy + 55, 150, 'plaster_white', 0.92); dome(K, hx, hy, z, 50, 'plaster_white'); }
+  };
+  hamlet(0.28, 7700, 10);
+  hamlet(0.62, 8150, 8);
+  hamlet(2.75, 7600, 9);
   // (isolated hamlet boxes on the open slopes were removed: with no context they read as
   // floating cubes from the overview; the hilltop village carries the far silhouette)
   // a hilltop village on the northern ridge: walls, stacked houses, a tower (pure silhouette)
@@ -239,5 +330,6 @@ export function build(K) {
     onHill(vx - 50, vy - 50, vx + 50, vy + 50, 520, 'stone_block', 0.82);
   }
   K.skylineGroves = nGrove;
-  K.skylineStats = { blocks: nBlocks, dishes: nDish };
+  K.skylineStats0 = { terraceWalls: nTerr, trees: nTrees };
+  K.skylineStats = { blocks: nBlocks, dishes: nDish, ...K.skylineStats0, cx: Math.round(cx), cy: Math.round(cy) };
 }

@@ -5,6 +5,7 @@
 // on the street faces.
 import * as THREE from 'three';
 import { rng } from '../../core/mathx.js';
+import { winPane } from './util.js';
 
 const SHUTTER = ['shutterblue', 'shuttergreen', 'rust', 'shutterblue', 'teal', 'shuttergreen'];
 const DOORPAINT = [null, 'shutterblue', 'teal', null, 'shuttergreen', 'rust'];
@@ -34,6 +35,9 @@ export function decorate(K, walls) {
     if (b.isEmpty() || b.max.y - b.min.y > 900) continue;
     propBoxes.push(b);
   }
+  const LOG = Array.isArray(globalThis.__decorLog) ? globalThis.__decorLog : null;
+  if (LOG) globalThis.__walls = walls;
+  const heroes = (K.heroDecor || []).map((h) => ({ ...h, done: false }));
   const wires = [];
   let nWin = 0, nDoor = 0, nLamp = 0;
   for (const w of walls) {
@@ -48,32 +52,69 @@ export function decorate(K, walls) {
     const yaw = Math.atan2(-w.nx, w.ny) * 180 / Math.PI;       // prop local +Z -> into the street
     const at = (d, off = 0) => [w.A.x + ux * d + mx * off, w.A.y + uy * d + my * off];
     const floorAt = (d) => w.zfA + (w.zfB - w.zfA) * (d / L);
+    // FROZEN PLAN: the facade layout is a pure function of the wall and its seed. The plan
+    // (occupancy `used` / `upper`) never sees the set dressing; props, climbers, shop shutters
+    // and hero pieces only SUPPRESS the planned items they overlap (blk), at emission time.
+    // Adding a prop, a curtain pass or a glass change therefore never reshuffles which windows
+    // appear elsewhere on the facade.
     const seed = Math.abs(Math.round(w.A.x * 7 + w.A.y * 13 + w.top));
     const r = rng(seed);
     const style = SHUTTER[seed % SHUTTER.length];
     const used = [];
     const free = (d, half) => used.every(([a, b]) => d + half < a || d - half > b);
     const take = (d, half) => used.push([d - half, d + half]);
-    // spots reserved by the set dressing (banners): pre-occupy the upper wall there
     const nd = K.noDecor || [];
-    // upper-wall occupancy, separate from the street level: [d0, d1, z0, z1]
+    // upper-wall plan occupancy, separate from the street level: [d0, d1, z0, z1]
     const upper = [];
     const freeUp = (d, half, z0, z1) => upper.every(([a, b, c, e]) => d + half < a || d - half > b || z1 < c || z0 > e);
     const takeUp = (d, half, z0, z1) => upper.push([d - half, d + half, z0, z1]);
+    // blockers (suppress only): [d0, d1, z0, z1]
+    const blk = [];
+    const block = (d, half, z0, z1) => blk.push([d - half, d + half, z0, z1]);
+    const hit = (bx) => blk.some(([a, b, c, e]) => !(bx[1] < a || bx[0] > b || bx[3] < c || bx[2] > e));
+    const emit = [];
+    const later = (box, fn) => emit.push({ box, fn });
     for (const b of propBoxes) {
-      // a prop already on/against this wall: reserve its span and height band
       const cx = (b.min.x + b.max.x) / 2, cy = -(b.min.z + b.max.z) / 2;
       const off = (cx - w.A.x) * mx + (cy - w.A.y) * my;
       if (off < -20 || off > 70) continue;
       const t = (cx - w.A.x) * ux + (cy - w.A.y) * uy;
       const half = Math.max(Math.abs(ux) * (b.max.x - b.min.x), Math.abs(uy) * (b.max.z - b.min.z)) / 2 + 8;
       if (t + half < 0 || t - half > L) continue;
-      takeUp(t, half, b.min.y - 10, b.max.y + 10);
-      if (b.min.y < zf + 140) take(t, half);
+      block(t, half, b.min.y - 10, b.max.y + 10);
     }
     for (const [bx, by, bw] of nd) {
       const t = (bx - w.A.x) * ux + (by - w.A.y) * uy, off = Math.abs((bx - w.A.x) * -uy + (by - w.A.y) * ux);
-      if (off < 20 && t > -bw && t < L + bw) { takeUp(t, bw, -1e4, 1e4); }
+      if (off < 20 && t > -bw && t < L + bw) block(t, bw, -1e4, 1e4);
+    }
+    for (const [bx, by, bw] of K.planReserve || []) {
+      const t = (bx - w.A.x) * ux + (by - w.A.y) * uy, off = Math.abs((bx - w.A.x) * -uy + (by - w.A.y) * ux);
+      if (off < 20 && t > -bw && t < L + bw) takeUp(t, bw, -1e4, 1e4);
+    }
+    // hero pieces framed by poses: placed exactly, never planned away; they block the plan
+    for (const h of heroes) {
+      if (h.done) continue;
+      const t = (h.x - w.A.x) * ux + (h.y - w.A.y) * uy, off = (h.x - w.A.x) * mx + (h.y - w.A.y) * my;
+      if (Math.abs(off) > 12 || t < 20 || t > L - 20) continue;
+      h.done = true;
+      const z = floorAt(t) + (h.z ?? 56);
+      const hw = (h.ww ?? 40) / 2;
+      if (h.kind === 'drift') { drift(K, at, t + h.drift[0], t + h.drift[1], h.drift[2], h.drift[3], floorAt, mx, my); if (LOG) LOG.push({ k: 'hero', x: h.x, y: h.y }); continue; }
+      if (h.kind === 'ac') {
+        const [px, py] = at(t); K.prop('acUnit', [], [px, py, z], yaw); block(t, 26, z - 12, z + 50);
+        continue;
+      }
+      if (h.surround) {
+        // a deep plaster block standing proud of the wall with the window recessed into it
+        const sd = h.surround, sw = hw + 22;
+        K.slab(at(t - sw, sd / 2), at(t + sw, sd / 2), z - 22, z + (h.wh ?? 52) + 20, sd, w.mat || 'plaster_white', { col: false, color: 0.93 });
+        window_(K, w, at(t, sd), ux, uy, mx, my, z, h.ww ?? 40, h.wh ?? 52, yaw, h.shutters ?? null, null, !!h.bars);
+      } else window_(K, w, at(t), ux, uy, mx, my, z, h.ww ?? 40, h.wh ?? 52, yaw, h.shutters ?? null, null, !!h.bars);
+      if (h.drift) drift(K, at, t + h.drift[0], t + h.drift[1], h.drift[2] ?? 34, h.drift[3] ?? 22, floorAt, mx, my);
+      block(t, hw + 30, z - 40, z + (h.wh ?? 52) + 40);
+      take(t, hw + 24);
+      nWin++;
+      if (LOG) LOG.push({ k: 'hero', x: h.x | 0, y: h.y | 0, z: z | 0 });
     }
 
     // ---- street door (one per longer wall, sometimes)
@@ -82,13 +123,15 @@ export function decorate(K, walls) {
       const wd = r() < 0.5 ? 64 : 80, hd = 104;
       const z = floorAt(d);
       if (Math.abs(w.zfB - w.zfA) / L < 0.08 && !blocked(K, [at(d, 30), at(d, 56), at(d - wd / 2, 40), at(d + wd / 2, 40)], z + 40)) {
-        const [px, py] = at(d, 3);   // leaves sit at the frame's centre plane: keep them proud of the wall face
-        K.prop('doubleDoor', [wd, hd, 0, { depth: 12, paint: DOORPAINT[seed % DOORPAINT.length], seed: seed % 7 }], [px, py, z], yaw);
-        // worn stone doorstep
-        K.slab(at(d - wd / 2 - 6, 9), at(d + wd / 2 + 6, 9), z - 2, z + 5, 18, 'stone_block', { col: false, color: 0.9 });
+        const aw = r() < 0.45, awc = aw ? (r() < 0.5 ? 'teal' : 'stripe') : null;
         take(d, wd / 2 + 24);
-        nDoor++;
-        if (r() < 0.45) { const [ax, ay] = at(d); K.prop('awning', [wd + 40, 36, { color: r() < 0.5 ? 'teal' : 'stripe' }], [ax, ay, z + hd + 16], yaw); }
+        later(null, () => {   // doors are never suppressed (the brush test above already cleared them)
+          const [px, py] = at(d, 3);   // leaves sit at the frame's centre plane: keep them proud of the wall face
+          K.prop('doubleDoor', [wd, hd, 0, { depth: 12, paint: DOORPAINT[seed % DOORPAINT.length], seed: seed % 7 }], [px, py, z], yaw);
+          K.slab(at(d - wd / 2 - 6, 9), at(d + wd / 2 + 6, 9), z - 2, z + 5, 18, 'stone_block', { col: false, color: 0.9 });
+          nDoor++;
+          if (aw) { const [ax, ay] = at(d); K.prop('awning', [wd + 40, 36, { color: awc }], [ax, ay, z + hd + 16], yaw); }
+        });
       }
     }
     // ---- windows on upper storeys
@@ -106,43 +149,57 @@ export function decorate(K, walls) {
         const ww = 34 + Math.round(r() * 3) * 4, wh = 52 + Math.round(r() * 3) * 4;
         const z = zf + zr;
         if (z + wh > w.top - 24) continue;
-        window_(K, w, at(d), ux, uy, mx, my, z, ww, wh, yaw, r() < 0.7 ? style : null, r, false, w.R.o.windows === 'arched');
+        const sh = r() < 0.7 ? style : null;
+        if (sh && !arched) r();
         takeUp(d, ww / 2 + 8, z - 30, z + wh + 30);
-        nWin++;
-        if (zr > 300 || r() > 0.62) continue;
-        // small balcony: stone slab on two corbels with an iron railing
-        const bw = ww + 28, bd = 22;
-        const a = at(d - bw / 2, 0), b = at(d + bw / 2, 0);
-        K.slab(a, b, z - 12, z - 5, bd * 2, 'stone_block', { col: false, color: 0.92 });
-        for (const f of [-0.35, 0.35]) K.slab(at(d + bw * f - 3, 0), at(d + bw * f + 3, 0), z - 26, z - 12, bd * 1.6, 'stone_block', { col: false, color: 0.85 });
-        K.slab(at(d - bw / 2, bd - 1), at(d + bw / 2, bd - 1), z - 5, z + 26, 1.5, 'metal_grate', { col: false });
-        for (const e of [-1, 1]) K.slab(at(d + e * bw / 2, 0.5), at(d + e * bw / 2, bd), z - 5, z + 26, 1.5, 'metal_grate', { col: false });
+        const bal = !(zr > 300 || r() > 0.62);
+        const bw = ww + 28;
+        later([d - (bal ? bw : ww) / 2 - 4, d + (bal ? bw : ww) / 2 + 4, z - (bal ? 26 : 8), z + wh + 10], () => {
+          window_(K, w, at(d), ux, uy, mx, my, z, ww, wh, yaw, sh, null, false, arched);
+          nWin++;
+          if (LOG) LOG.push({ k: 'win', x: at(d)[0] | 0, y: at(d)[1] | 0, z: z | 0 });
+          if (!bal) return;
+          // small balcony: stone slab on two corbels with an iron railing
+          const bd = 22;
+          const a = at(d - bw / 2, 0), b = at(d + bw / 2, 0);
+          K.slab(a, b, z - 12, z - 5, bd * 2, 'stone_block', { col: false, color: 0.92 });
+          for (const f of [-0.35, 0.35]) K.slab(at(d + bw * f - 3, 0), at(d + bw * f + 3, 0), z - 26, z - 12, bd * 1.6, 'stone_block', { col: false, color: 0.85 });
+          K.slab(at(d - bw / 2, bd - 1), at(d + bw / 2, bd - 1), z - 5, z + 26, 1.5, 'metal_grate', { col: false });
+          for (const e of [-1, 1]) K.slab(at(d + e * bw / 2, 0.5), at(d + e * bw / 2, bd), z - 5, z + 26, 1.5, 'metal_grate', { col: false });
+        });
       }
     }
     // ---- ground-floor barred window, lamp, meter box, AC
     if (L > 160 && r() < 0.35) {
       const d = 50 + r() * (L - 100);
-      if (free(d, 30)) { window_(K, w, at(d), ux, uy, mx, my, floorAt(d) + 56, 36, 48, yaw, null, r, true); take(d, 30); nWin++; }
+      if (free(d, 30)) {
+        const z = floorAt(d) + 56;
+        take(d, 30);
+        later([d - 22, d + 22, z - 10, z + 58], () => { window_(K, w, at(d), ux, uy, mx, my, z, 36, 48, yaw, null, null, true); nWin++; if (LOG) LOG.push({ k: 'bar', x: at(d)[0] | 0, y: at(d)[1] | 0, z: z | 0 }); });
+      }
     }
     // ---- roller-shuttered shop front at street level
     if (L > 200 && H > 150 && r() < 0.32) {
       const d = 70 + r() * (L - 140);
       const z = floorAt(d), sw = r() < 0.5 ? 88 : 104;
       if (free(d, sw / 2 + 10) && Math.abs(w.zfB - w.zfA) / L < 0.08 && !blocked(K, [at(d, 24), at(d - sw / 2, 24), at(d + sw / 2, 24)], z + 40)) {
-        const [px, py] = at(d);
-        K.prop('shopShutter', [sw, 100, r() < 0.25 ? 0.35 : 0, r() < 0.5 ? 'grey' : 'teal'], [px, py, z], yaw);
-        takeUp(d, sw / 2 + 16, z, z + 200);   // shutter box, awning and sign above it
+        const half = r() < 0.25 ? 0.35 : 0, col = r() < 0.5 ? 'grey' : 'teal';
         take(d, sw / 2 + 10);
-        const [ax, ay] = at(d);
-        if (r() < 0.6) K.prop('awning', [sw + 30, 34, { color: 'stripe', stripe: ['madder', 'indigo', 'saffron', 'shuttergreen'][seed % 4] }], [ax, ay, z + 132], yaw);
-        if (r() < 0.55) K.prop('shopSign', [SIGN_NAMES[(seed >> 2) % SIGN_NAMES.length], 76], [ax, ay, z + 142], yaw);
+        const aw = r() < 0.6, sg = r() < 0.55;
+        if (!hit([d - sw / 2, d + sw / 2, z, z + 140])) {
+          const [px, py] = at(d);
+          K.prop('shopShutter', [sw, 100, half, col], [px, py, z], yaw);
+          if (aw) K.prop('awning', [sw + 30, 34, { color: 'stripe', stripe: ['madder', 'indigo', 'saffron', 'shuttergreen'][seed % 4] }], [px, py, z + 132], yaw);
+          if (sg) K.prop('shopSign', [SIGN_NAMES[(seed >> 2) % SIGN_NAMES.length], 76], [px, py, z + 142], yaw);
+          block(d, sw / 2 + 16, z, z + 200);   // shutter box, awning and sign above it
+        }
       }
     }
     // ---- wall lamps (one or two per wall)
     for (let q = 0; q < (L > 360 ? 2 : 1); q++) {
       if (!(L > 120 && H > 170 && r() < 0.18)) continue;
       const d = 40 + r() * (L - 80);
-      if (free(d, 16)) { const [px, py] = at(d); K.prop('lamp', [], [px, py, floorAt(d) + 150], yaw); take(d, 16); nLamp++; }
+      if (free(d, 16)) { const z = floorAt(d) + 150; take(d, 16); later([d - 10, d + 10, z - 10, z + 40], () => { const [px, py] = at(d); K.prop('lamp', [], [px, py, z], yaw); nLamp++; }); }
     }
     // ---- street sign plate
     if (L > 160 && H > 160 && r() < 0.14) {
@@ -152,19 +209,24 @@ export function decorate(K, walls) {
     // ---- satellite dish on a wall bracket high up
     if (H > 260 && L > 140 && r() < 0.22) {
       const d = 40 + r() * (L - 80);
-      if (free(d, 20) && freeUp(d, 30, w.top - 120, w.top)) { const [px, py] = at(d); K.prop('satelliteDish', [], [px, py, w.top - 60 - r() * 40], yaw); take(d, 20); takeUp(d, 30, w.top - 120, w.top); }
+      if (free(d, 20) && freeUp(d, 30, w.top - 120, w.top)) { const z = w.top - 60 - r() * 40; take(d, 20); takeUp(d, 30, w.top - 120, w.top); later([d - 22, d + 22, z - 10, z + 40], () => { const [px, py] = at(d); K.prop('satelliteDish', [], [px, py, z], yaw); }); }
     }
     if (L > 120 && r() < 0.3) {
       const d = 40 + r() * (L - 80);
       if (free(d, 14)) {
-        const [px, py] = at(d); const box = r() < 0.5 ? 'meterBox' : 'electricBox';
-        K.prop(box, [], [px, py, floorAt(d) + (r() < 0.5 ? 40 : 56)], yaw); take(d, 14);
-        if (box === 'electricBox') K.emitter('amb_powerbox', [px, py, floorAt(d) + 70], 500);
+        const box = r() < 0.5 ? 'meterBox' : 'electricBox';
+        const z = floorAt(d) + (r() < 0.5 ? 40 : 56);
+        take(d, 14);
+        later([d - 10, d + 10, z, z + 30], () => {
+          const [px, py] = at(d);
+          K.prop(box, [], [px, py, z], yaw);
+          if (box === 'electricBox') K.emitter('amb_powerbox', [px, py, floorAt(d) + 70], 500);
+        });
       }
     }
     if (L > 140 && H > 230 && r() < 0.4) {
       const d = 50 + r() * (L - 100);
-      if (free(d, 24) && freeUp(d, 24, zf + 180, zf + 260)) { const [px, py] = at(d); K.prop('acUnit', [], [px, py, zf + 190 + r() * 40], yaw); take(d, 24); takeUp(d, 24, zf + 180, zf + 260); }
+      if (free(d, 24) && freeUp(d, 24, zf + 180, zf + 260)) { const z = zf + 190 + r() * 40; take(d, 24); takeUp(d, 24, zf + 180, zf + 260); later([d - 22, d + 22, z - 4, z + 40], () => { const [px, py] = at(d); K.prop('acUnit', [], [px, py, z], yaw); }); }
     }
     // ---- timber roof beams (vigas) poking out under the coping
     if (H > 200 && L > 120 && r() < 0.22) {
@@ -182,25 +244,26 @@ export function decorate(K, walls) {
         const k = r();
         const [px, py] = at(d, 18);
         const z = floorAt(d);
-        if (k < 0.25) K.prop('urn', [Math.floor(r() * 3)], [px, py, z], r() * 360);
-        else if (k < 0.45) K.prop('plant', [Math.floor(r() * 3)], [px, py, z], r() * 360);
-        else if (k < 0.6) K.prop('tyreStack', [2 + Math.floor(r() * 3)], [px, py, z], r() * 360);
-        else if (k < 0.75) K.prop('rubble', [18 + r() * 14], [px, py, z], r() * 360);
-        else if (k < 0.87) K.prop('pallet', [48, 40], [px, py, z], yaw + (r() - 0.5) * 20);
-        else K.prop('jerrycan', [Math.floor(r() * 2)], [px, py, z], r() * 360);
+        const v = r(), a2 = (k >= 0.75 && k < 0.87) ? 0 : r();   // same draws as the old inline calls
+        later([d - 24, d + 24, z, z + 40], () => {
+          if (k < 0.25) K.prop('urn', [Math.floor(v * 3)], [px, py, z], a2 * 360);
+          else if (k < 0.45) K.prop('plant', [Math.floor(v * 3)], [px, py, z], a2 * 360);
+          else if (k < 0.6) K.prop('tyreStack', [2 + Math.floor(v * 3)], [px, py, z], a2 * 360);
+          else if (k < 0.75) K.prop('rubble', [18 + v * 14], [px, py, z], a2 * 360);
+          else if (k < 0.87) K.prop('pallet', [48, 40], [px, py, z], yaw + (v - 0.5) * 20);
+          else K.prop('jerrycan', [Math.floor(v * 2)], [px, py, z], a2 * 360);
+        });
         take(d, 30);
       }
     }
     // climbing bougainvillea on some street walls
     if (L > 200 && H > 200 && r() < 0.16) {
       const d = 80 + r() * (L - 160);
-      if (free(d, 50)) { const bw = 100 + r() * 80, bh = 150 + r() * 90; const [px, py] = at(d); K.prop('bougainvillea', [bw, bh, seed % 17], [px, py, floorAt(d)], yaw); take(d, 50); takeUp(d, bw / 2 + 10, zf, zf + bh + 30); }
+      if (free(d, 50)) { const bw = 100 + r() * 80, bh = 150 + r() * 90; const [px, py] = at(d); K.prop('bougainvillea', [bw, bh, seed % 17], [px, py, floorAt(d)], yaw); take(d, 50); block(d, bw / 2 + 10, zf, zf + bh + 30); }
     }
     // ---- bay infill: every ~150u bay at street level and on the first storey gets something
     // (a window, a vent, an AC unit, a downpipe or a meter box), so no facade reads blank
     {
-      // walk the wall in 30u steps; whenever ~110u have passed since the last feature and the
-      // spot is free, place one (rows: first storey, second storey, street level)
       const rows = [];
       if (H > 230) rows.push({ z: zf + 150, kind: 'storey' });
       if (H > 350) rows.push({ z: zf + 270, kind: 'storey2' });
@@ -217,16 +280,21 @@ export function decorate(K, walls) {
           const k = r();
           if (row.kind === 'storey' || row.kind === 'storey2') {
             if (row.z + 60 > w.top - 24) break;
-            if (k < 0.66) { window_(K, w, at(d + (r() - 0.5) * 16), ux, uy, mx, my, row.z + Math.round((r() - 0.5) * 3) * 8, 30 + Math.floor(r() * 4) * 4, 46 + Math.floor(r() * 4) * 5, yaw, r() < 0.45 ? style : null, r, r() < 0.12); nWin++; }
-            else if (k < 0.76) { const [px, py] = at(d); K.prop('acUnit', [], [px, py, row.z + 8], yaw); }
-            else vent(K, at, d, row.z + 20, mx, my);
+            if (k < 0.66) {
+              const dd = d + (r() - 0.5) * 16, zz = row.z + Math.round((r() - 0.5) * 3) * 8;
+              const ww = 30 + Math.floor(r() * 4) * 4, wh = 46 + Math.floor(r() * 4) * 5;
+              const sh = r() < 0.45 ? style : null, bars = r() < 0.12;
+              if (sh && !bars) r();
+              later([dd - ww / 2 - 4, dd + ww / 2 + 4, zz - 8, zz + wh + 10], () => { window_(K, w, at(dd), ux, uy, mx, my, zz, ww, wh, yaw, sh, null, bars); nWin++; if (LOG) LOG.push({ k: 'inf', x: at(dd)[0] | 0, y: at(dd)[1] | 0, z: zz | 0 }); });
+            } else if (k < 0.76) { const z = row.z + 8; later([d - 22, d + 22, z - 4, z + 40], () => { const [px, py] = at(d); K.prop('acUnit', [], [px, py, z], yaw); }); }
+            else { const z = row.z + 20; later([d - 8, d + 8, z, z + 10], () => vent(K, at, d, z, mx, my)); }
             takeUp(d, 22, row.z - 20, row.z + 80);
           } else {
             const zz = floorAt(d);
-            if (k < 0.3) downpipe(K, at(d, 3), zz, Math.min(w.top - 8, zz + 260), 1.8);
-            else if (k < 0.55) vent(K, at, d, zz + 18 + r() * 40, mx, my);
-            else if (k < 0.75) { const [px, py] = at(d); K.prop('meterBox', [], [px, py, zz + 44], yaw); }
-            else downpipe(K, at(d, 1.2), zz + 50, Math.min(w.top - 30, zz + 300), 0.7);
+            if (k < 0.3) later([d - 3, d + 3, zz, zz + 260], () => downpipe(K, at(d, 3), zz, Math.min(w.top - 8, zz + 260), 1.8));
+            else if (k < 0.55) { const z = zz + 18 + r() * 40; later([d - 8, d + 8, z, z + 10], () => vent(K, at, d, z, mx, my)); }
+            else if (k < 0.75) later([d - 8, d + 8, zz + 44, zz + 70], () => { const [px, py] = at(d); K.prop('meterBox', [], [px, py, zz + 44], yaw); });
+            else later([d - 2, d + 2, zz + 50, zz + 300], () => downpipe(K, at(d, 1.2), zz + 50, Math.min(w.top - 30, zz + 300), 0.7));
             take(d, 8);
           }
           occ.push([d - 24, d + 24]);
@@ -240,6 +308,8 @@ export function decorate(K, walls) {
         K.slab([ax, ay], [bx, by], zc, zc + 1.2, 1.2, 'metal_beam', { col: false, color: 0.25 });
       }
     }
+    // emit the plan: anything overlapping a blocker (prop, climber, shop front, hero) is dropped
+    for (const e of emit) if (!e.box || !hit(e.box)) e.fn();
     // ---- sand drifted against the wall foot, stones and litter (outdoor street walls only)
     if (!/^(polished|zellige|tile)/.test(w.R.o.mat || '')) {
       let d = 20 + r() * 60;
@@ -260,6 +330,7 @@ export function decorate(K, walls) {
     // wire anchor candidates
     if (H > 150 && L > 100) wires.push({ w, L, ux, uy, mx, my });
   }
+  if (LOG) for (const h of heroes) if (!h.done) LOG.push({ k: 'hero-unplaced', ...h });
 
   // ---- overhead wires across streets
   let nWire = 0;
@@ -322,7 +393,7 @@ export function window_(K, w, [px, py], ux, uy, mx, my, z, ww, wh, yaw, shutters
     // tall arched opening with a stone surround (Moorish hotel / CT buildings)
     const pane = [P(-hw, z, o), P(hw, z, o)];
     for (let i = 0; i <= 10; i++) { const a = Math.PI * i / 10; pane.push(P(hw * Math.cos(a), z + wh + hw * Math.sin(a), o)); }
-    K.poly('window_frame', faceToward(pane, mx, my), { col: 0.1 });
+    K.poly('window_frame#glass', faceToward(pane, mx, my), { col: 1.1 });
     for (let i = 0; i < 10; i++) {
       const a0 = Math.PI * i / 10, a1 = Math.PI * (i + 1) / 10, R0 = hw + 1, R1 = hw + 7;
       const q = [P(R0 * Math.cos(a0), z + wh + R0 * Math.sin(a0), 1.5), P(R1 * Math.cos(a0), z + wh + R1 * Math.sin(a0), 1.5),
@@ -338,9 +409,8 @@ export function window_(K, w, [px, py], ux, uy, mx, my, z, ww, wh, yaw, shutters
   // recessed opening: a reveal (jambs, head, deep sill) standing D proud of the wall face so
   // the glass sits back in shadow; reflective glass with a timber cross frame; shutters hung
   // on the reveal edge, open / half / closed, sometimes with louvres missing
-  // own random stream: the wall's sequence (doors, shop shutters, climbers placed after the
-  // windows) must not shift when window detail changes. Consumes exactly what it always did.
-  if (shutters && !bars) r();
+  // own random stream: the wall's plan never sees window detail (the caller consumes the one
+  // value the plan has always drawn for a shuttered window)
   const wr = rng((Math.abs(Math.round(px * 13 + py * 7 + z * 3)) | 0) + 1);
   const D = 9 + Math.round(wr() * 3), jw = 7;
   const wm = w.mat || 'plaster_white';
@@ -451,7 +521,7 @@ export function decorateRoofs(K, g) {
       const L = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]); if (L < 80 || Rb() < 0.3) continue;
       const ux = (p1[0] - p0[0]) / L, uy = (p1[1] - p0[1]) / L, m = L / 2 + (Rb() - 0.5) * (L - 60), ww = 26, wz = z + (Rb() < 0.3 ? 0 : 30), wh = wz === z ? 64 : 34;
       const P = (s, zz) => [p0[0] + ux * s + nxv * 0.5, p0[1] + uy * s + nyv * 0.5, zz];
-      K.poly('window_frame', faceToward([P(m - ww / 2, wz), P(m + ww / 2, wz), P(m + ww / 2, wz + wh), P(m - ww / 2, wz + wh)], nxv, nyv), { col: 0.12 });
+      winPane(K, faceToward([P(m - ww / 2, wz), P(m + ww / 2, wz), P(m + ww / 2, wz + wh), P(m - ww / 2, wz + wh)], nxv, nyv), [nxv, nyv, 0]);
     }
     // water tank on legs or an antenna on top
     const cx = (xa + xb) / 2 + (Rb() - 0.5) * 20, cy = (ya + yb) / 2 + (Rb() - 0.5) * 20, zt = z + ht + 5;

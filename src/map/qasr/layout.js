@@ -105,10 +105,10 @@ export function build(K) {
 
   // ======================================================================== MID
   K.stairs('mid_st1', [[-110, -1850], [110, -1850], [110, -1600], [-110, -1600]], Z.wadi, 64, 4,
-    { mat: 'stone_block', tops: { e: 360, w: 360 }, wallMats: { e: 'plaster_white', w: 'plaster_white' } });
+    { mat: 'stone_block', tops: { e: 360, w: 360 }, wallMats: { e: 'plaster_white', w: 'plaster_white' }, paint: blue });
   K.region('mid_land', zc(rect(-110, -1600, 330, -1380), 64), { mat: 'paving_setts', top: 420, wallMat: 'plaster_white', cornice: COR, paint: blue });
   K.stairs('mid_st2', [[110, -1380], [330, -1380], [330, -1130], [110, -1130]], 64, Z.mid, 4,
-    { mat: 'stone_block', tops: { e: 440, w: 440 }, wallMats: { e: 'plaster_white', w: 'plaster_white' } });
+    { mat: 'stone_block', tops: { e: 440, w: 440 }, wallMats: { e: 'plaster_white', w: 'plaster_white' }, paint: blue });
   K.region('mid_alley', zc(rect(110, -1130, 330, -1050), Z.mid), { mat: 'paving_setts', top: 470, wallMat: 'plaster_white' });
   K.region('gatehouse', zc(rect(110, -1050, 330, -850), Z.mid), {
     arch: { spring: Z.mid + 150, crown: Z.mid + 240 }, wallMat: 'stone_block', archMat: 'stone_block', ringMat: 'arch_stone', mat: 'flagstone',

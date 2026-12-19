@@ -35,3 +35,13 @@ export function clipWall(K, a, b, z0, z1, t = 8) {
   const y0 = Math.min(a[1], b[1]) - t / 2, y1 = Math.max(a[1], b[1]) + t / 2;
   K.clip([x0, y0, z0], [x1, y1, z1]);
 }
+
+/** A far / small window pane (already wound to face its street): never a black slot. Picks,
+ *  from a hash of its position (no RNG stream is touched), reflective glass with a dim room
+ *  behind it (~70%) or closed painted shutters (~30%). `kit` may be a Kit or anything with poly(). */
+const SHUT = [[0.34, 0.56, 0.82], [0.36, 0.64, 0.46], [0.82, 0.42, 0.28], [0.32, 0.68, 0.66], [0.95, 0.78, 0.46]];
+export function winPane(kit, P, normal) {
+  const h = Math.abs(Math.sin(P[0][0] * 12.9898 + P[0][1] * 78.233 + P[0][2] * 37.719) * 43758.5453) % 1;
+  if (h < 0.3) return kit.poly('window_frame', P, { col: SHUT[Math.floor(h / 0.3 * SHUT.length) % SHUT.length], normal });
+  return kit.poly('window_frame#glass', P, { col: 0.8 + (h - 0.3) * 0.7, normal });
+}

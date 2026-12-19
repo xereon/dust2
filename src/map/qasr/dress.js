@@ -5,6 +5,7 @@
 import { rng } from '../../core/mathx.js';
 import { Z, wadiZ } from './layout.js';
 import { ngon, orient, clipWall } from './util.js';
+import { window_ } from './decor.js';
 
 /** yaw (deg) that turns a wall prop's local +z toward Source direction (mx, my). */
 const face = (mx, my) => Math.atan2(mx, -my) * 180 / Math.PI;
@@ -73,6 +74,12 @@ function lowWall(K, a, b, z, h, t = 14, mat = 'plaster_white') {
 }
 
 export function build(K) {
+  // facade pieces that poses frame: placed exactly by decor (never planned away or suppressed)
+  K.heroDecor = (K.heroDecor || []).concat([
+    { kind: 'window', x: -1500, y: -1769, z: 56, ww: 40, wh: 58, bars: true },          // Potters' Row, big barred ground-floor window
+    { kind: 'window', x: 1100, y: -1719, z: 150, ww: 38, wh: 56, bars: true },          // Awnings, first-storey barred window
+    { kind: 'drift', x: 620, y: -620, drift: [-60, 62, 40, 26] },                      // Dyers' Lane, sand banked under the recessed window
+  ]);
   paving(K);
   wadi(K);
   westLane(K);
@@ -294,6 +301,27 @@ function mid(K) {
   P(K, 'awning', [150, 44, { color: 'stripe', stripe: 'shuttergreen' }], 330, -1490, 64 + 112, W);
   P(K, 'stall', [80, 50, 'saffron', 'produce'], 298, -1520, 64, W);
   P(K, 'lantern', [40], 220, -950, Z.mid + 240, 0);
+  // the Steps' own walls (decor skips stair walls): windows, a lamp, a downpipe and a meter
+  // box on the east wall; a climber, a window, an AC unit and an iron handrail on the west
+  {
+    const zS = (y) => Math.max(0, Math.min(64, (y + 1850) / 250 * 64));
+    const pm = { mat: 'plaster_white' };
+    window_(K, pm, [110, -1735], 0, 1, -1, 0, 182, 40, 58, W, 'shuttergreen', null, false);
+    window_(K, pm, [110, -1640], 0, 1, -1, 0, 70, 36, 46, W, null, null, true);
+    P(K, 'lamp', [], 110, -1790, zS(-1790) + 150, W);
+    P(K, 'meterBox', [], 110, -1805, zS(-1805) + 44, W);
+    K.box([106, -1611, 30], [110, -1607, 352], 'metal_beam', { col: false, color: 0.62 });
+    for (let zz = 80; zz < 340; zz += 90) K.box([105, -1612, zz], [110, -1606, zz + 2], 'metal_beam', { col: false, color: 0.45 });
+    K.box([107, -1850, 318], [110, -1600, 319.2], 'metal_beam', { col: false, color: 0.25 });
+    window_(K, pm, [-110, -1780], 0, -1, 1, 0, 196, 38, 56, E, 'rust', null, false);
+    P(K, 'bougainvillea', [120, 210, 5], -110, -1690, zS(-1690), E);
+    P(K, 'acUnit', [], -110, -1625, 250, E);
+    // handrail along the west wall: iron posts and a sloped rail, no collision
+    for (let y = -1840; y <= -1610; y += 46) K.box([-104, y - 1, zS(y)], [-102, y + 1, zS(y) + 36], 'metal_beam', { col: false, color: 0.35 });
+    const zr = (y) => zS(y) + 36;
+    K.poly('metal_beam', orient([[-102, -1840, zr(-1840)], [-102, -1610, zr(-1610)], [-102, -1610, zr(-1610) + 2.5], [-102, -1840, zr(-1840) + 2.5]], [1, 0, 0]), { col: 0.35, normal: [1, 0, 0] });
+    K.poly('metal_beam', orient([[-104, -1840, zr(-1840) + 2.5], [-102, -1840, zr(-1840) + 2.5], [-102, -1610, zr(-1610) + 2.5], [-104, -1610, zr(-1610) + 2.5]], [0, 0, 1]), { col: 0.4, normal: [0, 0, 1] });
+  }
   // Plaza: a well with a timber frame (central cover), stalls, a palm, crate cover
   const wc = [-150, -300];
   K.prismSolid(ngon(wc, 40, 10), z, z + 34, 'stone_block', { color: 0.92 });
@@ -330,8 +358,8 @@ function mid(K) {
     K.box([tx1 + 4, y - 7, zt + 138], [tx1 + 14, y + 7, zt + 158], 'stone_block', { col: false });
   }
   for (let zz = z + 400; zz < zt - 60; zz += 150) {
-    K.poly('window_frame', orient([[tx0 - 0.5, -240, zz], [tx0 - 0.5, -256, zz], [tx0 - 0.5, -256, zz + 54], [tx0 - 0.5, -240, zz + 54]], [-1, 0, 0]), { col: 0.08, normal: [-1, 0, 0] });
-    K.poly('window_frame', orient([[548, ty0 - 0.5, zz], [564, ty0 - 0.5, zz], [564, ty0 - 0.5, zz + 54], [548, ty0 - 0.5, zz + 54]], [0, -1, 0]), { col: 0.08, normal: [0, -1, 0] });
+    K.poly('window_frame#glass', orient([[tx0 - 0.5, -240, zz], [tx0 - 0.5, -256, zz], [tx0 - 0.5, -256, zz + 54], [tx0 - 0.5, -240, zz + 54]], [-1, 0, 0]), { col: 0.9, normal: [-1, 0, 0] });
+    K.poly('window_frame#glass', orient([[548, ty0 - 0.5, zz], [564, ty0 - 0.5, zz], [564, ty0 - 0.5, zz + 54], [548, ty0 - 0.5, zz + 54]], [0, -1, 0]), { col: 0.9, normal: [0, -1, 0] });
     K.box([tx0 - 4, ty0 - 4, zz - 30], [tx1 + 4, ty1 + 4, zz - 24], 'stone_block', { col: false, color: 0.9 });
   }
   P(K, 'antenna', [160], (tx0 + tx1) / 2, (ty0 + ty1) / 2, zt + 138, 0);
@@ -472,9 +500,13 @@ function citadel(K) {
   run([-550, 1100], [-550, 1650], [1, 0], [[150, 400]]);
   run([550, 1650], [550, 1100], [-1, 0], [[300, 500]]);
   // ---- Warden banners on the keep wall and over the south gate
-  for (const x of [-250, 250]) P(K, 'banner', [80, 230, 'wardens', 'indigo'], x, 1650, z + 400, Sd);
-  // keep facade dressing off the banners (decor reads K.noDecor: [x, y, halfWidth])
-  K.noDecor = (K.noDecor || []).concat([[-250, 1650, 70], [250, 1650, 70], [-420, 1100, 60], [10, 1100, 60]]);
+  // each hangs centred in its bay between two buttress piers (piers at x = -280/-100 and 80/260)
+  for (const x of [-190, 170]) P(K, 'banner', [80, 230, 'wardens', 'indigo'], x, 1650, z + 400, Sd);
+  // keep facade dressing off the banners (decor reads K.noDecor: [x, y, halfWidth]; blockers only)
+  K.noDecor = (K.noDecor || []).concat([[-190, 1650, 70], [170, 1650, 70], [-420, 1100, 60], [10, 1100, 60]]);
+  // the facade plan's own reservations, frozen where the banners first hung so the keep's
+  // window layout does not reshuffle when a banner moves
+  K.planReserve = (K.planReserve || []).concat([[-250, 1650, 70], [250, 1650, 70], [-420, 1100, 60], [10, 1100, 60]]);
   P(K, 'banner', [70, 170, 'wardens', 'madder'], -420, 1100, z + 330, N);
   P(K, 'banner', [70, 170, 'wardens', 'indigo'], 10, 1100, z + 330, N);
   // ---- the well: octagonal kerb, timber frame, rope and bucket

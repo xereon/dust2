@@ -170,7 +170,9 @@ export class Kit {
     // surface-finish variants: never mutate the shared TextureLib instance
     if (variant === 'glass') {
       // dark, mirror-smooth window glass (reflects the sky through env/SSR); no maps needed
-      return new THREE.MeshStandardMaterial({ color: 0x2a3238, roughness: 0.08, metalness: 0.0, envMapIntensity: 1.6, vertexColors: true });
+      // plus a dim warm interior floor (emissive) so a pane in deep shade or behind bars, where
+      // the reflection probe sees only the reveal, still reads as a room and never as a black hole
+      return new THREE.MeshStandardMaterial({ color: 0x2a3238, roughness: 0.08, metalness: 0.0, envMapIntensity: 1.6, vertexColors: true, emissive: 0x4a3c2e, emissiveIntensity: 1.9 });
     }
     if (variant === 'polish' || variant === 'wet' || variant === 'glaze') {
       m = m.clone();
@@ -1216,13 +1218,22 @@ export class Kit {
         const mx = (xa + xb) / 2, my = (ya + yb) / 2;
         const k = Math.floor((nxv !== 0 ? my : mx) / G);
         if (((k % 4) + 4) % 4 === 1 && noise(mx / 97, my / 97, 4.4) > 0.3) {
-          const ox = nxv * 0.5, oy = nyv * 0.5, hw = 6;
+          const ox = nxv * 0.5, oy = nyv * 0.5, hw = 9;
           const tx = nxv !== 0 ? 0 : 1, ty = nxv !== 0 ? 1 : 0;
           for (let z = zl + 34; z + 40 < zh - 18; z += 105) {
             let W = [[mx - tx * hw + ox, my - ty * hw + oy, z], [mx + tx * hw + ox, my + ty * hw + oy, z], [mx + tx * hw + ox, my + ty * hw + oy, z + 40], [mx - tx * hw + ox, my - ty * hw + oy, z + 40]];
             const wn = newell(W);
             if (wn[0] * nxv + wn[1] * nyv < 0) W = W.reverse();
-            this.poly('window_frame', W, { col: 0.12, normal: [nxv, nyv, 0] });
+            {
+              // never an identical black slot: reflective glass over a dim room, or closed painted
+              // shutters, picked from a position hash (no RNG stream is touched)
+              const hh = Math.abs(Math.sin(mx * 12.9898 + my * 78.233 + z * 37.719) * 43758.5453) % 1;
+              if (hh < 0.32) this.poly('window_frame', W, { col: [[0.34, 0.56, 0.82], [0.36, 0.64, 0.46], [0.82, 0.42, 0.28], [0.95, 0.78, 0.46]][Math.floor(hh / 0.08) % 4], normal: [nxv, nyv, 0] });
+              else this.poly('window_frame#glass', W, { col: 0.75 + hh * 0.6, normal: [nxv, nyv, 0] });
+              // stone sill under it
+              const sx0 = mx - tx * (hw + 3), sx1 = mx + tx * (hw + 3) + nxv * 4, sy0 = my - ty * (hw + 3), sy1 = my + ty * (hw + 3) + nyv * 4;
+              this.box([Math.min(sx0, sx1), Math.min(sy0, sy1), z - 5], [Math.max(sx0, sx1), Math.max(sy0, sy1), z], 'stone_block', { col: false, color: 0.92 });
+            }
           }
         }
       }
