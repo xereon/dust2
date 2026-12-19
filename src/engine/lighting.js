@@ -140,7 +140,10 @@ const LFM = BASE_LFM.replace('iblIrradiance += getIBLIrradiance( geometryNormal 
     // rather than by (sun-bounce-dominated) irradiance, so polished stone / puddles / metal in
     // the open read glossy; SSR (post) replaces this where the screen has the real reflection
     rpSO = mix(rpSO, max(rpSO, smoothstep(0.04, 0.5, rpSkyVis)), 1.0 - rpR2);
-    radiance = mix(radiance * rpSO * rpSO, irradiance * RECIPROCAL_PI, rpR2 * 0.85);
+    // occluded directions reflect the surroundings (approximated by the local irradiance),
+    // not black: recessed window glass / metal in an alley must not turn into a black hole
+    radiance = mix(irradiance * RECIPROCAL_PI, radiance, rpSO);
+    radiance = mix(radiance, irradiance * RECIPROCAL_PI, rpR2 * 0.85);
   }
 #endif
 `;

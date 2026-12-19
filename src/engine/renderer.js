@@ -76,7 +76,7 @@ const CV = {
   vol_density: [1.5e-5, 0, 1e-3, 'volumetric base density (open air)'],
   vol_enclosed: [20, 0, 100, 'volumetric density boost in enclosed spaces (dust)'],
   r_ssil: [1, 0, 1, 'screen-space indirect light (fine-scale bounce)'],
-  ssil_intensity: [1.2, 0, 3, 'screen-space bounce strength'],
+  ssil_intensity: [1.8, 0, 4, 'screen-space bounce strength'],
   ssil_radius: [70, 8, 300, 'screen-space bounce radius (units)'],
   r_contactshadows: [1, 0, 1, 'screen-space contact shadows toward the sun'],
   cs_length: [9, 1, 60, 'contact shadow ray length (units)'],
@@ -89,7 +89,7 @@ const CV = {
   ssr_max_roughness: [0.55, 0.05, 1, 'SSR: roughest surface that gets screen-space reflections'],
   ssr_distance: [2400, 100, 8000, 'SSR: max ray length (units, grows with distance)'],
   r_velocity: [1, 0, 1, 'per-object motion vectors for TAA (characters, grenades)'],
-  vol_shafts: [2, 0, 16, 'volumetric: boost of lit dust where a ray also crosses shadow'],
+  vol_shafts: [6, 0, 16, 'volumetric: boost of lit dust where a ray also crosses shadow'],
   vol_dynamic: [1, 0, 1, 'volumetric sun: props/characters cast shafts near the camera'],
   r_postdebug: [0, 0, 5, '1 AO, 2 contact shadows, 3 screen-space bounce, 4 volumetric sun, 5 SSR'],
 };
@@ -622,7 +622,7 @@ export class RenderPipeline {
         map: this.map, bounds: this.bounds,
         sunMat: st.matrix, sunDepth: st.map.depthTexture, sunBias: 6 / (cam.far - cam.near),
         sunE: this.sunColor.clone().multiplyScalar(E), bounce: 0.6 * (World.cvar.bounce_intensity ?? 1),
-        openSkyGuess: guess, skySat: 0.35,
+        openSkyGuess: guess, skySat: 0.35, bounceSat: 1.35,
       });
       lightUniforms.rpGIOn.value = (World.cvar.r_gi ?? 1) > 0 ? 1 : 0;
     } catch (e) {

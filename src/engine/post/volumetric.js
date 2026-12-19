@@ -121,7 +121,7 @@ export class Volumetrics {
       rpGI3: lightUniforms.rpGI3, rpGIMin: lightUniforms.rpGIMin, rpGIInvSize: lightUniforms.rpGIInvSize, rpGIOn: lightUniforms.rpGIOn,
       uCamPos: { value: new THREE.Vector3() }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color() },
       uDens: { value: new THREE.Vector4(2e-5, 1 / 500, 0, 6) },
-      uMaxDist: { value: 2600 }, uFrame: { value: 0 }, uHistOK: { value: 0 }, uG: { value: 0.6 }, uSteps: { value: 16 }, uShaft: { value: 4 },
+      uMaxDist: { value: 2600 }, uFrame: { value: 0 }, uHistOK: { value: 0 }, uG: { value: 0.75 }, uSteps: { value: 16 }, uShaft: { value: 4 },
       uLowTexel: { value: new THREE.Vector2() }, uFullTexel: { value: new THREE.Vector2() },
     } });
     this.w = this.h = 1;
