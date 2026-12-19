@@ -10,7 +10,7 @@ void lowField(vec2 uv, out vec4 a, out vec4 b) { plasterLow(uv, ${seed.toFixed(1
 // feathered losses to render and brick. All wear is low-contrast with 20-60u falloffs.
 export const plaster_white = {
   hero: true, world: 256, normal: 1.0, ao: 0.9, aoRadius: 6, cavity: 0.4, cavRough: 0.04,
-  antiTile: true, macro: [0.10, 0.05], surface: 'plaster', seed: 101,
+  antiTile: true, macro: [0.10, 0.05], macro8: 0.15, surface: 'plaster', seed: 101,
   lowGlsl: PLASTER_LOW(0),
   glsl: /* glsl */`
 void surface(vec2 uv, inout Surf o) {

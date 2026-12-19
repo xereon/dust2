@@ -15,6 +15,8 @@
 // Next-gen surface options (all compile-time per material, cached by option set):
 //   pom: bool      parallax occlusion through ORM.a (default on for stone/brick/adobe keys
 //                  at high/ultra; cvars r_pom 0/1, r_pom_shadow 0..1, r_pom_scale)
+//   mid: bool      ~1 m relief normal (0.5) + ~8 m albedo/roughness macro (masonry/ground,
+//                  medium+)
 //   detail: bool   micro detail normal (plaster grain / stone pitting / wood fibre), default
 //                  on at medium+
 //   grime: bool    world-space masks from the ground height field: dirt at wall feet,
@@ -39,6 +41,7 @@
 //     0.3-0.6 ms on a mid-range desktop GPU; r_pom 0 removes it at runtime (uniform branch).
 //   grime: 1 noise + 2-3 ground taps on walls, 13 on floors (low-res, nearest, cached).
 //   detail normal: 1 tap, faded out past 360u. layer: 3 taps where its mask > 0.
+//   mid (~1 m normal, ~8 m macro): 1 texture tap + 2 shared-noise taps, no fade.
 //   Boot: everything is still baked lazily on first use; ground field ~5-40 ms once.
 //   Ultra: POM keys bake at 1024²; hero keys stay 1024² (2048² opt-in: ?tex2k / setHiRes).
 //   Every bake ends in a tiny readback (sync) so queued bakes never pile up transient
@@ -77,6 +80,7 @@ const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 defCvar('r_pom', 1, 0, 1, 'parallax occlusion mapping on stone/brick/adobe (high/ultra)');
 defCvar('r_pom_shadow', 1, 0, 1, 'parallax self-shadowing toward the sun');
 defCvar('r_pom_scale', 1, 0, 3, 'parallax depth multiplier');
+defCvar('r_mid', 1, 0, 2, '~1 m relief normal + ~8 m macro variation (multiplier)');
 defCvar('r_grime', 1, 0, 1, 'world-space grime: dirt at wall feet, run-off, sand banks');
 
 const Q = () => World.quality || 'high';
@@ -304,6 +308,7 @@ function normOpts(opts) {
   if (opts.alphaTest != null) o.alphaTest = opts.alphaTest;
   if (opts.pom != null) o.pom = !!opts.pom;
   if (opts.detail != null) o.detail = !!opts.detail;
+  if (opts.mid != null) o.mid = !!opts.mid;
   if (opts.grime != null) o.grime = !!opts.grime;
   if (opts.paint) o.paint = true;
   if (opts.layer) {
@@ -343,7 +348,7 @@ function bindLayer(u, key) {
 function bindDetail(key) {
   const users = state.detailUsers.get(key);
   const t = state.details.get(key);
-  if (users && t) for (const u of users) u.atDetail.value = t;
+  if (users && t) for (const u of users) { if (key === 'detail_mid') u.atMid.value = t; else u.atDetail.value = t; }
 }
 
 // The first grime material to compile while World.map exists bakes the ground field right
@@ -402,6 +407,11 @@ function createMaterial(key, o) {
       detail = { tex: null, scale: tileWorld / dw, strength: def.detailStrength ?? 0.6, fade: [90, 360], key: dkey };
     }
     const grime = (o.grime ?? (def.grime ?? GRIME_SURF.has(def.surface))) && !lowQ;
+    // ~1 m relief normal + ~8 m macro patches on masonry / ground (one extra tap; medium+)
+    let mid = null;
+    if ((o.mid ?? (def.mid ?? (GRIME_SURF.has(def.surface) && def.detail !== false))) && !lowQ) {
+      mid = { tex: null, scale: tileWorld / 512, strength: def.midStrength ?? 0.5, macroScale: tileWorld / 1200, macro: def.macro8 ?? 0.2 };
+    }
     let layer = null;
     if (o.layer && DEFS[o.layer.key]) {
       const lw = DEFS[o.layer.key].world;
@@ -415,7 +425,7 @@ function createMaterial(key, o) {
       world,
       repeat: o.repeat,
       offset: o.offset,
-      pom, detail, layer, grime, paint: !!o.paint, dust: o.dust ?? def.dust,
+      pom, detail, mid, layer, grime, paint: !!o.paint, dust: o.dust ?? def.dust,
       onGrime: requestGround,
     });
     if (detail) {
@@ -423,6 +433,12 @@ function createMaterial(key, o) {
       state.detailUsers.get(detail.key).add(u);
       ensure(detail.key);
       u.atDetail.value = state.details.get(detail.key) || null;
+    }
+    if (mid) {
+      if (!state.detailUsers.has('detail_mid')) state.detailUsers.set('detail_mid', new Set());
+      state.detailUsers.get('detail_mid').add(u);
+      ensure('detail_mid');
+      u.atMid.value = state.details.get('detail_mid') || null;
     }
     if (layer) {
       if (!state.layerUsers.has(layer.key)) state.layerUsers.set(layer.key, new Set());

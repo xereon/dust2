@@ -394,6 +394,19 @@ void surface(vec2 uv, inout Surf o) {
 }
 `,
   },
+  // ~1 m relief for masonry, render and paving: hand-laid undulation, slab settlement,
+  // trowel waves. 512u tile (about 10 m), features ~50u; sampled rotated against the base.
+  detail_mid: {
+    size: 512, world: 512, normal: 5.0, ao: 0.0, cavity: 0.0, seed: 9,
+    glsl: /* glsl */`
+void surface(vec2 uv, inout Surf o) {
+  float a = fbmU(uv, 10.0, 4, 0.5, 1.0);
+  float b = warpFbm(uv, 6.0, 0.25, 3, 2.0);
+  float wave = fbm(uv * vec2(4.0, 22.0), vec2(4.0, 22.0), 2, 0.5, 3.0);
+  o.h = 7.0 * a + 5.0 * b + 1.5 * wave;
+}
+`,
+  },
   // wood: fibres along u, pores, raised grain
   detail_fibre: {
     size: 512, world: 24, normal: 1.0, ao: 0.0, cavity: 0.0, seed: 8,

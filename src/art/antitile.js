@@ -16,6 +16,8 @@
 //     under wall tops, sand banked against walls on floors.
 //   * detail normal (AT_DETAIL): a tiling micro-normal (plaster grain, stone pitting, wood
 //     fibre) UDN-blended over the base normal near the camera.
+//   * mid-scale (AT_MID): a ~1 m relief normal (1 tap, no fade) and ~8 m albedo/roughness
+//     patches (2 taps of the shared noise) so 2-5 m views and big walls stop looking procedural.
 // The patch is installed through a chaining onBeforeCompile property so that other
 // modules (e.g. CSM.setupMaterial, which *assigns* onBeforeCompile) compose with it.
 import * as THREE from 'three';
@@ -81,6 +83,7 @@ export const SHARED = {
   atGroundXf: { value: new THREE.Vector4(0, 0, 0, 0) },
   // x on (ground field ready * r_grime), y feet dirt, z run-off, w drift against walls
   atGrime: { get value() { const g = SHARED.groundReady ? cvar('r_grime', 1) : 0; return _grime.set(g, 1, 1, 1); } },
+  atMidOn: { get value() { return cvar('r_mid', 1); } },
   groundReady: false,
 };
 
@@ -163,7 +166,8 @@ const VERT_UV = /* glsl */`
 const FRAG_FUNCS = /* glsl */`
 vec2 atUv;                       // final (parallax-shifted) uv every map is read at
 vec2 at_dx, at_dy, at_oa, at_ob;
-float at_w = 0.0, at_wraw = 0.0, at_macro = 0.0;
+float at_w = 0.0, at_wraw = 0.0, at_macro = 0.0, at_macro8 = 0.0;
+vec2 at_mid = vec2(0.0);
 vec4 at_orm = vec4(1.0);
 float at_pomShadow = 1.0;        // sun visibility from POM self-shadowing (folded into light 0)
 float at_flat = 0.0;             // 1 = normal map flattened (standing water, deep dust)
@@ -172,6 +176,12 @@ float at_lw = 0.0;               // layer-material weight
 uniform sampler2D atLMap, atLNrm, atLOrm;
 uniform vec4 atLCfg;   // x uv scale (base uv -> layer uv), y constant amount, z amount at wall feet, w blend softness
 vec2 atLUv() { return atUv * atLCfg.x + vec2(0.37, 0.11); }
+#endif
+#ifdef AT_MID
+uniform sampler2D atMid;
+uniform float atMidOn;   // cvar r_mid
+uniform vec4 atMidCfg;    // x uv scale for the ~1 m relief normal, y strength, z uv scale for the ~8 m macro, w macro amount
+vec2 atMidUv() { vec2 q = atUv * atMidCfg.x; return vec2(0.866 * q.x - 0.5 * q.y, 0.5 * q.x + 0.866 * q.y) + 0.31; }
 #endif
 #ifdef AT_DETAIL
 uniform sampler2D atDetail;
@@ -208,6 +218,22 @@ void atSetup() {
     float m2 = texture2D(atNoise, mu * 0.29 + vec2(0.37, 0.61)).b - 0.5;
     at_macro = m1 + 0.8 * m2;
   #endif
+  #ifdef AT_MID
+  {
+    // ~1 m relief (hand-laid render, settled paving), sampled once here for both the normal and
+    // a faint slope-shade in albedo; rotated 30 deg against the base tile, xy rotated back.
+    vec2 mdx = at_dx * atMidCfg.x, mdy = at_dy * atMidCfg.x;
+    mdx = vec2(0.866 * mdx.x - 0.5 * mdx.y, 0.5 * mdx.x + 0.866 * mdx.y);
+    mdy = vec2(0.866 * mdy.x - 0.5 * mdy.y, 0.5 * mdy.x + 0.866 * mdy.y);
+    vec2 m = (textureGrad(atMid, atMidUv(), mdx, mdy).xy * 2.0 - 1.0) * atMidCfg.y * atMidOn;
+    at_mid = vec2(0.866 * m.x + 0.5 * m.y, -0.5 * m.x + 0.866 * m.y);
+    // ~8 m value / roughness patches (sun bleaching, damp, traffic): one noise cell ~300 u,
+    // plus a ~2-3 m secondary so a single wall face never reads as one flat value
+    vec2 mu8 = vAtUv * atMidCfg.z;
+    float m8 = (texture2D(atNoise, mu8 + vec2(0.13, 0.71)).g - 0.5) + 0.55 * (texture2D(atNoise, mu8 * 2.7 + vec2(0.57, 0.29)).b - 0.5);
+    at_macro8 = m8 * atMidCfg.w * atMidOn + (at_mid.x - 0.6 * at_mid.y) * 0.22;
+  }
+  #endif
 }
 
 vec4 atSample(sampler2D t, vec2 uv) {
@@ -229,9 +255,12 @@ vec4 atTexN(sampler2D t) {
   #else
     n = textureGrad(t, atUv, at_dx, at_dy);
   #endif
-  #if defined( AT_LAYER ) || defined( AT_DETAIL ) || defined( AT_PAINT ) || defined( AT_GRIME )
+  #if defined( AT_LAYER ) || defined( AT_DETAIL ) || defined( AT_PAINT ) || defined( AT_GRIME ) || defined( AT_MID )
   {
     vec3 v = n.xyz * 2.0 - 1.0;
+    #ifdef AT_MID
+      v.xy += at_mid;
+    #endif
     #ifdef AT_LAYER
       if (at_lw > 0.0) v = mix(v, textureGrad(atLNrm, atLUv(), at_dx * atLCfg.x, at_dy * atLCfg.x).xyz * 2.0 - 1.0, at_lw);
     #endif
@@ -456,6 +485,9 @@ atSetup();
   float atM = at_macro * atCfg.x;
   diffuseColor.rgb *= 1.0 + atM * vec3(1.0, 1.06, 1.18);
 #endif
+#ifdef AT_MID
+  diffuseColor.rgb *= 1.0 + at_macro8 * vec3(1.0, 1.04, 1.12);
+#endif
 #if defined( AT_LAYER ) || defined( AT_PAINT ) || defined( AT_GRIME )
   atLayers(diffuseColor.rgb);
 #endif
@@ -468,6 +500,9 @@ float roughnessFactor = roughness;
 #endif
 #ifdef AT_MACRO
   roughnessFactor = clamp(roughnessFactor - at_macro * atCfg.y, 0.03, 1.0);
+#endif
+#ifdef AT_MID
+  roughnessFactor = clamp(roughnessFactor - at_macro8 * 0.35, 0.03, 1.0);
 #endif
 `;
 
@@ -520,6 +555,7 @@ function sunHook(shader) {
 // cfg: { antiTile, macro:[albedo, rough], macroScale, world (units per tile) | 0, repeat:[x,y], offset:[x,y],
 //        pom: { depth (uv units), fade:[a,b], steps, minSteps, shadow } | null,
 //        detail: { tex, scale, strength, fade:[a,b] } | null,
+//        mid: { tex, scale, strength, macroScale, macro } | null   (~1 m normal + ~8 m macro),
 //        layer: { scale, amount, feet, soft } | null, paint: bool, grime: bool, dust: hex,
 //        onGrime: fn (called at compile while the ground field is missing) }
 // Clone-safe: config lives in this closure (not userData / defines, which .clone() rewrites),
@@ -552,6 +588,13 @@ export function installPatch(mat, cfg) {
     flags.push('AT_DETAIL');
     u.atDetail = { value: d.tex || null };
     u.atDetailCfg = { value: new THREE.Vector4(d.scale, d.strength, d.fade?.[0] ?? 90, d.fade?.[1] ?? 320) };
+  }
+  if (cfg.mid) {
+    const m = cfg.mid;
+    flags.push('AT_MID');
+    u.atMid = { value: m.tex || null };
+    u.atMidOn = SHARED.atMidOn;
+    u.atMidCfg = { value: new THREE.Vector4(m.scale, m.strength, m.macroScale, m.macro) };
   }
   if (cfg.layer) {
     const l = cfg.layer;
