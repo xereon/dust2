@@ -24,6 +24,25 @@ The scanned props are Poly Haven's 1K glTF downloads, simplified with gltfpack 0
 canvas_*, leather_*, paint_*, steel_*, polymer_* were lost when this file was regenerated;
 the owning agents should re-add their rows. All are CC0 scans per their source comments. -->
 
+Character cloth detail, packed as `*_nd.jpg` at 1024² (R,G = tangent-space normal XY, B = high-passed albedo luminance):
+
+| File | Source library | Asset id | URL | License |
+|---|---|---|---|---|
+| `assets/textures/char/linen_nd.jpg` | ambientCG | Fabric036 | https://ambientcg.com/a/Fabric036 | CC0 1.0 |
+| `assets/textures/char/leather_nd.jpg` | ambientCG | Leather014 | https://ambientcg.com/a/Leather014 | CC0 1.0 |
+| `assets/textures/char/hessian_nd.jpg` | Poly Haven | hessian_380 | https://polyhaven.com/a/hessian_380 | CC0 1.0 |
+| `assets/textures/char/twill_nd.jpg` | Poly Haven | denim_fabric_05 | https://polyhaven.com/a/denim_fabric_05 | CC0 1.0 |
+
+Weapon / viewmodel-glove scans (assets/textures/weapons/), ambientCG 1K-JPG sets packed as `*_d.jpg` (albedo detail / roughness detail / chip mask) + `*_n.jpg` (OpenGL normal):
+
+| Files | ambientCG asset | Source | License |
+|---|---|---|---|
+| `paint_d.jpg`, `paint_n.jpg` | PaintedMetal002 | https://ambientcg.com/view?id=PaintedMetal002 | CC0 1.0 |
+| `steel_d.jpg`, `steel_n.jpg` | Metal038 | https://ambientcg.com/view?id=Metal038 | CC0 1.0 |
+| `polymer_d.jpg`, `polymer_n.jpg` | Plastic006 | https://ambientcg.com/view?id=Plastic006 | CC0 1.0 |
+| `leather_d.jpg`, `leather_n.jpg` | Leather026 | https://ambientcg.com/view?id=Leather026 | CC0 1.0 |
+| `canvas_d.jpg`, `canvas_n.jpg` | Fabric030 | https://ambientcg.com/view?id=Fabric030 | CC0 1.0 |
+
 <!-- texlab_scan:begin -->
 ## Photoscanned surface textures (assets/textures/<id>/, tools/texlab_scan.py)
 
