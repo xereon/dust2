@@ -173,7 +173,12 @@ void main() {
   if (uVolOn.y > 0.5) {
     // fine-scale bounce light, received by the ambient-lit part of the surface
     vec3 bl = texture(tSSIL, vUv).rgb;
-    if (!bad(bl)) c.rgb += bl * alb * uVolOn.z * ind * aoc;
+    if (!bad(bl)) {
+      vec3 add = bl * alb * uVolOn.z * ind * aoc;
+      // bleed stays a tint: at most 10% of the receiver's own luminance
+      float lr = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)), la = dot(add, vec3(0.2126, 0.7152, 0.0722));
+      c.rgb += add * min(1.0, 0.1 * lr / max(la, 1e-6));
+    }
     if (uDebug > 2.5 && uDebug < 3.5) { gl_FragColor = vec4(bl * alb * uVolOn.z, 1.0); return; }
   }
   // world-space view ray

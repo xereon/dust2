@@ -238,6 +238,9 @@ export function patchShader(shader, vm, foliage = false) {
   fs = fs.replace('#include <lights_fragment_maps>', LFM);
   if (!vm) fs = fs.replace('#include <opaque_fragment>', ALPHA_OUT);
   if (!vm && foliage) fs = '#define RP_FOLIAGE\n' + fs;
+  // skinned/morphing meshes (agents) move every frame, so TAA cannot integrate the sun-disc
+  // penumbra jitter on them: they keep the stable PCF kernel
+  if (!vm && (shader.skinning || shader.morphTargets)) fs = '#define RP_STABLE_SHADOW\n' + fs;
   shader.fragmentShader = fs;
   return true;
 }

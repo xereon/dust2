@@ -52,7 +52,10 @@ void main() {
     float fall = 1.0 - smoothstep(uRadius * 0.4, uRadius, l);
     vec3 c = texture(tColor, uv).rgb;
     if (any(isnan(c)) || any(isinf(c))) continue;
-    acc += min(c, vec3(64.0)) * cr * fall;
+    c = min(c, vec3(64.0));
+    // halve the sender's chroma: a red banner or a dyed awning must tint, not paint, the stone
+    c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 0.5);
+    acc += c * cr * fall;
   }
   gl_FragColor = vec4(acc * (2.0 / float(N)), 1.0);
 }`;
@@ -61,11 +64,11 @@ export class SSIL {
   constructor() {
     this.blit = new Blitter();
     this.rt = makeRT(1, 1, { name: 'rp.ssil' });
-    this.radius = 70;
+    this.radius = 40;
     this.material = fsMaterial({ name: 'rp.ssil', fragmentShader: FS, uniforms: {
       tZ: { value: null }, tColor: { value: null },
       uTexel: { value: new THREE.Vector2() }, uTanHalf: { value: new THREE.Vector2() },
-      uRadius: { value: 70 }, uProjScale: { value: 1 }, uMaxPx: { value: 60 }, uFrame: { value: 0 },
+      uRadius: { value: 40 }, uProjScale: { value: 1 }, uMaxPx: { value: 60 }, uFrame: { value: 0 },
     } });
   }
   get texture() { return this.rt.texture; }

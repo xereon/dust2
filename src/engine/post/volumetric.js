@@ -25,7 +25,7 @@ uniform vec3 rpGIMin, rpGIInvSize;
 uniform float rpGIOn;
 uniform vec3 uCamPos, uSunDir, uSunCol;
 uniform vec4 uDens;   // x base density, y height falloff 1/H, z base height, w enclosed boost
-uniform float uMaxDist, uFrame, uHistOK, uG, uSteps, uShaft;
+uniform float uMaxDist, uFrame, uHistOK, uG, uSteps, uShaft, uCanyon;
 uniform vec2 uLowTexel, uFullTexel;
 varying vec2 vUv;
 
@@ -50,9 +50,11 @@ float sunVis(vec3 p, float vz) {
   float s = i == 0 ? texture(rpShadowMap0, q) : texture(rpShadowMap1, q);
   return rpShadowParams[i].w > 0.5 ? min(s, st) : s;
 }
-float enclosed(vec3 p) {
-  if (rpGIOn < 0.5) return 0.0;
-  return 1.0 - smoothstep(0.05, 0.6, texture(rpGI3, (p - rpGIMin) * rpGIInvSize).r);
+// x: enclosed (roofed hall, tunnel), y: street slot (sky seen only between facades)
+vec2 enclosure(vec3 p) {
+  if (rpGIOn < 0.5) return vec2(0.0);
+  float v = texture(rpGI3, (p - rpGIMin) * rpGIInvSize).r;
+  return vec2(1.0 - smoothstep(0.05, 0.6, v), smoothstep(0.08, 0.25, v) * (1.0 - smoothstep(0.55, 0.85, v)));
 }
 
 void main() {
@@ -77,8 +79,10 @@ void main() {
     float dt = t - prevT; prevT = t;
     vec3 p = uCamPos + rd * t;
     float h = p.y - uDens.z;
-    float dens = uDens.x * exp(-max(h, 0.0) * uDens.y) * (1.0 + uDens.w * enclosed(p));
     float sv = sunVis(p, t * fz);
+    vec2 en = enclosure(p);
+    // sunlit air in a slot between facades seeds a shaft just like a roof opening does
+    float dens = uDens.x * exp(-max(h, 0.0) * uDens.y) * (1.0 + uDens.w * en.x + uCanyon * en.y * sv);
     visSum += sv;
     acc += sv * dens * exp(-tau) * dt;
     tau += dens * dt;
@@ -121,7 +125,7 @@ export class Volumetrics {
       rpGI3: lightUniforms.rpGI3, rpGIMin: lightUniforms.rpGIMin, rpGIInvSize: lightUniforms.rpGIInvSize, rpGIOn: lightUniforms.rpGIOn,
       uCamPos: { value: new THREE.Vector3() }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color() },
       uDens: { value: new THREE.Vector4(2e-5, 1 / 500, 0, 6) },
-      uMaxDist: { value: 2600 }, uFrame: { value: 0 }, uHistOK: { value: 0 }, uG: { value: 0.75 }, uSteps: { value: 16 }, uShaft: { value: 4 },
+      uMaxDist: { value: 2600 }, uFrame: { value: 0 }, uHistOK: { value: 0 }, uG: { value: 0.75 }, uSteps: { value: 16 }, uShaft: { value: 4 }, uCanyon: { value: 24 },
       uLowTexel: { value: new THREE.Vector2() }, uFullTexel: { value: new THREE.Vector2() },
     } });
     this.w = this.h = 1;

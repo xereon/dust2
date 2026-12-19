@@ -225,7 +225,9 @@ void main() {
       E += uPrevOn > 0.5 ? prevE(hp + n * uPrevBias, n) : uAmbGuess;
       L = alb * E * (uBounce / 3.14159265);
       // keep sunlit-sand bounce warm: a little extra saturation (the voxel albedo average greys it)
-      L = max(mix(vec3(dot(L, vec3(0.2126, 0.7152, 0.0722))), L, uBounceSat), vec3(0.0));
+      // (only low-chroma senders such as sand/plaster; banners and dyed cloth stay as they are)
+      float mx = max(max(L.r, L.g), L.b), chroma = (mx - min(min(L.r, L.g), L.b)) / max(mx, 1e-6);
+      L = max(mix(vec3(dot(L, vec3(0.2126, 0.7152, 0.0722))), L, mix(uBounceSat, 1.0, smoothstep(0.3, 0.6, chroma))), vec3(0.0));
     } else {
       L = rpSkyRadiance(d, 0.0);
       // ambient sky light reads grey-blue in Dust II, not saturated blue: desaturate for GI only

@@ -58,6 +58,7 @@ const CV = {
   r_smaa: [1, 0, 1, 'SMAA'],
   r_gi: [1, 0, 1, 'irradiance volume (0 = flat hemisphere)'],
   r_shadows: [1, 0, 1, 'sun shadows'],
+  shadow_soft: [0, 0, 16, 'sun penumbra radius (units), jittered and resolved by TAA (off: leaves residual stipple in short captures)'],
   r_debugview: [0, 0, 5, '1 indirect, 2 sun vis, 3 irradiance, 4 AO, 5 sky visibility'],
   r_static_cache: [0, 0, 1, 'reuse the world render when nothing moved (on in the harness)'],
   // next-gen stages (quality presets overwrite these)
@@ -76,8 +77,8 @@ const CV = {
   vol_density: [1.5e-5, 0, 1e-3, 'volumetric base density (open air)'],
   vol_enclosed: [20, 0, 100, 'volumetric density boost in enclosed spaces (dust)'],
   r_ssil: [1, 0, 1, 'screen-space indirect light (fine-scale bounce)'],
-  ssil_intensity: [1.8, 0, 4, 'screen-space bounce strength'],
-  ssil_radius: [70, 8, 300, 'screen-space bounce radius (units)'],
+  ssil_intensity: [1.45, 0, 4, 'screen-space bounce strength'],
+  ssil_radius: [40, 8, 300, 'screen-space bounce radius (units)'],
   r_contactshadows: [1, 0, 1, 'screen-space contact shadows toward the sun'],
   cs_length: [9, 1, 60, 'contact shadow ray length (units)'],
   r_motionblur: [0.3, 0, 1, 'camera motion blur shutter (0 = off, 0.5 = 180 degrees)'],
@@ -90,6 +91,7 @@ const CV = {
   ssr_distance: [2400, 100, 8000, 'SSR: max ray length (units, grows with distance)'],
   r_velocity: [1, 0, 1, 'per-object motion vectors for TAA (characters, grenades)'],
   vol_shafts: [6, 0, 16, 'volumetric: boost of lit dust where a ray also crosses shadow'],
+  vol_canyon: [24, 0, 100, 'volumetric: dust boost for sunlit air between facades (street shafts)'],
   vol_dynamic: [1, 0, 1, 'volumetric sun: props/characters cast shafts near the camera'],
   r_postdebug: [0, 0, 5, '1 AO, 2 contact shadows, 3 screen-space bounce, 4 volumetric sun, 5 SSR'],
 };
@@ -721,6 +723,7 @@ export class RenderPipeline {
     S.uMaxRough.value = c.ssr_max_roughness; S.uMaxDist.value = c.ssr_distance; S.uSteps.value = this.q?.ssrSteps || 16;
     this.vol.material.uniforms.uDynCasters.value = c.vol_dynamic > 0 ? 1 : 0;
     this.vol.material.uniforms.uShaft.value = c.vol_shafts;
+    this.vol.material.uniforms.uCanyon.value = c.vol_canyon ?? 24;
     A.uCS.value.x = c.r_contactshadows > 0 ? 1 : 0;
     A.uCS.value.y = c.cs_length;
     A.uAODirect.value = c.ao_direct;
@@ -729,6 +732,7 @@ export class RenderPipeline {
     this._applyVolSun();
     lightUniforms.rpDebug.value = c.r_debugview !== 4 ? c.r_debugview : 0;
     shadowUniforms.rpShadowOn.value = c.r_shadows ? 1 : 0;
+    shadowUniforms.rpShadowSoft.value.x = taaOn && c.r_shadows ? c.shadow_soft : 0;
     this.passSMAA.enabled = !!c.r_smaa;
     this.final.material.uniforms.uGrain.value = c.grain;
     if (init) {
