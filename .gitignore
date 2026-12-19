@@ -7,3 +7,9 @@
 *.wav
 *.mp4
 node_modules/
+
+# Shipped game assets (CC0/CC-BY, see assets/CREDITS.md) are allowed.
+!assets/**/*.png
+!assets/**/*.jpg
+!assets/**/*.jpeg
+!assets/**/*.webp
