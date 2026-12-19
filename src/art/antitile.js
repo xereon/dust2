@@ -83,7 +83,7 @@ export const SHARED = {
   atGroundXf: { value: new THREE.Vector4(0, 0, 0, 0) },
   // x on (ground field ready * r_grime), y feet dirt, z run-off, w drift against walls
   atGrime: { get value() { const g = SHARED.groundReady ? cvar('r_grime', 1) : 0; return _grime.set(g, 1, 1, 1); } },
-  atMidOn: { get value() { return cvar('r_mid', 0); } },
+  atMidOn: { get value() { return cvar('r_mid', 1); } },
   groundReady: false,
 };
 
@@ -168,6 +168,7 @@ vec2 atUv;                       // final (parallax-shifted) uv every map is rea
 vec2 at_dx, at_dy, at_oa, at_ob;
 float at_w = 0.0, at_wraw = 0.0, at_macro = 0.0, at_macro8 = 0.0;
 vec2 at_mid = vec2(0.0);
+float at_nvar = 0.0;   // normal variance for Toksvig-style roughness widening (AT_MID)
 vec4 at_orm = vec4(1.0);
 float at_pomShadow = 1.0;        // sun visibility from POM self-shadowing (folded into light 0)
 float at_flat = 0.0;             // 1 = normal map flattened (standing water, deep dust)
@@ -220,18 +221,25 @@ void atSetup() {
   #endif
   #ifdef AT_MID
   {
-    // ~1 m relief (hand-laid render, settled paving), sampled once here for both the normal and
-    // a faint slope-shade in albedo; rotated 30 deg against the base tile, xy rotated back.
+    float on = min(atMidOn, 2.0);
+    #ifdef AT_MID_RELIEF
+    // ~1 m relief (uneven mortar / worn arrises): faint, faded out between ~8 and ~15 m, and
+    // later masked to joints and edges in atTexN. Rotated 30 deg against the base tile.
     vec2 mdx = at_dx * atMidCfg.x, mdy = at_dy * atMidCfg.x;
     mdx = vec2(0.866 * mdx.x - 0.5 * mdx.y, 0.5 * mdx.x + 0.866 * mdx.y);
     mdy = vec2(0.866 * mdy.x - 0.5 * mdy.y, 0.5 * mdy.x + 0.866 * mdy.y);
-    vec2 m = (textureGrad(atMid, atMidUv(), mdx, mdy).xy * 2.0 - 1.0) * atMidCfg.y * atMidOn;
+    vec3 mr = textureGrad(atMid, atMidUv(), mdx, mdy).xyz * 2.0 - 1.0;
+    float fade = 1.0 - smoothstep(315.0, 590.0, length(vViewPosition));
+    vec2 m = mr.xy * atMidCfg.y * on * fade;
     at_mid = vec2(0.866 * m.x + 0.5 * m.y, -0.5 * m.x + 0.866 * m.y);
-    // ~8 m value / roughness patches (sun bleaching, damp, traffic): one noise cell ~300 u,
-    // plus a ~2-3 m secondary so a single wall face never reads as one flat value
+    float ml = length(mr);
+    at_nvar += atMidCfg.y * fade * max(0.0, 1.0 - ml) / max(ml, 0.05);
+    #endif
+    // ~8 m value / roughness patches (sun bleaching, damp, traffic), one noise cell ~300 u.
+    // Albedo / roughness only (no normal), hard-limited to +-8 %.
     vec2 mu8 = vAtUv * atMidCfg.z;
-    float m8 = (texture2D(atNoise, mu8 + vec2(0.13, 0.71)).g - 0.5) + 0.55 * (texture2D(atNoise, mu8 * 2.7 + vec2(0.57, 0.29)).b - 0.5);
-    at_macro8 = m8 * atMidCfg.w * atMidOn + (at_mid.x - 0.6 * at_mid.y) * 0.22;
+    float m8 = (texture2D(atNoise, mu8 + vec2(0.13, 0.71)).g - 0.5) + 0.5 * (texture2D(atNoise, mu8 * 2.7 + vec2(0.57, 0.29)).b - 0.5);
+    at_macro8 = clamp(m8 * atMidCfg.w, -0.08, 0.08) * min(on, 1.0);
   }
   #endif
 }
@@ -259,7 +267,16 @@ vec4 atTexN(sampler2D t) {
   {
     vec3 v = n.xyz * 2.0 - 1.0;
     #ifdef AT_MID
-      v.xy += at_mid;
+    {
+      // Toksvig: a mip-averaged (shortened) base normal means sub-pixel bumpiness -> rougher
+      float bl = length(v);
+      at_nvar += max(0.0, 1.0 - bl) / max(bl, 0.05);
+      #ifdef AT_MID_RELIEF
+      // relief only in joints / cavities (low AO) and on bevelled edges (tilted base normal)
+      float jm = max(1.0 - smoothstep(0.55, 0.9, at_orm.r), smoothstep(0.12, 0.45, length(v.xy) / max(bl, 0.05)));
+      v.xy += at_mid * jm;
+      #endif
+    }
     #endif
     #ifdef AT_LAYER
       if (at_lw > 0.0) v = mix(v, textureGrad(atLNrm, atLUv(), at_dx * atLCfg.x, at_dy * atLCfg.x).xyz * 2.0 - 1.0, at_lw);
@@ -486,7 +503,11 @@ atSetup();
   diffuseColor.rgb *= 1.0 + atM * vec3(1.0, 1.06, 1.18);
 #endif
 #ifdef AT_MID
-  diffuseColor.rgb *= 1.0 + at_macro8 * vec3(1.0, 1.04, 1.12);
+  diffuseColor.rgb *= 1.0 + at_macro8 * vec3(1.0, 1.03, 1.08);
+  at_orm.g *= 1.0 - at_macro8;                      // damp/traffic patches a touch glossier
+  #ifdef AT_RMIN
+  at_orm.g = mix(at_orm.g, max(at_orm.g, AT_RMIN), min(atMidOn, 1.0));   // matte stone: no sparkle
+  #endif
 #endif
 #if defined( AT_LAYER ) || defined( AT_PAINT ) || defined( AT_GRIME )
   atLayers(diffuseColor.rgb);
@@ -500,9 +521,6 @@ float roughnessFactor = roughness;
 #endif
 #ifdef AT_MACRO
   roughnessFactor = clamp(roughnessFactor - at_macro * atCfg.y, 0.03, 1.0);
-#endif
-#ifdef AT_MID
-  roughnessFactor = clamp(roughnessFactor - at_macro8 * 0.35, 0.03, 1.0);
 #endif
 `;
 
@@ -533,7 +551,8 @@ function patch(shader, u, flags) {
     .replace('texture2D( aoMap, vAoMapUv ).r', 'at_orm.r');
   aoChunk = '#if defined( USE_AOMAP ) && !defined( USE_ROUGHNESSMAP )\n at_orm = atTex(aoMap);\n#endif\n' + aoChunk;
   const nrmChunk = THREE.ShaderChunk.normal_fragment_maps
-    .replaceAll('texture2D( normalMap, vNormalMapUv )', 'atTexN( normalMap )');
+    .replaceAll('texture2D( normalMap, vNormalMapUv )', 'atTexN( normalMap )')
+    + '\n#ifdef AT_MID\n  roughnessFactor = clamp(sqrt(roughnessFactor * roughnessFactor + 1.5 * at_nvar * min(atMidOn, 1.0)), 0.03, 1.0);\n#endif\n';
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <common>', defs + '#include <common>\n' + FPARS)
     .replace('void main() {', FRAG_FUNCS + '\nvoid main() {')
@@ -592,6 +611,8 @@ export function installPatch(mat, cfg) {
   if (cfg.mid) {
     const m = cfg.mid;
     flags.push('AT_MID');
+    if (m.strength > 0) flags.push('AT_MID_RELIEF');
+    if (m.rmin > 0) flags.push(`AT_RMIN ${m.rmin.toFixed(3)}`);
     u.atMid = { value: m.tex || null };
     u.atMidOn = SHARED.atMidOn;
     u.atMidCfg = { value: new THREE.Vector4(m.scale, m.strength, m.macroScale, m.macro) };

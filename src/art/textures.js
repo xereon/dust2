@@ -15,7 +15,7 @@
 // Next-gen surface options (all compile-time per material, cached by option set):
 //   pom: bool      parallax occlusion through ORM.a (default on for stone/brick/adobe keys
 //                  at high/ultra; cvars r_pom 0/1, r_pom_shadow 0..1, r_pom_scale)
-//   mid: bool      ~1 m relief normal (0.5) + ~8 m albedo/roughness macro (masonry/ground,
+//   mid: bool      ~1 m joint/edge relief (0.15, fades 8-15 m) + ~8 m +-8% albedo/roughness macro, Toksvig, matte floor (masonry/ground,
 //                  medium+)
 //   detail: bool   micro detail normal (plaster grain / stone pitting / wood fibre), default
 //                  on at medium+
@@ -41,7 +41,7 @@
 //     0.3-0.6 ms on a mid-range desktop GPU; r_pom 0 removes it at runtime (uniform branch).
 //   grime: 1 noise + 2-3 ground taps on walls, 13 on floors (low-res, nearest, cached).
 //   detail normal: 1 tap, faded out past 360u. layer: 3 taps where its mask > 0.
-//   mid (~1 m normal, ~8 m macro): 1 texture tap + 2 shared-noise taps, no fade.
+//   mid (R5): 1 relief tap (joint/edge-masked, faded 315-590u; none on sand) + 2 shared-noise taps; Toksvig + matte floor are ALU only.
 //   Boot: everything is still baked lazily on first use; ground field ~5-40 ms once.
 //   Ultra: POM keys bake at 1024²; hero keys stay 1024² (2048² opt-in: ?tex2k / setHiRes).
 //   Every bake ends in a tiny readback (sync) so queued bakes never pile up transient
@@ -80,7 +80,7 @@ const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 defCvar('r_pom', 1, 0, 1, 'parallax occlusion mapping on stone/brick/adobe (high/ultra)');
 defCvar('r_pom_shadow', 1, 0, 1, 'parallax self-shadowing toward the sun');
 defCvar('r_pom_scale', 1, 0, 3, 'parallax depth multiplier');
-defCvar('r_mid', 0, 0, 2, '(off by default: critic R4 regression) ~1 m relief normal + ~8 m macro variation (multiplier)');
+defCvar('r_mid', 1, 0, 2, 'R5 mid-scale pass: faint joint/edge relief (fades 8-15 m), +-8% macro albedo/roughness, Toksvig, matte floor 0.75 on plaster/stone');
 defCvar('r_grime', 1, 0, 1, 'world-space grime: dirt at wall feet, run-off, sand banks');
 
 const Q = () => World.quality || 'high';
@@ -410,7 +410,15 @@ function createMaterial(key, o) {
     // ~1 m relief normal + ~8 m macro patches on masonry / ground (one extra tap; medium+)
     let mid = null;
     if ((o.mid ?? (def.mid ?? (GRIME_SURF.has(def.surface) && def.detail !== false))) && !lowQ) {
-      mid = { tex: null, scale: tileWorld / 512, strength: def.midStrength ?? 0.5, macroScale: tileWorld / 1200, macro: def.macro8 ?? 0.2 };
+      // R5 (critic R4: lumpy/foil/caustics): faint joint-only relief, none on sand; +-8 % macro
+      // albedo/roughness; matte floor 0.75 on plaster/stone except deliberately glossy keys
+      const sand = def.surface === 'sand';
+      const matte = ['plaster', 'rock', 'brick', 'concrete'].includes(def.surface) && !/polished|wet|zellige|brass/.test(key);
+      mid = {
+        tex: null, scale: tileWorld / 512, strength: def.midStrength ?? (sand ? 0 : 0.15),
+        macroScale: tileWorld / 1200, macro: def.macro8 ?? (sand ? 0.035 : 0.12),
+        rmin: def.midRoughMin ?? (matte ? 0.75 : 0),
+      };
     }
     let layer = null;
     if (o.layer && DEFS[o.layer.key]) {
@@ -434,7 +442,7 @@ function createMaterial(key, o) {
       ensure(detail.key);
       u.atDetail.value = state.details.get(detail.key) || null;
     }
-    if (mid) {
+    if (mid && mid.strength > 0) {
       if (!state.detailUsers.has('detail_mid')) state.detailUsers.set('detail_mid', new Set());
       state.detailUsers.get('detail_mid').add(u);
       ensure('detail_mid');
