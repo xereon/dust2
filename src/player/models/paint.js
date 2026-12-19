@@ -120,7 +120,7 @@ function* bakeVertexAO(mb, partOfVertex, out) {
   // contact occlusion: the coarse rays start 1.3" out, so creases where gear sits on cloth
   // (under straps, pouch edges, belt, collar, sleeve/glove cuffs) get a short-range pass:
   // darken by nearby surface of OTHER parts lying just above this vertex's tangent plane
-  const CR = 0.9, ci = (x) => Math.floor(x / CR);
+  const CR = 1.1, ci = (x) => Math.floor(x / CR);
   const hash = new Map();
   for (let k = 0; k < nv; k++) {
     const key = ci(P[k * 3]) + ',' + ci(P[k * 3 + 1]) + ',' + ci(P[k * 3 + 2]);
@@ -148,7 +148,7 @@ function* bakeVertexAO(mb, partOfVertex, out) {
         c += (1 - d / CR) * (1 - d / CR) * (h > 0.02 ? 1 : 0.5);
       }
     }
-    ao[k] *= 1 - 0.55 * Math.min(1, c * 0.35);
+    ao[k] *= 1 - 0.7 * Math.min(1, c * 0.3);
   }
 }
 
@@ -476,6 +476,10 @@ export function cloth(o) {
     if (o.detail) o.detail(ctx);
     if (o.dust) { const d = dustAmount(ctx, o.dustTop ?? 18, o.dust); mix3(ctx, DUST, d * 0.55); }
     if (dark) mix3(ctx, dark, (1 - ctx.ao) * 0.3);
+    // high-frequency wear: pilled/rubbed nap (fine light speckle + height) and grime in creases
+    const pill = vnoise(ctx.u * 9, ctx.v * 9, 7.7);
+    if (pill > 0.35) { const k = (pill - 0.35) * 0.35; ctx.r += (0.9 - ctx.r) * k * 0.25; ctx.g += (0.85 - ctx.g) * k * 0.25; ctx.b += (0.75 - ctx.b) * k * 0.25; ctx.h += k * 0.01; }
+    const gr = (1 - ctx.ao) * 0.35; ctx.r *= 1 - gr; ctx.g *= 1 - gr * 1.05; ctx.b *= 1 - gr * 1.1;
   };
 }
 

@@ -165,6 +165,16 @@ function skinShading(m) {
       float back = pow( clamp( 1.0 - abs( dot( geometryNormal, geometryViewDir ) ), 0.0, 1.0 ), 3.0 ) * max( 0.0, -ndl * 0.5 + 0.5 );
       reflectedLight.directDiffuse += agSSS * agC * material.diffuseColor * vec3( 1.0, 0.5, 0.36 ) * ( wrap * 0.3 + back * 0.12 );
     }
+    {
+      // silhouette rim: grazing sun (strongest when the agent is back-lit) plus a faint sky rim,
+      // so a figure separates from same-coloured plaster instead of reading as a clay cut-out
+      DirectionalLight agL2 = directionalLights[ 0 ];
+      float nv = clamp( dot( geometryNormal, geometryViewDir ), 0.0, 1.0 );
+      float rim = pow( 1.0 - nv, 3.0 );
+      float backLit = clamp( dot( -geometryViewDir, agL2.direction ) * 0.5 + 0.5, 0.0, 1.0 );
+      float facing = clamp( dot( geometryNormal, agL2.direction ) + 0.35, 0.0, 1.0 );
+      reflectedLight.directDiffuse += material.diffuseColor * ( agL2.color * rim * backLit * facing * 0.45 + vec3( 0.55, 0.6, 0.7 ) * rim * 0.12 );
+    }
   }
 #endif`);
   };

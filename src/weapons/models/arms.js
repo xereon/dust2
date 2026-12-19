@@ -48,10 +48,12 @@ function phalanx(r0, r1, L, flat = 0.86, tip = false) {
   const n = 4;
   for (let i = 0; i <= n; i++) { const a = -Math.PI / 2 + (i / n) * Math.PI / 2; prof.push([r0 * Math.cos(a), r0 * Math.sin(a)]); }
   // shaft: bulge near the base joint, slight waist, flare into the next joint
-  prof.push([r0 * 1.02, L * 0.12], [(r0 + r1) * 0.5 * 0.94, L * 0.5], [r1 * 1.01, L * 0.86]);
+  // knuckle break: the joint pad, a pinched crease just past it, a slim shaft, and the next
+  // joint swelling (fingers read as segments, not sausages)
+  prof.push([r0 * 1.03, L * 0.08], [r0 * 0.9, L * 0.2], [(r0 + r1) * 0.5 * 0.9, L * 0.5], [r1 * 0.92, L * 0.76], [r1 * 1.02, L * 0.9]);
   const tr = tip ? r1 * 1.06 : r1;
   for (let i = 0; i <= n; i++) { const a = (i / n) * Math.PI / 2; prof.push([tr * Math.cos(a), L + tr * Math.sin(a) * (tip ? 1.2 : 1)]); }
-  const g = G.lathe(prof, 14, { crease: 80 });
+  const g = G.lathe(prof, 16, { crease: 80 });
   g.scale(1, flat, 1);
   if (tip) G.deform(g, (v) => { const u = -v.z; if (u > L * 0.3 && v.y < 0) v.y *= 1 - 0.18 * Math.min(1, (u - L * 0.3) / (L * 0.6)); }, 80);
   return g;
@@ -229,6 +231,9 @@ function template(team) {
         sb.add(mat, G.sphere(r0 * 0.82, 10, 6), fingerIdx[i][j], world[fingerIdx[i][j]], { m: M([0, r0 * 0.38, 0.02], [0, 0, 0], [1.0, 0.7, 0.9]) });
         if (!bare) sb.add(st.palm, G.torus(r0 * 0.92, 0.035, { rs: 4, ts: 12, arc: Math.PI }), fingerIdx[i][j], world[fingerIdx[i][j]], { m: M([0, 0, -0.04], [0, 0, 180], [1, 0.85, 1]) });
       }
+      // dorsal wrinkle creases across each joint (two short dark arcs) + fingertip cap seam
+      if (j > 0) for (const dz of [0.06, 0.16]) sb.add(mat, G.torus(r0 * 0.95, 0.022, { rs: 3, ts: 10, arc: Math.PI * 0.7 }), fingerIdx[i][j], world[fingerIdx[i][j]], { m: M([0, 0, -dz], [0, 0, 36]), c: 0x5a5a5a });
+      if (!bare && j === 2) sb.add(st.seam || st.palm, G.torus(f.R[3] * 1.05, 0.03, { rs: 4, ts: 14 }), fingerIdx[i][j], world[fingerIdx[i][j]], { m: M([0, 0, -f.L[2] * 0.55], [0, 0, 0], [1, 0.86, 1]) });
       // leather knuckle pad over the first joint + a stitched seam down the back of each finger
       if (!bare && j === 0) sb.add(st.knuckle || st.palm, G.deform(G.box(r0 * 1.35, 0.1, f.L[0] * 0.46, { r: 0.05 }), (v) => { v.y -= 0.6 * v.x * v.x; }, 70), fingerIdx[i][j], world[fingerIdx[i][j]], { m: M([0, r0 * 0.86, -f.L[0] * 0.3]) });
       if (!bare && j > 0) sb.add(st.seam || st.palm, G.capsule(0.028, f.L[j] * 0.7, { cap: 2, rad: 4 }), fingerIdx[i][j], world[fingerIdx[i][j]], { m: M([0, r0 * 0.9, -f.L[j] * 0.5]) });
@@ -297,17 +302,21 @@ function template(team) {
     // cloth wound up the forearm like a real wrap: a diagonal ribbon (steep enough that the
     // spiral reads), width varying turn to turn, a counter-wound binding layer over the wrist,
     // and the loose end tucked under near the elbow with a short hanging tail
-    const SEC = [[-0.5, 0], [-0.42, 0.045], [0, 0.075], [0.42, 0.045], [0.5, 0], [0, -0.01]];
+    // rolled-edge section: 14 points round a flattened lens (domed top, soft rolled hems)
+    const SEC = [];
+    for (let i = 0; i < 14; i++) { const q = (i / 14) * Math.PI * 2; SEC.push([0.5 * Math.cos(q), Math.sin(q) > 0 ? 0.085 * Math.sin(q) ** 0.7 : 0.014 * Math.sin(q)]); }
     const pos = [], idx = [];
     const ribbon = (u0, u1, turns, w0, dir, lift, phase) => {
-      const N = Math.round(turns * 44), base = pos.length / 3;
+      const N = Math.round(turns * 64), base = pos.length / 3;
       for (let k = 0; k <= N; k++) {
         const t = k / N, u = u0 + (u1 - u0) * t, a = phase + dir * t * turns * Math.PI * 2;
-        const w = w0 * (1 + 0.14 * Math.sin(t * turns * 2.1 + phase));
-        const r = sleeveR(u) * 1.08 + 0.1 + lift + 0.035 * Math.sin(a * 2.3) + 0.05 * Math.max(0, Math.sin(a * 0.5 + u * 1.3));
+        const end = Math.min(1, t / 0.07, (1 - t) / 0.07);           // tucked, tapered ends
+        const tuck = end * end * (3 - 2 * end);
+        const w = w0 * (1 + 0.14 * Math.sin(t * turns * 2.1 + phase)) * (0.35 + 0.65 * tuck);
+        const r = sleeveR(u) * 1.08 + 0.1 * tuck + lift + (0.035 * Math.sin(a * 2.3) + 0.05 * Math.max(0, Math.sin(a * 0.5 + u * 1.3))) * tuck;
         const c = Math.cos(a), sn = Math.sin(a) * 0.86;
         const twist = 0.12 * Math.sin(a * 1.5);          // ribbon edges roll slightly
-        for (const [du, dr] of SEC) pos.push(c * (r + dr + du * twist), sn * (r + dr + du * twist), u + du * w);
+        for (const [du, dr0] of SEC) { const dr = dr0 * (0.3 + 0.7 * tuck); pos.push(c * (r + dr + du * twist), sn * (r + dr + du * twist), u + du * w); }
         if (k < N) {
           const m = SEC.length, b0 = base + k * m, b1 = b0 + m;
           for (let e = 0; e < m; e++) { const e1 = (e + 1) % m; idx.push(b0 + e, b0 + e1, b1 + e, b0 + e1, b1 + e1, b1 + e); }

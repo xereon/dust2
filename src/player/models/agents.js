@@ -147,7 +147,10 @@ function headBump(th, r) {
   if (ax > 7.2) return 0;
   let b = 0;
   // brow ridge: a band with a bulge over each orbit, softer at the centre
-  b += 0.2 * G2(dx / 1.5) * G2((y - 67.45) / 0.34) + 0.1 * G2((ax - 1.1) / 0.5) * G2((y - 67.38) / 0.26);
+  b += 0.24 * G2(dx / 1.5) * G2((y - 67.45) / 0.34) + 0.14 * G2((ax - 1.1) / 0.5) * G2((y - 67.38) / 0.26);
+  // planes: a flat forehead plane, the side-of-face plane turning sharply at the cheekbone
+  b -= 0.08 * G2(dx / 2.2) * G2((y - 68.6) / 0.7) * (1 - G2(dx / 0.8));
+  b -= 0.1 * G2((ax - 2.6) / 0.5) * G2((y - 65.2) / 1.2);
   // nose: bridge rising from the glabella to the tip, narrow ridge, sharp under-tip
   const nt = Math.min(1, Math.max(0, (66.9 - y) / 1.65));
   const nw = 0.2 + 0.14 * nt;
@@ -155,12 +158,12 @@ function headBump(th, r) {
   b += (0.18 + 0.8 * nt * nt) * G2(dx / nw) * under * (y < 67.2 ? 1 : G2((y - 67.2) / 0.3));
   b += 0.3 * G2((ax - 0.4) / 0.16) * G2((y - 65.05) / 0.24);          // alae (nostril wings)
   // orbits: socket, eyeball, upper-lid crease, lower lid
-  b -= 0.42 * G2((ax - 1.12) / 0.46) * G2((y - 66.78) / 0.42);
-  b += 0.2 * G2((ax - 1.14) / 0.3) * G2((y - 66.72) / 0.19);
+  b -= 0.55 * G2((ax - 1.12) / 0.48) * G2((y - 66.8) / 0.44);
+  b += 0.26 * G2((ax - 1.14) / 0.3) * G2((y - 66.72) / 0.19);
   b += 0.035 * G2((ax - 1.12) / 0.38) * G2((y - 66.97) / 0.05);
   b += 0.03 * G2((ax - 1.12) / 0.35) * G2((y - 66.5) / 0.06);
   // cheekbones + hollows beneath
-  b += 0.24 * G2((ax - 2.0) / 0.6) * G2((y - 65.85) / 0.45);
+  b += 0.3 * G2((ax - 2.0) / 0.55) * G2((y - 65.85) / 0.42);
   b -= 0.12 * G2((ax - 2.15) / 0.55) * G2((y - 64.55) / 0.5);
   // muzzle round the mouth, philtrum groove, lips and the mouth line
   b += 0.16 * G2(dx / 1.05) * G2((y - 64.0) / 0.62);
