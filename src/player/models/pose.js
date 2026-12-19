@@ -305,11 +305,17 @@ export class Animator {
     const brP = breath * 0.8;
     this._local(BONE.spine1, ay * spineYaw[0] - swing * 5.5 + bl * 0.28, p * spinePitch[0] + leanF * 0.25 + brP * 0.3, -sideLean * 0.5);
     this._local(BONE.spine2, ay * spineYaw[1] - swing * 1.5 + bl * 0.33, p * spinePitch[1] + leanF * 0.15 - brP * 0.2, -sideLean * 0.3);
-    this._local(BONE.chest, ay * spineYaw[2] + bl * 0.39, p * spinePitch[2] - rec * 2.5 - brP * 0.4 - this.duck * 3, 0);
+    // running: shoulders counter-rotate against the hips (+-8 deg at full run), the neck takes most
+    // of it back so the head keeps the aim; the head nods a beat behind the pelvis bob
+    const runW = runB * m * (1 - this.plant);
+    const twist = -swing * 8 * runW;
+    this._local(BONE.chest, ay * spineYaw[2] + bl * 0.39 + twist, p * spinePitch[2] - rec * 2.5 - brP * 0.4 - this.duck * 3, -swing * 1.5 * runW);
     const spineSumP = p * (spinePitch[0] + spinePitch[1] + spinePitch[2]) + leanF * 0.6 + leanF * 0.4 - rec * 2.5 - this.duck * 3;
-    const headP = p - spineSumP;
-    this._local(BONE.neck, ay * 0.12 - blade * 0.55, headP * 0.45, 0);
-    this._local(BONE.head, ay * 0.1 - blade * 0.45 + this.sv.headYaw * (1 - m), headP * 0.55 + rec * 1.5, this.sv.headRoll * (1 - m * 0.7));
+    const nod = runW * (2.2 * Math.cos(4 * Math.PI * (this.phase - stance / 2) - 0.9) - 1.0);
+    const headP = p - spineSumP + nod;
+    this._local(BONE.neck, ay * 0.12 - blade * 0.55 - twist * 0.65, headP * 0.45, swing * 1.2 * runW);
+    this._local(BONE.head, ay * 0.1 - blade * 0.45 - twist * 0.3 + this.sv.headYaw * (1 - m), headP * 0.55 + rec * 1.5, this.sv.headRoll * (1 - m * 0.7) + swing * 1.0 * runW);
+    this._runW = runW; this._swing = swing;
 
     // weapon / held item placement
     this._placeHold(this.kind, ay, p, _v[1], _q[0], dt, ent);
@@ -447,13 +453,33 @@ export class Animator {
       if (tgt) lG.lerp(tgt, w);
     }
     qFromXY(_q[4], lX, lY).multiply(HANDINV.L);
+    // running while not engaged: the off hand lets go and swings against the legs (elbow bent,
+    // loose fist at the waist), the opposite phase to the left leg
+    let wRun = (this._runW || 0) * this.ready * (kind === 'c4' || kind === 'nade' ? 0 : 0.95);
+    if (this.reloadT >= 0) wRun = 0;
+    let poleRun = null;
+    if (wRun > 0.01) {
+      const sw = this._swing || 0;
+      const yawQ = _q[5].setFromAxisAngle(AY, ay * DEG);
+      // fist travels from beside the hip (back) to in front of the belly (forward, rising)
+      // (kept ~15" from the shoulder: elbow near 90 deg, upper arm swinging, forearm forward)
+      const tgt = _v[11].set(8.0 + 5.0 * sw, 3.5 + 2.5 * sw, -7.4 + 0.8 * Math.max(0, sw)).applyQuaternion(yawQ).add(Pm[BONE.pelvis]);
+      lG.lerp(tgt, wRun);
+      const fx = _v[12].set(0.55 - 0.35 * sw, -0.8, 0.15).normalize().applyQuaternion(yawQ);
+      const fy = _v[13].set(0.85, 0.5, 0.1).applyQuaternion(yawQ);
+      _q[6].copy(qFromXY(_q[7], fx, fy).multiply(HANDINV.L));
+      _q[4].slerp(_q[6], wRun);
+      poleRun = _v[15].set(-1, -0.45, -0.3).applyQuaternion(yawQ);
+    }
     // clavicles shrug toward the targets
     this._clav('R', rG);
     this._clav('L', lG);
     // IK
     const RD = READY[kind], rw = RD?.poleR ? Math.min(1, this.ready) : 0;
     this._armIK('R', rG, _q[3], _v[14].copy(H.poleR).lerp(RD?.poleR || H.poleR, rw).applyQuaternion(qYZ(_q[5], ay, 0)));
-    this._armIK('L', lG, _q[4], _v[14].copy(H.poleL).lerp(RD?.poleL || H.poleL, rw).applyQuaternion(qYZ(_q[5], ay, 0)));
+    const poleL = _v[14].copy(H.poleL).lerp(RD?.poleL || H.poleL, rw).applyQuaternion(qYZ(_q[5], ay, 0));
+    if (poleRun) poleL.lerp(poleRun, wRun);
+    this._armIK('L', lG, _q[4], poleL);
     this.holdQuat.copy(_q[3]);
   }
 

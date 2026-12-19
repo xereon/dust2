@@ -15,11 +15,24 @@ import { Animator, HOLDS, holdKind } from './models/pose.js';
 import { makeHeldItem, vmAvailable } from './models/weapon.js';
 import { Ragdoll } from './models/ragdoll.js';
 import { createHitboxSet, poseHitboxes, debugDrawHitboxes, rayVsHitboxes } from './hitboxes.js';
+import { humanReady, humanAssets, humanVariants, humanMaterial } from './models/human.js';
 export { rayVsHitboxes };
 
 defCvar('r_drawhitboxes', 0, 0, 1, 'draw character hitbox capsules');
 defCvar('r_character_async_bake', 0, 0, 1, 'bake agent textures time-sliced (shows vertex paint meanwhile)');
 defCvar('r_character_lod_dist', 1500, 200, 8000, 'distance where agents switch to the low LOD');
+// character model path: "classic" (procedural agents) or "human" (MakeHuman-based bodies). The
+// classic path is the default and the automatic fallback if the human assets fail to load.
+defCvar('cl_charmodel', 'classic', 0, 0, 'character model: classic | human');
+try {
+  const q = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('cl_charmodel') : null;
+  if (q === 'human' || q === 'classic') World.cvar.cl_charmodel = q;
+} catch (err) { /* no location */ }
+/** Resolves once the optional human bodies are loaded (null if unavailable). */
+export function characterHumanReady() { return humanReady(); }
+if (World.cvar.cl_charmodel === 'human') humanReady();
+World.on?.('cvar', (e) => { if (e?.name === 'cl_charmodel' && e.value === 'human') humanReady(); });
+const useHuman = (opt) => (opt?.model ?? World.cvar.cl_charmodel) === 'human' && !!humanAssets();
 
 const DEG = Math.PI / 180;
 const IDENT = new THREE.Matrix4();
@@ -62,6 +75,12 @@ function teamAssets(team) {
     const out = new Array(mb.pos.length / 3);
     for (const is of mb.islands) for (let k = is.vStart; k < is.vEnd; k++) out[k] = is.part.name;
     return out;
+  });
+  // per-vertex scanned-detail class (0 none, 1 linen, 2 hessian/cordura, 3 twill/canvas, 4 leather)
+  partNames.forEach((names, lod) => {
+    const cls = new Float32Array(names.length);
+    for (let i = 0; i < names.length; i++) cls[i] = clothClass(key, names[i] || '');
+    geo[lod].setAttribute('agCls', new THREE.BufferAttribute(cls, 1));
   });
   // physical: a soft fabric sheen at grazing angles (most of an agent is cloth)
   const material = new THREE.MeshPhysicalMaterial({
@@ -127,26 +146,110 @@ function weaveNormal() {
   return weaveTex;
 }
 
+/** Scanned-detail class of a part (see agCls). Team-aware: Raider straps are leather, Warden webbing is cordura. */
+function clothClass(team, n) {
+  if (team === 'T') {
+    if (/^(shirt|sleeve|skirt|hips|leg_|cargo)/.test(n)) return 1;
+    if (/^(scarf|wrap|sash)/.test(n)) return 2;
+    if (/^(rig$|rig_pouch|hip_pouch)/.test(n)) return 3;
+    if (/^(belt$|harness$|sheath|holster$|boot|kneepad|kneestrap|goggle_strap|flask|sling$|glove)/.test(n)) return 4;
+    return 0;
+  }
+  if (/^(shirt|sleeve|collar|epaulette|hips|leg_|cargo|cap$|cap_brim)/.test(n)) return 3;
+  if (/^(plates|cummerbund|pc_strap|id_panel|mag_pouch|belt_pouch|belt$|sling$|kneestrap)/.test(n)) return 2;
+  if (/^(boot|glove)/.test(n)) return 4;
+  return 0;
+}
+
+// CC0 scans (assets/CREDITS.md), packed RG = normal XY, B = high-passed albedo detail. Tile
+// sizes in inches. Loaded lazily in the browser; until then (or headless) the procedural weave
+// stands in and `agScanOn` stays 0, so nothing depends on the download.
+const SCANS = [['linen', 10.0], ['hessian', 8.0], ['twill', 7.0], ['leather', 12.0]];   // weave scaled up ~3x so it reads at 1080p play distances
+const scanU = { agScan0: { value: null }, agScan1: { value: null }, agScan2: { value: null }, agScan3: { value: null }, agScanOn: { value: 0 } };
+let scansRequested = false, scansDone = null, scansResolve = null;
+/** Resolves once the scanned cloth details have loaded (or failed: procedural fallback). */
+export function characterScansReady() { requestScans(); return scansDone; }
+function requestScans() {
+  if (scansRequested) return;
+  scansRequested = true;
+  scansDone = new Promise((r) => { scansResolve = r; });
+  const ph = weaveNormal();
+  SCANS.forEach((_, i) => { scanU['agScan' + i].value = ph; });
+  if (typeof document === 'undefined' || typeof Image === 'undefined') { scansResolve(false); return; }
+  try {
+    const loader = new THREE.TextureLoader();
+    let left = SCANS.length, failed = false;
+    const done = () => { if (--left === 0) { if (!failed) scanU.agScanOn.value = 1; scansResolve(!failed); } };
+    SCANS.forEach(([name], i) => {
+      const url = new URL(`../../assets/textures/char/${name}_nd.jpg`, import.meta.url).href;
+      loader.load(url, (t) => {
+        t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.NoColorSpace;
+        t.anisotropy = 8; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter;
+        t.needsUpdate = true;
+        scanU['agScan' + i].value = t;
+        done();
+      }, undefined, () => { failed = true; done(); });   // keep the procedural weave
+    });
+  } catch (err) { scansResolve(false); }
+}
+
 function skinShading(m) {
   const agWeave = { value: weaveNormal() };
+  requestScans();
   m.onBeforeCompile = (sh) => {
     sh.uniforms.agWeave = agWeave;
+    Object.assign(sh.uniforms, scanU);
+    const T = SCANS.map(([, s]) => (1 / s).toFixed(4));
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec2 agLocal;\nvarying vec2 vAgLocal;')
-      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvAgLocal = agLocal;');
+      .replace('#include <common>', '#include <common>\nattribute vec2 agLocal;\nattribute float agCls;\nvarying vec2 vAgLocal;\nvarying float vAgCls;')
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvAgLocal = agLocal;\nvAgCls = agCls;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D agWeave;\nvarying vec2 vAgLocal;')
+      .replace('#include <common>', `#include <common>
+uniform sampler2D agWeave, agScan0, agScan1, agScan2, agScan3;
+uniform float agScanOn;
+varying vec2 vAgLocal;
+varying float vAgCls;
+// scanned detail for this fragment's class: xy = normal, z = albedo detail (0.5 neutral)
+vec3 agScan( vec2 p, out float tileK ) {
+  float c = floor( vAgCls + 0.5 );
+  tileK = 0.0;
+  if ( c < 0.5 || agScanOn < 0.5 ) return vec3( 0.5, 0.5, 0.5 );
+  vec2 q; vec4 s;
+  if ( c < 1.5 ) { q = p * ${T[0]}; s = texture2D( agScan0, q ); }
+  else if ( c < 2.5 ) { q = p * ${T[1]}; s = texture2D( agScan1, q ); }
+  else if ( c < 3.5 ) { q = p * ${T[2]}; s = texture2D( agScan2, q ); }
+  else { q = p * ${T[3]}; s = texture2D( agScan3, q ); }
+  tileK = c;
+  return s.xyz;
+}`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+  {
+    float agK; vec3 agS = agScan( vAgLocal, agK );
+    // scanned albedo detail (weave/grain/scuffs), fading out with screen-space density so far
+    // agents keep their atlas tone instead of a grey moire average
+    float agFade = 1.0 - smoothstep( 0.6, 2.4, length( fwidth( vAgLocal ) ) );
+    float agAmp = agK > 3.5 ? 0.4 : 0.45;
+    diffuseColor.rgb *= 1.0 + ( agS.z - 0.5 ) * 2.0 * agAmp * agFade * step( 0.5, agK );
+  }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 #if defined( USE_NORMALMAP_TANGENTSPACE ) && defined( USE_ROUGHNESSMAP )
   {
-    // cloth weave detail: only where the atlas says rough, non-metal, non-skin (i.e. fabric)
     vec4 agO = texture2D( roughnessMap, vRoughnessMapUv );
-    float agCloth = ( 1.0 - agO.b ) * ( 1.0 - agO.a ) * smoothstep( 0.72, 0.86, agO.g );
-    if ( agCloth > 0.01 ) {
-      vec2 agUV = vAgLocal / 0.66;
-      vec3 agN = texture2D( agWeave, agUV ).xyz * 2.0 - 1.0;
-      mat3 agTBN = getTangentFrame( - vViewPosition, normal, agUV );
-      normal = normalize( normal + agTBN * vec3( agN.xy * 0.55 * agCloth, 0.0 ) );
+    float agK; vec3 agS = agScan( vAgLocal, agK );
+    if ( agK > 0.5 ) {
+      // scanned fabric / leather normal on its own island-local tiling (CC0 scans)
+      float agStr = agK > 3.5 ? 1.1 : 1.5;
+      mat3 agTBN = getTangentFrame( - vViewPosition, normal, vAgLocal );
+      normal = normalize( normal + agTBN * vec3( ( agS.xy * 2.0 - 1.0 ) * agStr * ( 1.0 - agO.b ), 0.0 ) );
+    } else {
+      // procedural weave fallback: only where the atlas says rough, non-metal, non-skin (fabric)
+      float agCloth = ( 1.0 - agO.b ) * ( 1.0 - agO.a ) * smoothstep( 0.72, 0.86, agO.g );
+      if ( agCloth > 0.01 && agScanOn < 0.5 ) {
+        vec2 agUV = vAgLocal / 0.66;
+        vec3 agN = texture2D( agWeave, agUV ).xyz * 2.0 - 1.0;
+        mat3 agTBN = getTangentFrame( - vViewPosition, normal, agUV );
+        normal = normalize( normal + agTBN * vec3( agN.xy * 0.55 * agCloth, 0.0 ) );
+      }
     }
   }
 #endif`);
@@ -163,7 +266,7 @@ function skinShading(m) {
       float ndl = dot( geometryNormal, agL.direction );
       float wrap = max( 0.0, ( ndl + 0.45 ) / 1.45 ) - max( 0.0, ndl );
       float back = pow( clamp( 1.0 - abs( dot( geometryNormal, geometryViewDir ) ), 0.0, 1.0 ), 3.0 ) * max( 0.0, -ndl * 0.5 + 0.5 );
-      reflectedLight.directDiffuse += agSSS * agC * material.diffuseColor * vec3( 1.0, 0.5, 0.36 ) * ( wrap * 0.3 + back * 0.12 );
+      reflectedLight.directDiffuse += agSSS * agC * material.diffuseColor * vec3( 1.0, 0.46, 0.32 ) * ( wrap * 0.42 + back * 0.16 );
     }
     {
       // silhouette rim, kept subtle (<= 0.15 of the light) and tinted from the sky, never the
@@ -186,7 +289,7 @@ function skinShading(m) {
   }
 #endif`);
   };
-  m.customProgramCacheKey = () => 'agentSkin3';
+  m.customProgramCacheKey = () => 'agentSkin4';
 }
 
 /**
@@ -247,7 +350,7 @@ const _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Qua
 const _rootQ = new THREE.Quaternion(), _Y = new THREE.Vector3(0, 1, 0);
 
 class CharacterModel {
-  constructor(team, variant) {
+  constructor(team, variant, opt) {
     hookEvents();
     const A = teamAssets(team);
     this._isAgent = true;
@@ -260,8 +363,18 @@ class CharacterModel {
     this.bones = bones; this.skeleton = skeleton;
     for (const b of V.def.hide || []) if (BONE[b] !== undefined) bones[BONE[b]].scale.setScalar(1e-4);
     this.root.add(root);
-    this.meshes = V.geo.map((g, lod) => {
-      const m = new THREE.SkinnedMesh(g, A.material);
+    // optional MakeHuman body (same skeleton, animation, hitboxes and held items)
+    let geos = V.geo, material = A.material;
+    this.human = false;
+    if (useHuman(opt)) {
+      const hv = humanVariants(this.team);
+      if (hv.length) {
+        const pick = hv[(variant ?? this.variant) % hv.length];
+        geos = pick.geo; material = humanMaterial(); this.human = true; this.humanName = pick.name;
+      }
+    }
+    this.meshes = geos.map((g, lod) => {
+      const m = new THREE.SkinnedMesh(g, material);
       m.bind(skeleton, IDENT);
       m.castShadow = true; m.receiveShadow = true;
       m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 36, 0), 52);
@@ -365,6 +478,6 @@ class CharacterModel {
   }
 }
 
-export function createCharacterModel(team = 'T', variant) {
-  return new CharacterModel(team, variant);
+export function createCharacterModel(team = 'T', variant, opt) {
+  return new CharacterModel(team, variant, opt);
 }

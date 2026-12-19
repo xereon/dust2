@@ -107,9 +107,12 @@ async function main() {
     await Wm.preloadWorldModels?.();
   }
   await C.characterReady?.('T'); await C.characterReady?.('CT');
+  const scans = await Promise.race([C.characterScansReady?.() ?? Promise.resolve(false), new Promise((r) => setTimeout(() => r('timeout'), 8000))]);
+  console.log('[charlab] scanned cloth detail:', scans);
+  if (Q.get('model') === 'human') console.log('[charlab] human bodies:', !!(await C.characterHumanReady?.()));
   const models = [];
   const add = (team, e, label) => {
-    const m = C.createCharacterModel(team, Q.has('variant') ? +Q.get('variant') : undefined);
+    const m = C.createCharacterModel(team, e.variant ?? (Q.has('variant') ? +Q.get('variant') : undefined), Q.has('model') ? { model: Q.get('model') } : undefined);
     e.team = team;
     scene.add(m.root);
     models.push({ m, e, label });
@@ -128,15 +131,44 @@ async function main() {
     add('T', ent({ origin: V(-16, 0, 0), yaw: -60, idle: true }));
     add('CT', ent({ origin: V(16, 0, 0), yaw: -120, idle: true }));
     camPos = V(0, 58, 118); camTarget = V(0, 54, 0); fov = 32;
+  } else if (view === 'body') {
+    // MakeHuman bodies on our skeleton: three faces per faction, idle with a rifle
+    ['T', 'CT'].forEach((team, ti) => [0, 1, 2].forEach((k) => {
+      add(team, ent({ origin: V((ti * 3 + k - 2.5) * 40, 0, 0), yaw: -90 + [0, 30, -30][k], idle: true, variant: k }));
+    }));
+    camPos = V(0, 44, 420); camTarget = V(0, 37, 0); fov = 30;
+  } else if (view === 'bodyclose') {
+    add('T', ent({ origin: V(-14, 0, 0), yaw: -70, idle: true, variant: 0 }));
+    add('CT', ent({ origin: V(14, 0, 0), yaw: -110, idle: true, variant: 0 }));
+    camPos = V(0, 60, 86); camTarget = V(0, 56, 0); fov = 32;
+  } else if (view === 'macro') {
+    // scanned cloth/leather detail check: chest + belt line of each faction from ~2 ft
+    add('T', ent({ origin: V(-11, 0, 0), yaw: -75, idle: true }));
+    add('CT', ent({ origin: V(11, 0, 0), yaw: -105, idle: true }));
+    camPos = V(0, 46, 44); camTarget = V(0, 44, 0); fov = 40;
+  } else if (view === 'tenm') {
+    // ~10 m (400 u) at a gameplay FOV: both factions, front and three-quarter
+    [['T', -90], ['T', -40], ['CT', -90], ['CT', -140]].forEach(([team, y], k) => add(team, ent({ origin: V((k - 1.5) * 40, 0, 0), yaw: y, idle: true })));
+    camPos = V(0, 64, 400); camTarget = V(0, 38, 0); fov = 50;
+  } else if (view === 'run') {
+    // relaxed run cycle, seen from the off-hand (left) side at staggered phases:
+    // torso counter-twist, head nod, off-hand swing
+    const kinds = [null, null, { def: { slot: 'secondary' }, key: 'glock' }, { def: { slot: 'knife' }, key: 'knife' }];
+    ['T', 'CT'].forEach((team, ti) => kinds.forEach((act, k) => {
+      const e = ent({ origin: V((ti * 4 + k - 3.5) * 46, 0, 0), yaw: 180, velocity: V(-250, 0, 0), fixed: true, ...(act ? { active: act } : {}) });
+      const m = add(team, e, '');
+      for (let s = 0; s < (ti * 4 + k) * 5; s++) m.update(e, 1 / 60);
+    }));
+    camPos = V(0, 50, 470); camTarget = V(0, 36, 0); fov = 28;
   } else if (view === 'action') {
     const poses = [
       ['T', { velocity: V(0, 0, 0), duckAmount: 1, ducking: true }, 'crouch'],
-      ['T', { velocity: V(250, 0, 0), yaw: 0, engaged: true }, 'run'],
+      ['T', { velocity: V(250, 0, 0), yaw: 0 }, 'run'],
       ['T', { pitch: -60, engaged: true }, 'aim up'],
       ['T', { pitch: 55, engaged: true }, 'aim down'],
       ['CT', { active: { def: { slot: 'secondary' }, key: 'usp' } }, 'pistol'],
       ['CT', { velocity: V(0, 0, -130), yaw: 0 }, 'walk strafe'],
-      ['CT', { active: { def: { slot: 'knife' }, key: 'knife' }, velocity: V(160, 0, 0) }, 'knife run'],
+      ['CT', { active: { def: { slot: 'knife' }, key: 'knife' }, velocity: V(250, 0, 0) }, 'knife run'],
       ['CT', { onGround: false, velocity: V(120, 150, 0) }, 'jump'],
     ];
     poses.forEach(([team, o, label], k) => {
@@ -210,6 +242,7 @@ async function main() {
   const ri = renderer.info.render;
   lbl.textContent = `view=${view}  build ${buildMs.toFixed(0)}ms  calls ${ri.calls} tris ${ri.triangles}  T ${info?.tris?.join('/')} CT ${infoCT?.tris?.join('/')}`;
   if (Q.has('nolabel')) lbl.textContent = '';
+  window.__charlab = { C, scene, renderer };
   window.__READY = true;
 }
 main().catch((e) => { console.error(e); window.__BOOT_ERROR = String(e.stack || e); });

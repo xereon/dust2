@@ -72,7 +72,7 @@ function facePaint(o) {
     const flush = Math.exp(-(((aa - 0.62) / 0.3) ** 2)) * Math.exp(-(((y - 65.3) / 0.9) ** 2))
       + 0.8 * Math.exp(-((a / 0.16) ** 2)) * Math.exp(-(((y - 65.3) / 0.6) ** 2))
       + 0.7 * Math.exp(-(((aa - 1.62) / 0.15) ** 2)) * Math.exp(-(((y - 66) / 0.9) ** 2));
-    ctx.r *= 1 + flush * 0.07; ctx.g *= 1 - flush * 0.035; ctx.b *= 1 - flush * 0.05;
+    ctx.r *= 1 + flush * 0.04; ctx.g *= 1 - flush * 0.02; ctx.b *= 1 - flush * 0.03;
     const under = Math.exp(-(((aa - 0.3) / 0.2) ** 2)) * Math.exp(-(((y - 66.25) / 0.22) ** 2));
     ctx.r *= 1 - under * 0.1; ctx.g *= 1 - under * 0.1; ctx.b *= 1 - under * 0.05;
     {
@@ -81,12 +81,17 @@ function facePaint(o) {
       // cheekbone, temples and the jaw underside darker; brow ridge, nose bridge and the top of
       // the cheekbone a touch lighter
       const G = (v, c, w) => Math.exp(-(((v - c) / w) ** 2));
-      const orbit = G(aa, 0.3, 0.2) * G(y, 66.75, 0.42);
+      // eye-socket AO: a broad soft pool under the brow (reads as two dark sockets at 10 m)
+      const orbit = G(aa, 0.3, 0.24) * G(y, 66.7, 0.5);
+      const orbitIn = G(aa, 0.18, 0.08) * G(y, 66.85, 0.3);          // deepest at the inner corner
       const hollow = G(aa, 0.72, 0.2) * G(y, 64.6, 0.55);
       const temple = G(aa, 1.15, 0.18) * G(y, 67.2, 0.6);
       const jawU = sstep(63.3, 62.4, y) * (aa < 1.3 ? 1 : 0);
-      const ridge = G(aa, 0.3, 0.32) * G(y, 67.4, 0.22) + G(a, 0, 0.07) * G(y, 66.0, 0.6) * 0.8 + G(aa, 0.62, 0.17) * G(y, 65.75, 0.3) * 0.7;
-      const dk = 1 - 0.2 * orbit - 0.13 * hollow - 0.1 * temple - 0.14 * jawU + 0.07 * ridge;
+      const underNose = G(a, 0, 0.1) * G(y, 64.75, 0.18);
+      const sideNose = G(aa, 0.13, 0.05) * G(y, 65.7, 0.6);
+      const ridge = G(aa, 0.3, 0.32) * G(y, 67.45, 0.2) + G(a, 0, 0.05) * G(y, 66.0, 0.65) * 0.9 + G(aa, 0.62, 0.17) * G(y, 65.75, 0.3) * 0.8;
+      const dk = 1 - 0.34 * orbit - 0.16 * orbitIn - 0.17 * hollow - 0.1 * temple - 0.16 * jawU - 0.25 * underNose - 0.14 * sideNose + 0.12 * ridge;
+      ctx.occ = Math.min(ctx.occ ?? 1, 1 - 0.3 * orbit - 0.2 * underNose);
       ctx.r *= dk; ctx.g *= dk * (1 - 0.02 * orbit); ctx.b *= dk * (1 - 0.01 * orbit);
     }
     ctx.rough = 0.48 + n * 0.08 - Math.exp(-((a / 0.2) ** 2)) * Math.exp(-(((y - 65.6) / 0.8) ** 2)) * 0.12; // oily T-zone
@@ -671,6 +676,28 @@ function shell(mb, R, hc, rx, ry, rz, lat0, skin, o = {}) {
   return pt;
 }
 
+/**
+ * Rifle sling: a thick webbing strap from the left shoulder blade, over the left shoulder, across
+ * the chest to the right hip, with a slider buckle. `off` clears whatever vest/rig is under it.
+ */
+function sling(mb, H, S, off, hwPaint, band = 0) {
+  const { torsoSkin } = H;
+  const skin = (p) => torsoSkin(V(p.x, Math.min(Math.max(p.y, 43), 56), p.z));
+  mb.part('sling', S.strap, { group: 'core', data: { kind: 'sling' } });
+  const pts = [
+    H.torsoSurf(50.5, Math.PI - 0.85, off * 0.8).p, H.torsoSurf(55.5, Math.PI - 1.0, off * 0.75).p,
+    V(-0.9, 60.0, -4.9), V(1.6, 59.4, -4.7),
+    H.torsoSurf(54.2, 0.95, off).p, H.torsoSurf(50.2, 0.38, off).p, H.torsoSurf(46.6, -0.3, off).p,
+    H.torsoSurf(43.6, -0.95, off * 0.95).p, H.torsoSurf(41.8, -1.5, off * 0.9).p,
+  ];
+  // lift over the pouch row (band of y) so the strap rides on top of the gear, not through it
+  for (const q of pts) if (band && q.y > 44.8 && q.y < 52.2) { const n = V(q.x - 0.4, 0, q.z).normalize(); q.addScaledVector(n, band); }
+  mb.tube(pts, 0, 6, skin, { rect: [0.62, 0.17], n: 8, smooth: 3, up: V(0, 1, 0) });
+  mb.part('sling_hw', hwPaint, { group: 'core' });
+  const [c, q] = onTorso(H, 50.2, 0.38, off + band, 0.12);
+  mb.rbox(c, V(0.12, 0.42, 0.72), 0.06, q.multiply(new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), 0.75)), skin(c), { seg: 1 });
+}
+
 // ---- RAIDER gear -----------------------------------------------------------------------------------
 function raiderGear(mb, R, H) {
   const { BONE, torsoSkin, rigid } = H;
@@ -681,15 +708,22 @@ function raiderGear(mb, R, H) {
   // long shirt skirt: A-line from the waist to above the knee, follows the thighs below
   mb.part('skirt', S.shirt, { group: 'core', data: { kind: 'skirt' } });
   const skirtSkin = (p) => {
-    const t = clamp01((40.5 - p.y) / 12) ** 1.2 * 0.85;
+    const t = clamp01((40.5 - p.y) / 12) ** 0.9 * 0.92;   // follows the thighs (no trouser poke-through)
     const s = sstep(-2.6, 2.6, p.z);
     return [[BONE.pelvis, 1 - t], [BONE.thigh_L, t * (1 - s)], [BONE.thigh_R, t * s]];
   };
   const sk = (y, rf, rb, rs, n = 2.3) => ({ c: V(0, y, 0), t: V(0, -1, 0), f: V(1, 0, 0), rf, rb, rl: rs, rr: rs, n });
   mb.loft([
-    sk(43.2, 4.4, 4.6, 6.75, 2.4), sk(40.6, 4.95, 5.25, 7.65), sk(37.5, 5.45, 5.85, 8.9),
-    sk(33.5, 5.75, 6.15, 9.45), sk(29.5, 5.95, 6.35, 9.6), sk(26.4, 6.05, 6.45, 9.7), sk(26.1, 5.7, 6.1, 9.35),
+    sk(43.2, 4.4, 4.6, 6.75, 2.4), sk(40.6, 4.95, 5.25, 7.65), sk(37.5, 5.75, 6.0, 9.0),
+    sk(33.5, 6.25, 6.35, 9.6), sk(29.5, 6.5, 6.55, 9.8), sk(26.4, 6.6, 6.65, 9.9), sk(26.1, 6.25, 6.3, 9.55),
   ], R.torsoU, skirtSkin, { sub: R.sub, seam: Math.PI });
+  // turned-and-stitched hem: a rolled edge with real thickness so the skirt reads as cloth, not
+  // a lamp shade; slightly uneven (heavier at the back where it has been sat on)
+  {
+    const hem = ringPts(26.25, 6.43, 6.48, 9.72, 2.3, 0.0, 48);
+    hem.forEach((q, k) => { q.y += 0.12 * Math.sin(k * 0.9) - (q.x < 0 ? 0.15 : 0); });
+    mb.tube(hem, (t) => 0.3 + 0.04 * Math.sin(t * 40), 6, skirtSkin, { closed: true });
+  }
 
   // wide cloth sash (variant accent) + leather belt with a pouch and a sheathed blade
   mb.part('sash', S.sash, { group: 'core', data: { kind: 'sash' } });
@@ -709,6 +743,18 @@ function raiderGear(mb, R, H) {
   mb.rbox(V(-1.8, 38.2, 8.35), V(1.1, 1.9, 1.5), 0.45, new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 1.3, 0.08)), rigid('pelvis'), { seg: R.boxSeg });
   mb.part('sheath', S.belt, { group: 'core' });
   mb.rbox(V(-4.6, 36.2, 6.4), V(0.45, 3.4, 0.95), 0.4, new THREE.Quaternion().setFromEuler(new THREE.Euler(0.15, 0.9, -0.35)), rigid('pelvis'), { seg: 1, taper: 0.4 });
+  // leather pistol holster on the right hip: body, covering flap with a stud, belt loop
+  mb.part('holster', S.belt, { group: 'core', data: { kind: 'holster' } });
+  {
+    const hq = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.12, 0.25, -0.1));
+    const hb = V(0.3, 35.0, 7.25);
+    mb.rbox(hb, V(1.25, 3.1, 0.62), 0.38, hq, rigid('pelvis'), { seg: 2, taper: 0.35 });
+    mb.rbox(hb.clone().add(V(0.05, 2.35, 0.32)), V(1.3, 1.0, 0.16), 0.12, hq, rigid('pelvis'), { seg: 1, bend: 0.1 });
+    mb.rbox(hb.clone().add(V(0, 3.35, -0.25)), V(0.7, 0.75, 0.12), 0.06, hq, rigid('pelvis'), { seg: 1 });
+    mb.part('holster_hw', S.metal, { group: 'core' });
+    mb.ellipsoid(hb.clone().add(V(0.05, 1.6, 0.52)), V(0.17, 0.17, 0.09), null, 8, 4, rigid('pelvis'), {});
+  }
+  sling(mb, H, S, 1.55, S.metal, 1.25);
 
   // canvas chest rig: one row of four magazine pouches with leather flaps
   mb.part('rig', S.canvas, { group: 'core', data: { kind: 'rig' } });
@@ -758,6 +804,14 @@ function raiderGear(mb, R, H) {
       pts2.push(wpt(th, la, V(0, 0, 0)));
     }
     mb.tube(pts2, (t) => 0.3 * Math.sqrt(Math.max(0.05, 1 - (2 * t - 1) ** 6)), 6, hs, { smooth: 2 });
+    // rolled lower edge of the wrap round the back and sides: real thickness where it meets
+    // the head/veil, so the wrap reads as a separate layer of cloth, not a painted skull
+    const edge = [];
+    for (let k = 0; k <= 22; k++) {
+      const th = 1.25 + (k / 22) * (Math.PI * 2 - 2.5);
+      edge.push(wpt(th, lat0(th) + 0.03, V(0, 0, 0)).add(V(0, 0.05, 0)));
+    }
+    mb.tube(edge, (t) => 0.34 + 0.05 * Math.sin(t * 19), 6, hs, { smooth: 2 });
     // knot + tail at the back of the head falling to the left shoulder blade
     const kn = V(-3.6, 66.2, -1.4);
     mb.ellipsoid(kn, V(1.0, 1.0, 1.05), null, 10, 6, hs, {});
@@ -895,11 +949,21 @@ function wardenGear(mb, R, H) {
   mb.rbox(V(-2.8, 40.3, -7.3), V(0.85, 1.3, 1.2), 0.28, new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -1.9, 0)), rigid('pelvis'), { seg: R.boxSeg });
   mb.part('holster', S.polymerDark, { group: 'legR' });
   limbBox(mb, H, R, 'R', 't', 0.2, 1.45, 4.0, V(0.8, 3.0, 1.5), () => [[BONE.thigh_R, 1]], { r: 0.35 });
+  sling(mb, H, S, 2.0, S.polymerDark, 0.9);
 
   // headgear: peaked field cap (tog_head1) or open helmet with a short visor peak (tog_head2)
   const capSkin = [[BONE.tog_head1, 1]];
   mb.part('cap', S.cap, { group: 'head', data: { kind: 'cap' } });
-  shell(mb, R, V(1.05, 67.0, 0), 4.3, 4.55, 3.78, (th) => 0.33 + 0.05 * Math.cos(th), capSkin, { nv: 6, flatTop: true });
+  const capLat = (th) => 0.33 + 0.05 * Math.cos(th);
+  const cpt = shell(mb, R, V(1.05, 67.0, 0), 4.3, 4.55, 3.78, capLat, capSkin, { nv: 6, flatTop: true });
+  {
+    // band round the head opening: the cap is a separate fabric shell with a thick edge
+    const rim = [];
+    for (let k = 0; k < 36; k++) { const th = (k / 36) * Math.PI * 2; rim.push(cpt(th, capLat(th) + 0.02, V(0, 0, 0))); }
+    mb.tube(rim, 0.2, 5, capSkin, { closed: true });
+    // crown button
+    mb.ellipsoid(cpt(0, Math.PI / 2, V(0, 0, 0)).add(V(0, 0.05, 0)), V(0.32, 0.14, 0.32), null, 10, 4, capSkin, {});
+  }
   mb.part('cap_brim', S.cap, { group: 'head', data: { kind: 'brim' } });
   mb.rbox(V(5.55, 68.45, 0), V(1.35, 0.07, 2.75), 0.06, new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -0.16, 'YXZ')), capSkin, { seg: 1, bend: 0.17, mid: 3 });
   const helmSkin = [[BONE.tog_head2, 1]];

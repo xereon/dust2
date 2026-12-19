@@ -1,0 +1,109 @@
+{
+ "version": 1,
+ "source": "MakeHuman 1.1 base mesh + default rig (CC0)",
+ "nv": 6824,
+ "variants": [
+  "T0",
+  "T1",
+  "T2",
+  "CT0",
+  "CT1",
+  "CT2"
+ ],
+ "attrs": {
+  "pos0": {
+   "off": 0,
+   "len": 20472,
+   "type": "Float32Array"
+  },
+  "nrm0": {
+   "off": 81888,
+   "len": 20472,
+   "type": "Float32Array"
+  },
+  "pos1": {
+   "off": 163776,
+   "len": 20472,
+   "type": "Float32Array"
+  },
+  "nrm1": {
+   "off": 245664,
+   "len": 20472,
+   "type": "Float32Array"
+  },
+  "pos2": {
+   "off": 327552,
+   "len": 20472,
+   "type": "Float32Array"
+  },
+  "nrm2": {
+   "off": 409440,
+   "len": 20472,
+   "type": "Float32Array"
+  },
+  "pos3": {
+   "off": 491328,
+   "len": 20472,
+   "type": "Float32Array"
+  },
+  "nrm3": {
+   "off": 573216,
+   "len": 20472,
+   "type": "Float32Array"
+  },
+  "pos4": {
+   "off": 655104,
+   "len": 20472,
+   "type": "Float32Array"
+  },
+  "nrm4": {
+   "off": 736992,
+   "len": 20472,
+   "type": "Float32Array"
+  },
+  "pos5": {
+   "off": 818880,
+   "len": 20472,
+   "type": "Float32Array"
+  },
+  "nrm5": {
+   "off": 900768,
+   "len": 20472,
+   "type": "Float32Array"
+  },
+  "uv": {
+   "off": 982656,
+   "len": 13648,
+   "type": "Float32Array"
+  },
+  "part": {
+   "off": 1037248,
+   "len": 6824,
+   "type": "Uint8Array"
+  },
+  "skinIndex": {
+   "off": 1044072,
+   "len": 27296,
+   "type": "Uint8Array"
+  },
+  "skinWeight": {
+   "off": 1071368,
+   "len": 27296,
+   "type": "Uint8Array"
+  },
+  "index0": {
+   "off": 1098664,
+   "len": 36840,
+   "type": "Uint16Array"
+  },
+  "index1": {
+   "off": 1172344,
+   "len": 13440,
+   "type": "Uint16Array"
+  }
+ },
+ "lods": [
+  12280,
+  4480
+ ]
+}
