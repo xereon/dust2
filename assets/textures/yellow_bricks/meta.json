@@ -1,0 +1,20 @@
+{
+ "id": "yellow_bricks",
+ "res": "1k",
+ "use": "tan brick",
+ "size_px": [
+  1024,
+  1024
+ ],
+ "dimensions_mm": [
+  2000,
+  2000
+ ],
+ "authors": [
+  "Rob Tuytel"
+ ],
+ "source": "https://polyhaven.com/a/yellow_bricks",
+ "license": "CC0 1.0",
+ "albedo_mean_lum_linear": 0.2818,
+ "height_mean": 0.66
+}

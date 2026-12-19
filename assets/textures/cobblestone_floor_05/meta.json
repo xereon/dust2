@@ -1,0 +1,20 @@
+{
+ "id": "cobblestone_floor_05",
+ "res": "1k",
+ "use": "cobbled lanes",
+ "size_px": [
+  1024,
+  1024
+ ],
+ "dimensions_mm": [
+  2000,
+  2000
+ ],
+ "authors": [
+  "Rob Tuytel"
+ ],
+ "source": "https://polyhaven.com/a/cobblestone_floor_05",
+ "license": "CC0 1.0",
+ "albedo_mean_lum_linear": 0.1704,
+ "height_mean": 0.66
+}

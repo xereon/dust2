@@ -1,0 +1,20 @@
+{
+ "id": "red_sandstone_pavement",
+ "res": "2k",
+ "use": "flagstone paving",
+ "size_px": [
+  2048,
+  2048
+ ],
+ "dimensions_mm": [
+  2150.0000953674316,
+  2150.0000953674316
+ ],
+ "authors": [
+  "Amal Kumar"
+ ],
+ "source": "https://polyhaven.com/a/red_sandstone_pavement",
+ "license": "CC0 1.0",
+ "albedo_mean_lum_linear": 0.1051,
+ "height_mean": 0.7
+}

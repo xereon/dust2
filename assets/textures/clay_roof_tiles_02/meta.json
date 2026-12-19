@@ -1,0 +1,20 @@
+{
+ "id": "clay_roof_tiles_02",
+ "res": "1k",
+ "use": "clay roof tiles",
+ "size_px": [
+  1024,
+  1024
+ ],
+ "dimensions_mm": [
+  2500,
+  2500
+ ],
+ "authors": [
+  "Amal Kumar"
+ ],
+ "source": "https://polyhaven.com/a/clay_roof_tiles_02",
+ "license": "CC0 1.0",
+ "albedo_mean_lum_linear": 0.1279,
+ "height_mean": 0.62
+}

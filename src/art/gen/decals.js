@@ -369,7 +369,7 @@ void surface(vec2 uv, inout Surf o) {
 export const DETAILS = {
   // lime plaster / render / concrete: sand grain, trowel micro-ridges, pinholes
   detail_grain: {
-    size: 512, world: 16, normal: 1.0, ao: 0.0, cavity: 0.0, seed: 6,
+    size: 512, world: 16, normal: 1.0, ao: 0.0, cavity: 0.0, seed: 6, albedoInAlpha: true,
     glsl: /* glsl */`
 void surface(vec2 uv, inout Surf o) {
   float g = fbmU(uv, 64.0, 3, 0.6, 1.0);
@@ -378,12 +378,15 @@ void surface(vec2 uv, inout Surf o) {
   vec4 ph = sparse(uv * 48.0, vec2(48.0), 0.35, 4.0);
   float pin = (1.0 - smoothstep(0.05, 0.16, ph.x)) * step(0.0, ph.y);
   o.h = 0.012 * g + 0.006 * gr + 0.006 * tro - 0.02 * pin;
+  // close-range albedo (normal-map alpha, 0.5 = neutral): sand grain, lime specks, pinholes
+  float sp = smoothstep(0.45, 0.8, gnU(uv, 220.0, 5.0));
+  o.col = vec3(clamp(0.5 + 0.2 * g + 0.12 * gr + 0.12 * sp - 0.28 * pin, 0.0, 1.0));
 }
 `,
   },
   // stone: pitting, crystalline grain, faint tooling
   detail_stone: {
-    size: 512, world: 24, normal: 1.0, ao: 0.0, cavity: 0.0, seed: 7,
+    size: 512, world: 24, normal: 1.0, ao: 0.0, cavity: 0.0, seed: 7, albedoInAlpha: true,
     glsl: /* glsl */`
 void surface(vec2 uv, inout Surf o) {
   float g = fbmU(uv, 48.0, 4, 0.6, 1.0);
@@ -391,6 +394,9 @@ void surface(vec2 uv, inout Surf o) {
   float pit = (1.0 - smoothstep(0.05, 0.3 * (0.6 + pt.y), pt.x)) * step(0.0, pt.y);
   vec2 w = worleyF1(uv * 90.0, vec2(90.0), 0.9, 3.0);
   o.h = 0.02 * g - 0.05 * pit + 0.005 * w.x;
+  // close-range albedo: crystalline grain, darker pits, faint shell flecks
+  float fl = smoothstep(0.55, 0.85, gnU(uv, 140.0, 6.0));
+  o.col = vec3(clamp(0.5 + 0.22 * g + 0.15 * (w.x - 0.4) + 0.1 * fl - 0.3 * pit, 0.0, 1.0));
 }
 `,
   },
@@ -409,13 +415,14 @@ void surface(vec2 uv, inout Surf o) {
   },
   // wood: fibres along u, pores, raised grain
   detail_fibre: {
-    size: 512, world: 24, normal: 1.0, ao: 0.0, cavity: 0.0, seed: 8,
+    size: 512, world: 24, normal: 1.0, ao: 0.0, cavity: 0.0, seed: 8, albedoInAlpha: true,
     glsl: /* glsl */`
 void surface(vec2 uv, inout Surf o) {
   float f = fbm(uv * vec2(6.0, 160.0), vec2(6.0, 160.0), 3, 0.55, 1.0);
   vec4 po = sparse(uv * vec2(24.0, 96.0), vec2(24.0, 96.0), 0.4, 2.0);
   float pore = (1.0 - smoothstep(0.05, 0.25, length(po.zw * vec2(0.25, 1.0)))) * step(0.0, po.y);
   o.h = 0.012 * f - 0.02 * pore + 0.004 * gnU(uv, 128.0, 3.0);
+  o.col = vec3(clamp(0.5 + 0.18 * f - 0.22 * pore, 0.0, 1.0));
 }
 `,
   },

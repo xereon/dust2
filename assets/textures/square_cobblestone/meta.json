@@ -1,0 +1,20 @@
+{
+ "id": "square_cobblestone",
+ "res": "2k",
+ "use": "worn paving setts",
+ "size_px": [
+  2048,
+  2048
+ ],
+ "dimensions_mm": [
+  2000,
+  2000
+ ],
+ "authors": [
+  "S\u01a1n Nguy\u1ec5n"
+ ],
+ "source": "https://polyhaven.com/a/square_cobblestone",
+ "license": "CC0 1.0",
+ "albedo_mean_lum_linear": 0.1217,
+ "height_mean": 0.68
+}

@@ -59,9 +59,11 @@ import { installPatch, atNoiseTexture, SHARED } from './antitile.js';
 import { bakeGround } from './groundfield.js';
 import { defCvar } from '../core/cvars.js';
 import { DEFS, DECALS, DETAIL, DETAILS, FALLBACK } from './gen/index.js';
+import { SCANNED, scanWorld } from './gen/scanned.js';
 import { LIB, LIB_GROUND, LIB_WOOD } from './gen/lib.js';
 
 const state = {
+  scans: new Map(), scanPending: new Map(), scanFailed: new Set(),
   renderer: null,
   promise: null,
   baked: new Map(),       // key -> { map, normalMap, orm, target }
@@ -81,6 +83,11 @@ defCvar('r_pom', 1, 0, 1, 'parallax occlusion mapping on stone/brick/adobe (high
 defCvar('r_pom_shadow', 1, 0, 1, 'parallax self-shadowing toward the sun');
 defCvar('r_pom_scale', 1, 0, 3, 'parallax depth multiplier');
 defCvar('r_mid', 1, 0, 2, 'R5 mid-scale pass: faint joint/edge relief (fades 8-15 m), +-8% macro albedo/roughness, Toksvig, matte floor 0.75 on plaster/stone');
+defCvar('r_scanned', World.params?.get?.('scanned') === '0' ? 0 : 1, 0, 1, 'photoscanned CC0 base layers (gen/scanned.js); 0 = procedural bake (live)');
+defCvar('r_wood2', 1, 0, 1, 'round-6 wood grain (irregular rings, grain normal, +-10% per plank); read at bake time');
+defCvar('r_detail_close', 1, 0, 1, 'round-6 close-range (<3 m) detail albedo + normal boost; 0 = previous look');
+defCvar('r_wear', 1, 0, 1, 'round-6 edge wear (texture arrises + wall tops / outer corners); 0 = previous look');
+defCvar('r_streaks', 1, 0, 1, 'round-6 water/dust streaks below sills, ledges, pipes; 0 = previous look');
 defCvar('r_grime', 1, 0, 1, 'world-space grime: dirt at wall feet, run-off, sand banks');
 
 const Q = () => World.quality || 'high';
@@ -192,6 +199,7 @@ function initBaker() {
 
 function prepare(j) {
   if (!j.fieldMat) {
+    j.def.defines = (World.cvar?.r_wood2 ?? 1) >= 0.5 ? '#define WOOD_V2\n' : '';
     j.canvasTex = drawCanvas(j.def, j.size);
     j.fieldMat = state.baker.fieldMaterial(j.def, j.size, j.canvasTex);
   }
@@ -261,10 +269,65 @@ function bakeOK(r, t) {
 
 // Bake one key now if possible (no-op before ready has set up the baker, or in Node).
 function ensure(key) {
+  if (wantScan(key)) { loadScan(key); return; }
+  ensureBake(key);
+}
+
+/** The procedural bake for a key (always used for layers, maps(), and as scan fallback). */
+function ensureBake(key) {
   if (state.baked.has(key) || !state.baker) return;
   const j = state.jobs.get(key);
   if (j) bakeJob(j);
 }
+
+// ---- photoscanned base layers (gen/scanned.js) -------------------------------------------
+const hasDOM = typeof document !== 'undefined' && typeof Image !== 'undefined';
+const scanOn = () => (World.cvar?.r_scanned ?? 1) >= 0.5;
+const wantScan = (key) => hasDOM && !!SCANNED[key] && scanOn() && !state.scanFailed.has(key);
+const scanSets = new Map();   // set name -> Promise<{ map, normalMap, orm }>
+
+function loadSet(set) {
+  if (scanSets.has(set)) return scanSets.get(set);
+  const base = `assets/textures/${set}/`;
+  const loader = new THREE.TextureLoader();
+  const one = (f, srgb) => new Promise((res, rej) => loader.load(base + f, (t) => {
+    t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = state.aniso || 8;
+    t.name = `scan:${set}/${f}`;
+    res(t);
+  }, undefined, () => rej(new Error(`${base}${f} failed to load`))));
+  const p = Promise.all([one('albedo.webp', true), one('normal.webp', false), one('orm.webp', false)])
+    .then(([map, normalMap, orm]) => ({ map, normalMap, orm }));
+  scanSets.set(set, p);
+  return p;
+}
+
+function loadScan(key) {
+  if (state.scans.has(key) || state.scanPending.has(key)) return state.scanPending.get(key);
+  const t0 = performance.now();
+  const p = loadSet(SCANNED[key].set).then((t) => {
+    state.scans.set(key, t);
+    state.stats.scanMs = Math.max(state.stats.scanMs || 0, +(performance.now() - t0).toFixed(1));
+    bindLate(key);
+  }).catch((e) => {
+    state.scanFailed.add(key);
+    Dbg.warn(`[TextureLib] scanned ${key}: ${e.message}; procedural fallback`);
+    ensureBake(key);
+  }).finally(() => state.scanPending.delete(key));
+  state.scanPending.set(key, p);
+  return p;
+}
+
+/** r_scanned flipped at runtime: rebind every scanned key (procedural bake when off). */
+function rescan() {
+  for (const key of Object.keys(SCANNED)) {
+    if (!state.byKey.has(key)) continue;
+    if (wantScan(key)) loadScan(key); else ensureBake(key);
+    bindLate(key);
+  }
+}
+World.on?.('cvar', (e) => { if (e?.name === 'r_scanned') rescan(); });
 
 async function generateAll() {
   const t0 = performance.now();
@@ -276,6 +339,9 @@ async function generateAll() {
   if (eager) for (const j of jobs) bakeJob(j);
   // anything requested before ready (e.g. material() at import time) bakes now
   for (const key of state.byKey.keys()) ensure(key);
+  if (state.scanPending.size) {
+    await Promise.race([Promise.allSettled([...state.scanPending.values()]), new Promise((r) => setTimeout(r, 20000))]);
+  }
   state.stats.ms = +(performance.now() - t0).toFixed(1);
   Dbg.log('[TextureLib] ready in', state.stats.ms, 'ms', state.stats.mode);
 }
@@ -320,7 +386,8 @@ function normOpts(opts) {
 }
 
 function applyMaps(m, key) {
-  const b = state.baked.get(key);
+  const sc = wantScan(key) ? state.scans.get(key) : null;
+  const b = sc || state.baked.get(key);
   const def = DEFS[key];
   if (!b || !def) return;
   m.map = b.map;
@@ -329,8 +396,16 @@ function applyMaps(m, key) {
   m.aoMap = b.orm;
   m.metalnessMap = def.metal ? b.orm : null;
   m.color.setHex(m.userData.tint ?? 0xffffff);
+  const u = m._atUniforms;
+  if (sc) {
+    const g = SCANNED[key].gain ?? 1;
+    const [r, gg, bl] = Array.isArray(g) ? g : [g, g, g];
+    m.color.multiply(_gain.setRGB(r, gg, bl));
+    if (u) u.atBase.value = m.userData.scanScale ?? 1;
+  } else if (u) u.atBase.value = 1;          // procedural: exactly the pre-scan sampling
   m.needsUpdate = true;
 }
+const _gain = new THREE.Color();
 
 function bindLate(key) {
   const set = state.byKey.get(key);
@@ -425,6 +500,7 @@ function createMaterial(key, o) {
       const lw = DEFS[o.layer.key].world;
       layer = { ...o.layer, scale: tileWorld / lw };
     }
+    if (SCANNED[key]) m.userData.scanScale = tileWorld / scanWorld(SCANNED[key]);
     const u = installPatch(m, {
       antiTile: (o.antiTile ?? !!def.antiTile) && !lowQ,   // 2 extra taps/map
       macro: o.macro != null ? [o.macro, o.macro * 0.4] : def.macro,
@@ -434,6 +510,7 @@ function createMaterial(key, o) {
       repeat: o.repeat,
       offset: o.offset,
       pom, detail, mid, layer, grime, paint: !!o.paint, dust: o.dust ?? def.dust,
+      wear: grime && ['plaster', 'rock', 'brick', 'concrete'].includes(def.surface) && !/polished|wet/.test(key),
       onGrime: requestGround,
     });
     if (detail) {
@@ -451,7 +528,7 @@ function createMaterial(key, o) {
     if (layer) {
       if (!state.layerUsers.has(layer.key)) state.layerUsers.set(layer.key, new Set());
       state.layerUsers.get(layer.key).add(u);
-      ensure(layer.key);
+      ensureBake(layer.key);
       bindLayer(u, layer.key);
     }
     applyMaps(m, key);
@@ -505,7 +582,7 @@ export const TextureLib = {
   },
 
   maps(key) {
-    ensure(key);
+    ensureBake(key);
     const b = state.baked.get(key);
     if (!b) return {};
     return {

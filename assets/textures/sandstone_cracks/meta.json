@@ -1,0 +1,20 @@
+{
+ "id": "sandstone_cracks",
+ "res": "1k",
+ "use": "adobe / cracked mud render",
+ "size_px": [
+  1024,
+  1024
+ ],
+ "dimensions_mm": [
+  2000,
+  2000
+ ],
+ "authors": [
+  "Rob Tuytel"
+ ],
+ "source": "https://polyhaven.com/a/sandstone_cracks",
+ "license": "CC0 1.0",
+ "albedo_mean_lum_linear": 0.4112,
+ "height_mean": 0.501
+}

@@ -13,3 +13,4 @@ node_modules/
 !assets/**/*.jpg
 !assets/**/*.jpeg
 !assets/**/*.webp
+__pycache__/

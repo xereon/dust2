@@ -71,6 +71,7 @@ const _sunFallback = new THREE.Vector3(0.55, 0.75, 0.42).normalize();
 const cvar = (k, d) => { const v = World.cvar?.[k]; return typeof v === 'number' ? v : d; };
 const _pomOn = new THREE.Vector4();
 const _grime = new THREE.Vector4();
+const _r6 = new THREE.Vector4();
 const _blank = new THREE.DataTexture(new Float32Array([-6e4, -6e4, 0, 0]), 1, 1, THREE.RGBAFormat, THREE.FloatType);
 _blank.needsUpdate = true;
 export const SHARED = {
@@ -84,6 +85,8 @@ export const SHARED = {
   // x on (ground field ready * r_grime), y feet dirt, z run-off, w drift against walls
   atGrime: { get value() { const g = SHARED.groundReady ? cvar('r_grime', 1) : 0; return _grime.set(g, 1, 1, 1); } },
   atMidOn: { get value() { return cvar('r_mid', 1); } },
+  // round-6 layers, each 0 = the previous look exactly: x close detail, y edge wear, z sill streaks
+  atR6: { get value() { return _r6.set(cvar('r_detail_close', 1), cvar('r_wear', 1), cvar('r_streaks', 1), 0); } },
   groundReady: false,
 };
 
@@ -100,6 +103,8 @@ varying vec4 vAtPaint;
 `;
 
 const FPARS = /* glsl */`
+uniform float atBase;   // base-map uv scale (scanned sets keep their real size; 1 = procedural)
+uniform vec4 atR6;      // round-6 switches: x r_detail_close, y r_wear, z r_streaks
 varying vec2 vAtUv;
 uniform sampler2D atNoise;
 uniform vec4 atCfg;     // x macro albedo, y macro roughness, z macro scale (per tile), w anti-tile scale
@@ -168,6 +173,7 @@ vec2 atUv;                       // final (parallax-shifted) uv every map is rea
 vec2 at_dx, at_dy, at_oa, at_ob;
 float at_w = 0.0, at_wraw = 0.0, at_macro = 0.0, at_macro8 = 0.0;
 vec2 at_mid = vec2(0.0);
+float at_detA = 0.0, at_wearT = 0.0;   // close-range detail albedo, texture-space arris wear
 float at_nvar = 0.0;   // normal variance for Toksvig-style roughness widening (AT_MID)
 vec4 at_orm = vec4(1.0);
 float at_pomShadow = 1.0;        // sun visibility from POM self-shadowing (folded into light 0)
@@ -246,9 +252,9 @@ void atSetup() {
 
 vec4 atSample(sampler2D t, vec2 uv) {
   #ifdef AT_ANTITILE
-    return mix(textureGrad(t, uv + at_oa, at_dx, at_dy), textureGrad(t, uv + at_ob, at_dx, at_dy), at_w);
+    return mix(textureGrad(t, (uv + at_oa) * atBase, at_dx * atBase, at_dy * atBase), textureGrad(t, (uv + at_ob) * atBase, at_dx * atBase, at_dy * atBase), at_w);
   #else
-    return textureGrad(t, uv, at_dx, at_dy);
+    return textureGrad(t, (uv) * atBase, at_dx * atBase, at_dy * atBase);
   #endif
 }
 vec4 atTex(sampler2D t) { return atSample(t, atUv); }
@@ -259,13 +265,17 @@ vec4 atTexN(sampler2D t) {
   vec4 n;
   #ifdef AT_ANTITILE
     float wn = smoothstep(0.42, 0.58, at_w);
-    n = mix(textureGrad(t, atUv + at_oa, at_dx, at_dy), textureGrad(t, atUv + at_ob, at_dx, at_dy), wn);
+    n = mix(textureGrad(t, (atUv + at_oa) * atBase, at_dx * atBase, at_dy * atBase), textureGrad(t, (atUv + at_ob) * atBase, at_dx * atBase, at_dy * atBase), wn);
   #else
-    n = textureGrad(t, atUv, at_dx, at_dy);
+    n = textureGrad(t, (atUv) * atBase, at_dx * atBase, at_dy * atBase);
   #endif
-  #if defined( AT_LAYER ) || defined( AT_DETAIL ) || defined( AT_PAINT ) || defined( AT_GRIME ) || defined( AT_MID )
+  #if defined( AT_LAYER ) || defined( AT_DETAIL ) || defined( AT_PAINT ) || defined( AT_GRIME ) || defined( AT_MID ) || defined( AT_WEAR )
   {
     vec3 v = n.xyz * 2.0 - 1.0;
+    #ifdef AT_WEAR
+      // worn arrises in the texture: steep base normal on an exposed (high-AO) texel = convex edge
+      at_wearT = smoothstep(0.22, 0.5, length(v.xy) / max(length(v), 0.05)) * smoothstep(0.8, 0.97, at_orm.r) * atR6.y;
+    #endif
     #ifdef AT_MID
     {
       // Toksvig: a mip-averaged (shortened) base normal means sub-pixel bumpiness -> rougher
@@ -283,9 +293,14 @@ vec4 atTexN(sampler2D t) {
     #endif
     #ifdef AT_DETAIL
     {
-      float df = atDetailCfg.y * (1.0 - smoothstep(atDetailCfg.z, atDetailCfg.w, length(vViewPosition))) * (1.0 - at_flat);
+      float dd = length(vViewPosition);
+      // round 6: within ~3 m the ~0.5 m detail also carries albedo and +0.25 normal (r_detail_close)
+      float close = (1.0 - smoothstep(60.0, 118.0, dd)) * atR6.x;
+      float df = (atDetailCfg.y * (1.0 - smoothstep(atDetailCfg.z, atDetailCfg.w, dd)) + 0.25 * close) * (1.0 - at_flat);
       if (df > 0.0) {
-        vec3 d = textureGrad(atDetail, atUv * atDetailCfg.x, at_dx * atDetailCfg.x, at_dy * atDetailCfg.x).xyz * 2.0 - 1.0;
+        vec4 d4 = textureGrad(atDetail, atUv * atDetailCfg.x, at_dx * atDetailCfg.x, at_dy * atDetailCfg.x);
+        vec3 d = d4.xyz * 2.0 - 1.0;
+        at_detA = (d4.a - 0.5) * 0.5 * close * (1.0 - at_flat);
         v = vec3(v.xy + d.xy * df, v.z);       // UDN blend
       }
     }
@@ -304,9 +319,9 @@ uniform vec3 atSun;    // world-space direction to the sun
 float atHeight(vec2 uv) {
   #ifdef AT_ANTITILE
     float wl = smoothstep(0.1, 0.9, at_wraw);
-    return mix(textureGrad(roughnessMap, uv + at_oa, at_dx, at_dy).a, textureGrad(roughnessMap, uv + at_ob, at_dx, at_dy).a, wl);
+    return mix(textureGrad(roughnessMap, (uv + at_oa) * atBase, at_dx * atBase, at_dy * atBase).a, textureGrad(roughnessMap, (uv + at_ob) * atBase, at_dx * atBase, at_dy * atBase).a, wl);
   #else
-    return textureGrad(roughnessMap, uv, at_dx, at_dy).a;
+    return textureGrad(roughnessMap, (uv) * atBase, at_dx * atBase, at_dy * atBase).a;
   #endif
 }
 // Steep parallax (linear search front-to-back, fewer layers when seen head-on) + binary
@@ -379,7 +394,7 @@ void atPOM() {
 float atFill(float m, float lo, float soft) { return smoothstep(-soft, soft, m * 1.6 - 0.8 + lo); }
 void atLayers(inout vec3 col) {
   float lo = 0.5 - at_orm.a;          // + in recesses
-  float layerM = 0.0, dust = 0.0, grime = 0.0, wet = 0.0, feet = 0.0, runs = 0.0, nz = 0.5;
+  float layerM = 0.0, dust = 0.0, grime = 0.0, wet = 0.0, feet = 0.0, runs = 0.0, nz = 0.5, wearW = 0.0;
   #ifdef AT_PAINT
     layerM = vAtPaint.r; dust = vAtPaint.g; grime = vAtPaint.b; wet = vAtPaint.a;
   #endif
@@ -407,6 +422,27 @@ void atLayers(inout vec3 col) {
       float s3 = texture2D(atNoise, vec2(along * 0.006, 0.37)).g;         // whole stretches stay clean
       runs = wall * atGrime.z * smoothstep(0.62, 0.85, 0.7 * s1 + 0.45 * s2) * smoothstep(0.35, 0.65, s3)
            * step(0.5, dTop) * (1.0 - smoothstep(0.0, len, dTop));
+      // round 6 (r_streaks): water / dust streaks hanging below sills, ledges, pipes, AC units:
+      // something protrudes from this face somewhere above us in the column just in front of it
+      if (atR6.z > 0.0) {
+        float dS = atGroundAt(wp.xz + n2 * 5.0).x - wp.y;
+        float lenS = 24.0 + 110.0 * s2 * s2 + 30.0 * s1;
+        float st = texture2D(atNoise, vec2(along * 0.11, wp.y * 0.0035)).g;
+        float sill = step(1.0, dS) * (1.0 - smoothstep(0.0, lenS, dS)) * smoothstep(0.3, 0.7, st);
+        runs = max(runs, wall * atGrime.z * 0.85 * sill * atR6.z);
+      }
+      #ifdef AT_WEAR
+      // round 6 (r_wear): worn arrises on wall tops and outer vertical corners (the solid
+      // column behind this face ends within ~6 u along the wall)
+      if (atR6.y > 0.0) {
+        vec2 t2 = vec2(-n2.y, n2.x);
+        float cA = atGroundAt(wp.xz - n2 * 3.0 + t2 * 6.0).x, cB = atGroundAt(wp.xz - n2 * 3.0 - t2 * 6.0).x;
+        float corner = max(step(cA, wp.y - 2.0), step(cB, wp.y - 2.0));
+        float topE = step(0.0, dTop) * (1.0 - smoothstep(0.5, 6.0, dTop));
+        float chip = smoothstep(0.35, 0.6, texture2D(atNoise, vec2(along * 0.07, wp.y * 0.07)).g);
+        wearW = wall * max(corner, topE) * (0.35 + 0.65 * chip) * atR6.y;
+      }
+      #endif
     }
     float flo = smoothstep(0.65, 0.9, wn.y);
     if (flo > 0.0) {
@@ -452,6 +488,10 @@ void atLayers(inout vec3 col) {
     at_orm.r *= 1.0 - 0.12 * w;
   }
   if (runs > 0.0) col *= 1.0 - runs * vec3(0.2, 0.21, 0.23);
+  if (wearW > 0.0) {
+    col = mix(col, col * 1.1 + 0.012, wearW * 0.8);
+    at_orm.g = min(1.0, at_orm.g + 0.1 * wearW);
+  }
   if (dust > 0.0) {
     float w = atFill(dust, lo * 1.3, 0.22);
     col = mix(col, atDustCol * (0.9 + 0.2 * nz), w * 0.8);
@@ -479,8 +519,8 @@ atSetup();
 #if defined( AT_ANTITILE ) && defined( USE_ROUGHNESSMAP )
   // height blend of the two stochastic samples: ORM.a holds height, higher features win
   {
-    vec4 atOa = textureGrad(roughnessMap, atUv + at_oa, at_dx, at_dy);
-    vec4 atOb = textureGrad(roughnessMap, atUv + at_ob, at_dx, at_dy);
+    vec4 atOa = textureGrad(roughnessMap, (atUv + at_oa) * atBase, at_dx * atBase, at_dy * atBase);
+    vec4 atOb = textureGrad(roughnessMap, (atUv + at_ob) * atBase, at_dx * atBase, at_dy * atBase);
     float t = smoothstep(0.1, 0.9, at_w);
     float ha = atOa.a + 1.0 - t, hb = atOb.a + t;
     float m = max(ha, hb) - atCfg2.x;
@@ -491,7 +531,7 @@ atSetup();
 #elif defined( AT_ANTITILE )
   at_w = smoothstep(0.3, 0.7, at_w);
 #elif defined( USE_ROUGHNESSMAP )
-  at_orm = textureGrad(roughnessMap, atUv, at_dx, at_dy);
+  at_orm = textureGrad(roughnessMap, (atUv) * atBase, at_dx * atBase, at_dy * atBase);
 #endif
 #ifdef USE_MAP
   vec4 sampledDiffuseColor = atTex(map);
@@ -552,7 +592,9 @@ function patch(shader, u, flags) {
   aoChunk = '#if defined( USE_AOMAP ) && !defined( USE_ROUGHNESSMAP )\n at_orm = atTex(aoMap);\n#endif\n' + aoChunk;
   const nrmChunk = THREE.ShaderChunk.normal_fragment_maps
     .replaceAll('texture2D( normalMap, vNormalMapUv )', 'atTexN( normalMap )')
-    + '\n#ifdef AT_MID\n  roughnessFactor = clamp(sqrt(roughnessFactor * roughnessFactor + 1.5 * at_nvar * min(atMidOn, 1.0)), 0.03, 1.0);\n#endif\n';
+    + '\n#ifdef AT_MID\n  roughnessFactor = clamp(sqrt(roughnessFactor * roughnessFactor + 1.5 * at_nvar * min(atMidOn, 1.0)), 0.03, 1.0);\n#endif\n'
+    + '#ifdef AT_DETAIL\n  diffuseColor.rgb *= 1.0 + at_detA;\n#endif\n'
+    + '#ifdef AT_WEAR\n  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.1 + 0.012, at_wearT);\n  roughnessFactor = min(1.0, roughnessFactor + 0.1 * at_wearT);\n#endif\n';
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <common>', defs + '#include <common>\n' + FPARS)
     .replace('void main() {', FRAG_FUNCS + '\nvoid main() {')
@@ -587,6 +629,8 @@ export function installPatch(mat, cfg) {
     atNoise: { value: atNoiseTexture() },
     atCfg: { value: new THREE.Vector4(cfg.macro?.[0] ?? 0, cfg.macro?.[1] ?? 0, cfg.macroScale ?? 0.11, cfg.antiTileScale ?? 1 / 48) },
     atCfg2: { value: new THREE.Vector4(cfg.blendDepth ?? 0.3, 0, 0, 0) },
+    atBase: { value: 1 },
+    atR6: SHARED.atR6,
     atWorld: { value: new THREE.Vector4(
       (world || 1) * repeat[0], (world || 1) * repeat[1], cfg.offset?.[0] ?? 0, cfg.offset?.[1] ?? 0) },
   };
@@ -624,6 +668,7 @@ export function installPatch(mat, cfg) {
     u.atLCfg = { value: new THREE.Vector4(l.scale ?? 1, l.amount ?? 0, l.feet ?? 0, l.soft ?? 0.12) };
   }
   if (cfg.paint) flags.push('AT_PAINT');
+  if (cfg.wear) flags.push('AT_WEAR');
   if (cfg.grime) {
     flags.push('AT_GRIME');
     u.atGround = SHARED.atGround; u.atGroundXf = SHARED.atGroundXf; u.atGrime = SHARED.atGrime;

@@ -203,20 +203,39 @@ export const LIB_WOOD = /* glsl */`
 // Weathered wood grain in uv space. Grain runs along +u when vertical == false, along +v
 // when true. F = (along, across) integer frequencies of the ring pattern; id shifts the
 // pattern per board. Outputs: ring lines 0..1 (latewood), fibre noise, checks (cracks).
+// WOOD_V2 (round 6; bake-time switch r_wood2, 0 = the old grain exactly): irregular ring
+// spacing instead of even stripes, fine fibre striations in the height (a real grain normal),
+// and a +-10 % albedo step per plank id (wood_plankV, read by woodColour).
+float wood_plankV = 0.5;
 float woodGrain(vec2 uv, vec2 F, float id, float s, bool vertical, out float rings, out float fib, out float check) {
   vec2 q = vertical ? uv.yx : uv;
   vec2 Fq = vertical ? F : F;
   q.x += id * 0.371;
   q.y += id * 0.113;
   float bend = fbm(q * vec2(Fq.x, max(1.0, floor(Fq.y * 0.25))), vec2(Fq.x, max(1.0, floor(Fq.y * 0.25))), 3, 0.5, s);
+#ifdef WOOD_V2
+  wood_plankV = fract(sin(id * 12.9898 + s * 78.233) * 43758.5453);
+  float drift = fbm(q * vec2(Fq.x, 3.0), vec2(Fq.x, 3.0), 2, 0.5, s + 5.0);
+  float y = q.y * Fq.y + 1.1 * bend + 2.4 * drift + 0.12 * gnoise(q * vec2(Fq.x * 4.0, Fq.y), vec2(Fq.x * 4.0, Fq.y), s + 1.0);
+#else
   float y = q.y * Fq.y + 0.45 * bend + 0.12 * gnoise(q * vec2(Fq.x * 4.0, Fq.y), vec2(Fq.x * 4.0, Fq.y), s + 1.0);
+#endif
   float r = abs(fract(y) - 0.5) * 2.0;
-  rings = smoothstep(0.55, 0.95, r);
   fib = fbm(q * vec2(Fq.x * 3.0, Fq.y * 6.0), vec2(Fq.x * 3.0, Fq.y * 6.0), 3, 0.6, s + 2.0);
+#ifdef WOOD_V2
+  rings = smoothstep(0.7 + 0.12 * fib, 0.97, r) * (0.55 + 0.45 * smoothstep(-0.4, 0.5, drift));
+#else
+  rings = smoothstep(0.55, 0.95, r);
+#endif
   float cn = fbm(q * vec2(Fq.x * 0.5, Fq.y * 3.0), vec2(max(1.0, Fq.x * 0.5), Fq.y * 3.0), 3, 0.5, s + 3.0);
   float cm = smoothstep(0.1, 0.5, fbm(q * vec2(Fq.x * 2.0, Fq.y), vec2(Fq.x * 2.0, Fq.y), 2, 0.5, s + 4.0));
   check = (1.0 - smoothstep(0.0, 0.035, abs(cn))) * cm;
+#ifdef WOOD_V2
+  float str = fbm(q * vec2(Fq.x, Fq.y * 16.0), vec2(Fq.x, Fq.y * 16.0), 2, 0.5, s + 6.0);
+  return 0.1 * rings + 0.06 * fib + 0.05 * str - 0.25 * check;
+#else
   return 0.12 * rings + 0.04 * fib - 0.25 * check;
+#endif
 }
 
 // Weathered timber colour: grey silvered wood <-> warm tan, darker latewood, dark checks.
@@ -224,7 +243,11 @@ vec3 woodColour(float tone, float silver, float rings, float fib, float check) {
   vec3 warm = mix(${C('#b89a74')}, ${C('#a07f5c')}, tone);
   vec3 grey = mix(${C('#b2aa9a')}, ${C('#958c7e')}, tone);
   vec3 c = mix(warm, grey, silver);
+#ifdef WOOD_V2
+  c *= (1.0 - 0.08 * rings + 0.06 * fib) * (0.9 + 0.2 * wood_plankV);
+#else
   c *= 1.0 - 0.14 * rings + 0.05 * fib;
+#endif
   c = mix(c, c * 0.45, check);
   return c;
 }

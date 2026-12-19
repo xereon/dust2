@@ -57,6 +57,7 @@ uniform sampler2D tA, tB;
 uniform vec2 uRes, uPx;
 uniform float uTexel, uNormal, uAO, uAOLod, uCavity, uCavRough, uHRange, uHMid;
 uniform vec2 uAlb;   // albedo luminance window (linear): x min, y max
+uniform float uNrmA; // 1: store the raw albedo luminance in the normal map's alpha (detail bakes)
 layout(location = 0) out highp vec4 oAlb;
 layout(location = 1) out highp vec4 oNrm;
 layout(location = 2) out highp vec4 oOrm;
@@ -94,7 +95,7 @@ void main() {
   else if (lum < uAlb.x && B.a > 0.0) col = lum > 1e-4 ? min(col * (uAlb.x / lum), vec3(1.0)) : vec3(uAlb.x);
   float rough = clamp(A.g + (1.0 - ao) * uCavRough, 0.02, 1.0);
   oAlb = vec4(col, B.a);
-  oNrm = vec4(n * 0.5 + 0.5, 1.0);
+  oNrm = vec4(n * 0.5 + 0.5, uNrmA > 0.5 ? clamp(dot(B.rgb, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0) : 1.0);
   // A = height relative to the tile mean (uHMid), uHRange world units across 0..1: used by
   // height-blended anti-tiling, parallax occlusion (1 = top) and height-blended layering
   float avg = textureLod(tA, vec2(0.5), 16.0).r;
@@ -131,7 +132,7 @@ export class Baker {
       glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader: FINAL_FRAG,
       uniforms: {
         tA: { value: null }, tB: { value: null }, uRes: { value: new THREE.Vector2() }, uPx: { value: new THREE.Vector2() },
-        uTexel: { value: 1 }, uNormal: { value: 1 }, uAO: { value: 1 }, uAOLod: { value: 2 }, uCavity: { value: 0.3 }, uCavRough: { value: 0.05 }, uHRange: { value: 1 }, uHMid: { value: 0.5 }, uAlb: { value: new THREE.Vector2(0.03, 0.85) },
+        uTexel: { value: 1 }, uNormal: { value: 1 }, uAO: { value: 1 }, uAOLod: { value: 2 }, uCavity: { value: 0.3 }, uCavRough: { value: 0.05 }, uHRange: { value: 1 }, uHMid: { value: 0.5 }, uAlb: { value: new THREE.Vector2(0.03, 0.85) }, uNrmA: { value: 0 },
       },
       depthTest: false, depthWrite: false,
     });
@@ -141,7 +142,7 @@ export class Baker {
     const mk = (main, sz) => new THREE.RawShaderMaterial({
       glslVersion: THREE.GLSL3,
       vertexShader: VERT,
-      fragmentShader: HEADER + NOISE_GLSL + (def.lib || '') + (def.lowGlsl || '') + (main === FIELD_MAIN ? def.glsl : '') + main,
+      fragmentShader: HEADER + (def.defines || '') + NOISE_GLSL + (def.lib || '') + (def.lowGlsl || '') + (main === FIELD_MAIN ? def.glsl : '') + main,
       uniforms: {
         uRes: { value: new THREE.Vector2(sz, sz) },
         uPx: { value: new THREE.Vector2(1 / sz, 1 / sz) },
@@ -261,6 +262,7 @@ export class Baker {
     u.uHRange.value = def.hRange ?? 1.0;
     u.uHMid.value = def.hMid ?? 0.5;
     u.uAlb.value.set(def.albedoMin ?? (def.clamp ? 0.012 : 0.03), def.albedoMax ?? 0.85);
+    u.uNrmA.value = def.albedoInAlpha ? 1 : 0;
     this.quad.material = this.final;
     r.setRenderTarget(out);
     r.render(this.scene, this.cam);   // three generates mipmaps for every attachment after this

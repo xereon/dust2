@@ -1,0 +1,20 @@
+{
+ "id": "white_stucco_02",
+ "res": "2k",
+ "use": "lime plaster / whitewash walls",
+ "size_px": [
+  2048,
+  2048
+ ],
+ "dimensions_mm": [
+  1800.0000715255737,
+  1800.0000715255737
+ ],
+ "authors": [
+  "Dimitrios Savva"
+ ],
+ "source": "https://polyhaven.com/a/white_stucco_02",
+ "license": "CC0 1.0",
+ "albedo_mean_lum_linear": 0.427,
+ "height_mean": 0.504
+}
