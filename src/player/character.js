@@ -166,19 +166,27 @@ function skinShading(m) {
       reflectedLight.directDiffuse += agSSS * agC * material.diffuseColor * vec3( 1.0, 0.5, 0.36 ) * ( wrap * 0.3 + back * 0.12 );
     }
     {
-      // silhouette rim: grazing sun (strongest when the agent is back-lit) plus a faint sky rim,
-      // so a figure separates from same-coloured plaster instead of reading as a clay cut-out
+      // silhouette rim, kept subtle (<= 0.15 of the light) and tinted from the sky, never the
+      // sun's orange: sun luminance only where the sun actually reaches (shadowed directLight),
+      // plus the local sky/ambient irradiance. Separates a figure from same-coloured plaster.
       DirectionalLight agL2 = directionalLights[ 0 ];
+      vec3 agSunC = directLight.color;
+      #if ( NUM_DIR_LIGHTS > 1 )
+        agSunC = agL2.color;
+      #endif
+      const vec3 agLum = vec3( 0.2126, 0.7152, 0.0722 );
+      vec3 agSky = vec3( 0.74, 0.84, 1.0 );
       float nv = clamp( dot( geometryNormal, geometryViewDir ), 0.0, 1.0 );
       float rim = pow( 1.0 - nv, 3.0 );
       float backLit = clamp( dot( -geometryViewDir, agL2.direction ) * 0.5 + 0.5, 0.0, 1.0 );
       float facing = clamp( dot( geometryNormal, agL2.direction ) + 0.35, 0.0, 1.0 );
-      reflectedLight.directDiffuse += material.diffuseColor * ( agL2.color * rim * backLit * facing * 0.45 + vec3( 0.55, 0.6, 0.7 ) * rim * 0.12 );
+      float agE = dot( agSunC, agLum ) * backLit * facing * 0.15 + dot( irradiance, agLum ) * RECIPROCAL_PI * 0.35;
+      reflectedLight.directDiffuse += material.diffuseColor * agSky * rim * agE;
     }
   }
 #endif`);
   };
-  m.customProgramCacheKey = () => 'agentSkin2';
+  m.customProgramCacheKey = () => 'agentSkin3';
 }
 
 /**

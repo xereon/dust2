@@ -195,10 +195,12 @@ const DEFS = {
   led_red: () => { const m = new THREE.MeshStandardMaterial({ color: 0x300000, emissive: new THREE.Color(1, 0.08, 0.05), emissiveIntensity: 3, roughness: 0.2, vertexColors: true }); m.userData.tile = [1, 1]; return m; },
   dark: () => { const m = new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.9, metalness: 0, vertexColors: true }); m.userData.tile = [1, 1]; return m; },
   // --- arms (SIROCCO factions) ---
-  glove_w: () => std(TX.fabricSet({ key: 'gw', base: sc(66, 74, 82), rough: 0.84, freq: 110 }), { tile: 1.6, ns: 0.6, wear: false }),
-  palm_w: () => std(TX.leatherSet({ key: 'pw', base: sc(30, 30, 32), rough: 0.55, cells: 120 }), { tile: 1.8, ns: 0.7, wear: { amt: 0.4, color: srgb(70, 70, 72), rough: 0.4, metal: 0, k0: 6, k1: 16 } }),
-  sleeve_w: () => std(TX.fabricSet({ key: 'sw', base: sc(76, 90, 104), rough: 0.88, freq: 120 }), { physical: true, sheen: 0.6, sheenRoughness: 0.55, sheenColor: [0.5, 0.56, 0.62], tile: 2.2, ns: 0.9, wear: false }),
-  glove_r: () => std(TX.fabricSet({ key: 'gr', base: sc(150, 128, 96), rough: 0.9, freq: 80 }), { tile: 1.6, ns: 0.7, wear: false }),
+  // Warden gloves: warm coyote shell over dark-brown leather palm/knuckle panels (value + hue
+  // contrast against the slate sleeve), knuckles and tips rubbed paler by curvature wear
+  glove_w: () => std(TX.fabricSet({ key: 'gw2', base: sc(86, 72, 56), rough: 0.86, freq: 110 }), { tile: 1.6, ns: 0.8, wear: { amt: 0.45, color: srgb(156, 136, 106), rough: 0.95, metal: 0, k0: 5, k1: 14 } }),
+  palm_w: () => std(TX.leatherSet({ key: 'pw2', base: sc(48, 34, 24), rough: 0.55, cells: 120 }), { tile: 1.8, ns: 0.8, wear: { amt: 0.55, color: srgb(116, 86, 60), rough: 0.45, metal: 0, k0: 5, k1: 14 } }),
+  sleeve_w: () => std(TX.fabricSet({ key: 'sw2', base: sc(56, 68, 84), rough: 0.9, freq: 120 }), { physical: true, sheen: 0.35, sheenRoughness: 0.6, sheenColor: [0.36, 0.42, 0.5], tile: 2.2, ns: 1.0, wear: false }),
+  glove_r: () => std(TX.fabricSet({ key: 'gr2', base: sc(140, 112, 78), rough: 0.9, freq: 80 }), { tile: 1.6, ns: 0.85, wear: { amt: 0.4, color: srgb(196, 176, 140), rough: 0.95, metal: 0, k0: 5, k1: 14 } }),
   palm_r: () => std(TX.leatherSet({ key: 'pr', base: sc(92, 58, 32), rough: 0.6, cells: 110 }), { tile: 1.6, ns: 0.6, wear: { amt: 0.6, color: srgb(150, 110, 70), rough: 0.45, metal: 0, k0: 5, k1: 14 } }),
   sleeve_r: () => std(TX.fabricSet({ key: 'sr', base: sc(178, 160, 128), rough: 0.92, freq: 90 }), { physical: true, sheen: 0.6, sheenRoughness: 0.6, sheenColor: [0.8, 0.74, 0.62], tile: 2.2, ns: 1.0, wear: false }),
   wrap_r: () => std(TX.fabricSet({ key: 'wr2', base: sc(64, 76, 112), rough: 0.92, freq: 70 }), { physical: true, sheen: 0.6, sheenRoughness: 0.6, sheenColor: [0.42, 0.48, 0.62], tile: 1.6, ns: 1.2, wear: false }),

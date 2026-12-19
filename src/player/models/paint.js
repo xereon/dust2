@@ -462,11 +462,18 @@ export function cloth(o) {
   const base = hex(o.color), dark = o.dark ? hex(o.dark) : null;
   const weave = o.weave ?? 1;
   return (ctx) => {
+    ctx.dustK = 1;
     if (o.pattern) o.pattern(ctx); else set3(ctx, base);
     // fabric mottling / fading
     const m = fbm(ctx.x * 0.45, ctx.y * 0.45, ctx.z * 0.45, 2);
     const k = 1 + m * (o.mottle ?? 0.12);
     ctx.r *= k; ctx.g *= k; ctx.b *= k;
+    // large-scale tone (~15-20 in patches: uneven sun-bleach, sweat, washing) + a per-part offset
+    // so a garment does not read as one flat colour at 20-30 m, where everything finer mips away
+    const M = fbm(ctx.x * 0.065 + 11.3, ctx.y * 0.065, ctx.z * 0.065, 2);
+    const pid = ctx.part ? hash2(ctx.part.id * 7 + 3, 41) - 0.5 : 0;
+    const K = 1 + M * (o.macro ?? 0.18) + pid * 0.1;
+    ctx.r *= K; ctx.g *= K * (1 - M * 0.02); ctx.b *= K * (1 - M * 0.05);
     // fabric slubs: band-limited anisotropic noise (a real twill is far below texel size)
     ctx.h += vnoise(ctx.u * 2.6 * weave, ctx.v * 2.6 * weave, 0.5) * 0.008 + vnoise(ctx.u * 0.9, ctx.v * 3.5, 3.1) * 0.006;
     // twill: fine diagonal wale (normal detail that resolves on the 2048 atlas)
@@ -474,7 +481,7 @@ export function cloth(o) {
     ctx.rough = 0.88 + m * 0.06;
     if (o.wrinkle) o.wrinkle(ctx);
     if (o.detail) o.detail(ctx);
-    if (o.dust) { const d = dustAmount(ctx, o.dustTop ?? 18, o.dust); mix3(ctx, DUST, d * 0.55); }
+    if (o.dust) { const d = dustAmount(ctx, o.dustTop ?? 18, o.dust); mix3(ctx, DUST, d * 0.55 * ctx.dustK); }
     if (dark) mix3(ctx, dark, (1 - ctx.ao) * 0.3);
     // high-frequency wear: pilled/rubbed nap (fine light speckle + height) and grime in creases
     const pill = vnoise(ctx.u * 9, ctx.v * 9, 7.7);
@@ -494,6 +501,11 @@ export function folds(ctx, d, width, amp, freq = 1.3, seed = 0) {
   const crease = Math.exp(-(((f - 0.5) / 0.11) ** 2));
   const broken = sstep(-0.35, 0.25, vnoise(ctx.u * 0.8 + seed * 3, Math.floor(k) * 1.7, seed));
   ctx.h += (0.35 * Math.sin(f * Math.PI) - crease) * amp * env * broken;
+  // creases also darken the albedo (dirt + self-shadow), so folds still read once the normal
+  // detail has mipped away at gameplay distance; ridges catch a little light
+  const w = env * broken * Math.min(1, amp * 12);
+  const dk = 1 - 0.38 * crease * w + 0.05 * Math.sin(f * Math.PI) * w;
+  ctx.r *= dk; ctx.g *= dk * (1 - 0.02 * crease * w); ctx.b *= dk * (1 - 0.05 * crease * w);
 }
 
 /** Nylon webbing / cordura. */

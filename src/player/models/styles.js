@@ -75,6 +75,20 @@ function facePaint(o) {
     ctx.r *= 1 + flush * 0.07; ctx.g *= 1 - flush * 0.035; ctx.b *= 1 - flush * 0.05;
     const under = Math.exp(-(((aa - 0.3) / 0.2) ** 2)) * Math.exp(-(((y - 66.25) / 0.22) ** 2));
     ctx.r *= 1 - under * 0.1; ctx.g *= 1 - under * 0.1; ctx.b *= 1 - under * 0.05;
+    {
+      // broad facial planes in the albedo (cavity tone), so the face keeps its structure at
+      // 10-30 m where the head is a few dozen pixels: deep-set orbits, hollow below the
+      // cheekbone, temples and the jaw underside darker; brow ridge, nose bridge and the top of
+      // the cheekbone a touch lighter
+      const G = (v, c, w) => Math.exp(-(((v - c) / w) ** 2));
+      const orbit = G(aa, 0.3, 0.2) * G(y, 66.75, 0.42);
+      const hollow = G(aa, 0.72, 0.2) * G(y, 64.6, 0.55);
+      const temple = G(aa, 1.15, 0.18) * G(y, 67.2, 0.6);
+      const jawU = sstep(63.3, 62.4, y) * (aa < 1.3 ? 1 : 0);
+      const ridge = G(aa, 0.3, 0.32) * G(y, 67.4, 0.22) + G(a, 0, 0.07) * G(y, 66.0, 0.6) * 0.8 + G(aa, 0.62, 0.17) * G(y, 65.75, 0.3) * 0.7;
+      const dk = 1 - 0.2 * orbit - 0.13 * hollow - 0.1 * temple - 0.14 * jawU + 0.07 * ridge;
+      ctx.r *= dk; ctx.g *= dk * (1 - 0.02 * orbit); ctx.b *= dk * (1 - 0.01 * orbit);
+    }
     ctx.rough = 0.48 + n * 0.08 - Math.exp(-((a / 0.2) ** 2)) * Math.exp(-(((y - 65.6) / 0.8) ** 2)) * 0.12; // oily T-zone
     ctx.sss = 1;
     // pores (two octaves, stronger on the nose and cheeks) + fine wrinkle lines
@@ -307,9 +321,32 @@ function legWrinkles(ctx) {
 // ---- RAIDER paints --------------------------------------------------------------------------------
 // Neutral-light bases: the per-variant tints multiply these into rust / ochre / indigo / sand.
 const R_TUNIC = 0xd2bf9c, R_TROUSER = 0xbfa47a, R_SCARF = 0xe0d3b8, R_SASH = 0xd8cbb8;
+// contrasting trim: dark woven band with light cord edges + a small repeating lozenge, big
+// enough (1.5-2 in) to survive at 20-30 m where the weave and fine folds have mipped away
+const TRIM_D = hex(0x3a2a22), TRIM_C = hex(0xd9c49a), TRIM_M = hex(0x8a3a24), WRAP_D = hex(0x4a3b2e);
+function trimBand(ctx, d, w, along) {
+  // d: distance into the band from its outer edge (0..w); along: coordinate along the band
+  if (d < 0 || d > w) return false;
+  set3(ctx, TRIM_D);
+  const e = Math.min(d, w - d);
+  if (e < 0.16) { mix3(ctx, TRIM_C, 0.85); ctx.h += 0.012; }
+  else {
+    const cx = Math.abs(frac(along / 1.4) - 0.5) * 2, cy = Math.abs((d - w / 2) / (w / 2 - 0.16));
+    if (cx + cy < 0.62) mix3(ctx, cx + cy < 0.3 ? TRIM_C : TRIM_M, 0.8);
+    ctx.h += 0.006;
+  }
+  ctx.rough = 0.9;
+  return true;
+}
 function tunicDetail(ctx) {
   const k = ctx.part.data.kind;
   if (k === 'torso') {
+    // front placket trim from the throat to the sash, and a shoulder yoke a shade darker
+    if (ctx.nx > 0.35 && ctx.y > 40 && ctx.y < 59.6 && Math.abs(ctx.z) < 1.05) {
+      trimBand(ctx, 1.05 - Math.abs(ctx.z), 2.1, ctx.y);
+    }
+    if (ctx.y > 56.2) { ctx.r *= 0.86; ctx.g *= 0.85; ctx.b *= 0.84; }
+    if (Math.abs(ctx.y - 56.2) < 0.25) stitch(ctx, Math.abs(ctx.y - 56.2), 0.06, 0.02);
     // open placket at the throat, side seams, darker sweat patches under the arms
     if (ctx.nx > 0.9 && ctx.y > 52 && ctx.y < 59.5) {
       const d = Math.abs(ctx.z);
@@ -327,6 +364,7 @@ function tunicDetail(ctx) {
     const dv = is.v1 - ctx.v;   // from the hem up (loft runs waist -> hem)
     const drape = Math.sin(ctx.u * 1.15 + vnoise(ctx.u * 0.3, ctx.v * 0.08, 2) * 2.5);
     ctx.h += drape * 0.06 * sstep(14, 2, dv);
+    if (dv > 0.45 && dv < 2.45) trimBand(ctx, dv - 0.45, 2.0, ctx.u);
     if (dv < 0.8) { stitch(ctx, Math.abs(dv - 0.55), 0.05, 0.02); ctx.r *= 0.92; ctx.g *= 0.92; ctx.b *= 0.92; }
     if (dv < 0.15) ctx.h -= vnoise(ctx.u * 6, 1, 1) * 0.03;
     // side vents
@@ -336,8 +374,33 @@ function tunicDetail(ctx) {
 }
 function trouserDetail(ctx) {
   legWrinkles(ctx);
+  if (ctx.part.data.kind !== 'leg') return;
   // loose trousers gathered at the ankle: extra bunching
-  if (ctx.part.data.kind === 'leg') folds(ctx, ctx.y - 8.5, 3.5, 0.12, 1.7, 6.6);
+  folds(ctx, ctx.y - 8.5, 3.5, 0.12, 1.7, 6.6);
+  const side = ctx.part.data.side === 'L' ? -1 : 1;
+  // knee patch on the left leg: a darker, differently-woven repair with a running stitch
+  if (side < 0 && ctx.nx > 0.25) {
+    const pu = ctx.z, pv = ctx.y - 20.5;
+    const e = Math.max(Math.abs(pv) / 2.6, Math.abs(ctx.nz) / 0.62);
+    if (e < 1) {
+      ctx.r *= 0.72; ctx.g *= 0.7; ctx.b *= 0.66;
+      ctx.h += 0.02 + vnoise(ctx.u * 5, ctx.y * 5, 3.3) * 0.006;
+      if (e > 0.88) { stitch(ctx, (1 - e) * 3, 0.08, 0.02); if (frac(ctx.y * 1.6 + pu) < 0.5) mix3(ctx, TRIM_C, 0.5); }
+    }
+  }
+  // shin wraps: a dark cloth strip wound from the ankle to below the knee (big, readable shape)
+  if (ctx.y > 3.2 && ctx.y < 14.5) {
+    const a = Math.atan2(ctx.nz, ctx.nx);
+    const t = (ctx.y + side * a * 0.32) / 1.45, f = frac(t);
+    set3(ctx, WRAP_D);
+    const m = fbm(ctx.x * 0.5, ctx.y * 0.5, ctx.z * 0.5, 2); ctx.r *= 1 + m * 0.15; ctx.g *= 1 + m * 0.15; ctx.b *= 1 + m * 0.13;
+    // overlapping turns: rounded strip, dark gap under each lap, lighter worn lap edge
+    ctx.h += Math.sin(f * Math.PI) * 0.05 - (f > 0.92 ? 0.03 : 0);
+    const lap = f > 0.9 ? 0.55 : f < 0.12 ? 1.18 : 1;
+    ctx.r *= lap; ctx.g *= lap; ctx.b *= lap;
+    if (ctx.y > 13.9 || ctx.y < 3.7) { ctx.r *= 0.75; ctx.g *= 0.75; ctx.b *= 0.75; }
+    ctx.rough = 0.93; ctx.dustK = 0.45;   // dark wraps hold less dust than the pale trousers
+  }
 }
 const LEATHER_C = hex(0x5c3a22), BRASS_C = hex(0xb08a4a);
 function canvasPaint(color, o = {}) {
@@ -370,7 +433,7 @@ function leatherStrap(color) {
 }
 
 // ---- WARDEN paints --------------------------------------------------------------------------------
-const W_NAVY = hex(0x1f2a3a), W_GOLD = hex(0xc9a24a), W_WHITE = hex(0xe6e3da), W_STRIPE = hex(0x6e2a2a), W_TEAL = hex(0x2e6b6e);
+const W_NAVY = hex(0x1f2a3a), W_GOLD = hex(0xc9a24a), W_WHITE = hex(0xe6e3da), W_TEAL = hex(0x2e6b6e);
 /**
  * Warden badge on a local (s, t) in [-1, 1] (t up): heater shield, navy field, gold rim, a
  * white gate tower with three merlons and an arched gate, a gold half-sun rising behind it,
@@ -426,7 +489,16 @@ function trouserStripe(ctx) {
   if (ctx.part.data.kind === 'leg') {
     const side = ctx.part.data.side === 'L' ? -1 : 1;
     const o = ctx.nz * side;
-    if (o > 0.975 && ctx.y > 9.5) { mix3(ctx, W_STRIPE, 0.85 * sstep(0.975, 0.985, o)); ctx.h += 0.008; }
+    // thin dark-navy piping (a saturated stripe read as a painted streak under grazing sun)
+    if (o > 0.985 && ctx.y > 9.5) { mix3(ctx, W_NAVY, 0.7 * sstep(0.985, 0.992, o)); ctx.h += 0.006; }
+    // rubbed, paler knees with grime ground into the weave; darker seat/back-of-knee
+    const kd = Math.hypot((ctx.y - 20.3) / 3.2, ctx.nz / 0.7);
+    if (ctx.nx > 0.2 && kd < 1) {
+      const w = (1 - kd) * sstep(0.2, 0.6, ctx.nx), n = fbm(ctx.x * 1.2, ctx.y * 1.2, ctx.z * 1.2, 2);
+      mix3(ctx, [0.52, 0.55, 0.56], w * (0.35 + n * 0.2));
+      ctx.h += vnoise(ctx.u * 7, ctx.v * 7, 1.9) * 0.006 * w;
+    }
+    if (ctx.nx < -0.4 && Math.abs(ctx.y - 19.6) < 2.2) { ctx.r *= 0.85; ctx.g *= 0.85; ctx.b *= 0.86; }
   }
 }
 function carrierPaint(color, o = {}) {
@@ -751,7 +823,7 @@ function raiderGear(mb, R, H) {
   // cargo pockets low on the thighs + leather knee patches (toggle) + water flask on the hip
   for (const side of ['L', 'R']) {
     mb.part('cargo_' + side, S.pants, { group: 'leg' + side, data: { kind: 'pocket' } });
-    limbBox(mb, H, R, side, 't', 0.66, 1.4, 3.9, V(0.5, 2.2, 1.8), () => [[BONE['thigh_' + side], 1]], { r: 0.45, bend: 0.12 });
+    limbBox(mb, H, R, side, 't', 0.8, 1.4, 3.75, V(0.5, 1.9, 1.7), () => [[BONE['thigh_' + side], 1]], { r: 0.45, bend: 0.12 });
   }
   kneePads(mb, H, R, S, 'tog_knee', 3.9, { depth: 0.7, h: 2.1, w: 2.0 });
   mb.part('flask', S.flask, { group: 'core' });

@@ -59,10 +59,35 @@ function phalanx(r0, r1, L, flat = 0.86, tip = false) {
   return g;
 }
 
+/**
+ * Two-tone glove wear along a gloved phalanx (raw lathe coords: -z along the finger, +y dorsal):
+ * dark grime in the joint gap and the crease just past the knuckle pad, a rubbed/paled dorsal
+ * knuckle, a slightly darker palmar side. Gives each segment a visible break at gameplay FOV.
+ */
+function jointShade(r0, L, j) {
+  return (v) => {
+    const u = -v.z / L, dors = v.y / r0;
+    const crease = Math.exp(-(((u - 0.21) / 0.07) ** 2));
+    const gap = Math.max(0, 1 - u / 0.05) * 0.8 + Math.max(0, (u - 1.0) / 0.25) * (j === 2 ? 0 : 0.6);
+    let k = 1 - 0.62 * crease * (0.6 + 0.4 * Math.max(0, dors)) - 0.42 * Math.min(1, gap);
+    if (dors < -0.2) k *= 0.86;
+    const rub = Math.max(0, dors - 0.35) * Math.exp(-(((u - 0.08) / 0.1) ** 2)) * (j === 0 ? 1.0 : 0.6);
+    return [k * (1 + 0.32 * rub), k * (1 + 0.27 * rub), k * (1 + 0.2 * rub)];
+  };
+}
+
 class SkinBuilder {
   constructor() { this.byMat = new Map(); }
   add(mat, geo, bone, bindM, o = {}) {
     const g = geo.clone();
+    // optional per-vertex shade (rgb multiplier, may exceed 1) from the raw, pre-transform shape:
+    // painted creases / rubbed highlights that keep reading once normal detail is sub-pixel
+    let shade = null;
+    if (o.shade) {
+      const p0 = g.attributes.position, v = new THREE.Vector3();
+      shade = new Float32Array(p0.count * 3);
+      for (let i = 0; i < p0.count; i++) { const s = o.shade(v.fromBufferAttribute(p0, i)); shade[i * 3] = s[0]; shade[i * 3 + 1] = s[1]; shade[i * 3 + 2] = s[2]; }
+    }
     if (o.m) g.applyMatrix4(o.m);
     g.applyMatrix4(bindM);
     // box-projected uvs in bone-local-ish inches
@@ -83,6 +108,7 @@ class SkinBuilder {
     const tint = o.c ? new THREE.Color(o.c) : new THREE.Color(1, 1, 1);
     for (let i = 0; i < n; i++) {
       col[i * 3] = tint.r; col[i * 3 + 1] = tint.g; col[i * 3 + 2] = tint.b;
+      if (shade) { col[i * 3] *= shade[i * 3]; col[i * 3 + 1] *= shade[i * 3 + 1]; col[i * 3 + 2] *= shade[i * 3 + 2]; }
       si[i * 4] = bone; sw[i * 4] = 1;
     }
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
@@ -212,7 +238,7 @@ function template(team) {
       const mat = bare ? st.skin : st.glove;
       // bare (fingerless) tips are slimmer than the gloved segments
       const r0 = bare ? f.R[j] * 0.8 : f.R[j] + 0.03, r1 = bare ? f.R[j + 1] * 0.74 : f.R[j + 1] + 0.03;
-      sb.add(mat, phalanx(r0, r1, f.L[j], 0.86, j === 2), fingerIdx[i][j], world[fingerIdx[i][j]], bare ? { c: j === 2 ? 0xa89e9a : 0xb8aca6 } : {});
+      sb.add(mat, phalanx(r0, r1, f.L[j], 0.86, j === 2), fingerIdx[i][j], world[fingerIdx[i][j]], bare ? { c: j === 2 ? 0xa89e9a : 0xb8aca6 } : { shade: jointShade(r0, f.L[j], j) });
       if (bare && j === 2) {
         // nail
         sb.add('nail', G.deform(G.box(f.R[3] * 1.3, 0.05, f.L[2] * 0.62, { r: 0.08 }), (v) => { v.y -= 0.35 * v.x * v.x; }, 70),
@@ -249,7 +275,7 @@ function template(team) {
   for (let j = 0; j < 3; j++) {
     const bare = st.bareTips && j === 2;
     const mat = bare ? st.skin : st.glove;
-    sb.add(mat, phalanx(THUMB.R[j] + (bare ? 0 : 0.03), THUMB.R[j + 1] + (bare ? 0 : 0.03), THUMB.L[j], 0.88, j === 2), tb[j], world[tb[j]]);
+    sb.add(mat, phalanx(THUMB.R[j] + (bare ? 0 : 0.03), THUMB.R[j + 1] + (bare ? 0 : 0.03), THUMB.L[j], 0.88, j === 2), tb[j], world[tb[j]], bare ? {} : { shade: jointShade(THUMB.R[j], THUMB.L[j], j) });
     if (bare) sb.add('nail', G.deform(G.box(THUMB.R[3] * 1.35, 0.05, THUMB.L[2] * 0.6, { r: 0.08 }), (v) => { v.y -= 0.35 * v.x * v.x; }, 70), tb[j], world[tb[j]], { m: M([0, THUMB.R[3] * 0.86, -THUMB.L[2] * 0.62]) });
   }
   // thenar muscle mass (bound to the thumb metacarpal so it bulges with it)
@@ -281,7 +307,7 @@ function template(team) {
       let f = comp + drape + sag;
       if (wrapped && u < 8.2) f *= 0.25;
       v.x *= 1 + f; v.y *= 1 + f;
-    }, 80), arm, world[arm], { m: toBack });
+    }, 80), arm, world[arm], { m: toBack, shade: wrapped ? (v) => { const u = -v.z, k = u > 1.9 && u < 8.1 ? 0.28 : 1; return [k, k * 0.95, k * 0.92]; } : null });
     // cuff band + velcro tab
     const cb = G.lathe([[1.3, 1.45], [1.48, 1.5], [1.53, 1.65], [1.53, 2.25], [1.47, 2.4]], 28, { crease: 70 });
     cb.scale(1, 0.85, 1);
@@ -312,8 +338,8 @@ function template(team) {
         const t = k / N, u = u0 + (u1 - u0) * t, a = phase + dir * t * turns * Math.PI * 2;
         const end = Math.min(1, t / 0.07, (1 - t) / 0.07);           // tucked, tapered ends
         const tuck = end * end * (3 - 2 * end);
-        const w = w0 * (1 + 0.14 * Math.sin(t * turns * 2.1 + phase)) * (0.35 + 0.65 * tuck);
-        const r = sleeveR(u) * 1.08 + 0.1 * tuck + lift + (0.035 * Math.sin(a * 2.3) + 0.05 * Math.max(0, Math.sin(a * 0.5 + u * 1.3))) * tuck;
+        const w = w0 * (1 + 0.07 * Math.sin(t * turns * 2.1 + phase)) * (0.35 + 0.65 * tuck);
+        const r = sleeveR(u) * 1.08 + 0.1 * tuck + lift + 0.012 * t * turns + (0.03 * Math.sin(a * 2.3) + 0.04 * Math.max(0, Math.sin(a * 0.5 + u * 1.3))) * tuck;
         const c = Math.cos(a), sn = Math.sin(a) * 0.86;
         const twist = 0.12 * Math.sin(a * 1.5);          // ribbon edges roll slightly
         for (const [du, dr0] of SEC) { const dr = dr0 * (0.3 + 0.7 * tuck); pos.push(c * (r + dr + du * twist), sn * (r + dr + du * twist), u + du * w); }
@@ -323,7 +349,7 @@ function template(team) {
         }
       }
     };
-    ribbon(2.1, 7.9, 4.6, 1.48, 1, 0, 0.3);         // main spiral (width > pitch: turns overlap)
+    ribbon(2.1, 7.9, 4.6, 1.72, 1, 0, 0.3);         // main spiral (width ~1.35x pitch: turns overlap)
     ribbon(2.0, 3.4, 1.6, 0.9, -1, 0.09, 2.1);      // counter-wound wrist binding
     // loose tail: tucked end hanging off the elbow side of the wrap
     {
