@@ -6,6 +6,7 @@ import { pallet, bench, ladder, woodenBeam, slatCrate, plankFence, utilityPole }
 import { palm, plant, rubble, urn, stoneBlocks, stoneBench, archKeystone } from './nature.js';
 import { car, tire, tyreStack } from './car.js';
 import { MARKET_BUILDERS } from './market.js';
+import { wear } from './wear.js';
 
 export const BUILDERS = {
   doubleDoor, bigDoorMetal, windowShutters, shopShutter, windowGrate,
@@ -15,4 +16,5 @@ export const BUILDERS = {
   palm, plant, rubble, urn, stoneBlocks, stoneBench, archKeystone,
   car, tire, tyreStack,
   ...MARKET_BUILDERS,
+  wear,
 };

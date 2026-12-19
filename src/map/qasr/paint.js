@@ -18,9 +18,9 @@ export const MAT_OPTS = {
   adobe: { paint: true, grime: true },
   stone_block: { paint: true, grime: true },
   stone_wall: { paint: true, grime: true },
-  paving_setts: { paint: true, grime: true, layer: 'cobblestone' },
-  cobblestone: { paint: true, grime: true, layer: 'paving_setts' },
-  flagstone: { paint: true, grime: true, layer: 'cobblestone' },
+  paving_setts: { paint: true, grime: true, layer: { key: 'cobblestone', soft: 0.42 } },   // feathered reveal, never a hard-edged patch
+  cobblestone: { paint: true, grime: true, layer: { key: 'paving_setts', soft: 0.42 } },   // feathered reveal, never a hard-edged patch
+  flagstone: { paint: true, grime: true, layer: { key: 'cobblestone', soft: 0.42 } },   // feathered reveal, never a hard-edged patch
   gravel: { paint: true, layer: 'sand_floor' },
   concrete_floor: { paint: true, grime: true },
   polished_stone: { paint: true },

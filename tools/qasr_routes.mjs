@@ -20,7 +20,16 @@ const STEP = 18, SPEED = 250, DT = 1 / 64;
 let props = null;
 try { props = await import('../src/map/props.js'); } catch { props = null; }
 const t0 = Date.now();
-const map = await buildMap({ textures: null, props });
+// --flags clutter=0,scanned=0,roofdetail=0 builds the map with the round-6 undo switches off
+const FLAGS = {};
+if (args.includes('--flags')) for (const kv of args[args.indexOf('--flags') + 1].split(',')) { const [k, v] = kv.split('='); FLAGS[{ clutter: 'clutter', scanned: 'scannedProps', roofdetail: 'roofDetail' }[k] || k] = v !== '0'; }
+const map = await buildMap({ textures: null, props, ...FLAGS });
+{
+  // collision signature: identical in every flag mode (all optional dressing is non-solid)
+  let h = 0, n = 0;
+  for (const b of map.collision.brushes || []) { n++; for (const pl of b.planes) h = (h * 31 + Math.round(pl.dist * 8) + Math.round(pl.n.x * 1000) * 7 + Math.round(pl.n.y * 1000) * 13 + Math.round(pl.n.z * 1000) * 17) >>> 0; }
+  console.log(`collision: ${n} brushes, signature ${h.toString(16)}  flags ${JSON.stringify(map.stats?.flags || {})}`);
+}
 const buildMs = Date.now() - t0;
 const col = map.collision;
 const trace = (a, b) => col.hullTrace(MINS, MAXS, a, b, MASK_PLAYER);

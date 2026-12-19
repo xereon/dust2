@@ -73,7 +73,7 @@ function toObject(name, b) {
   for (const [k, g] of b.parts) {
     const mesh = new THREE.Mesh(g, material(k));
     mesh.name = name + ':' + k;
-    mesh.castShadow = k !== 'label' && k !== 'bulb';
+    mesh.castShadow = k !== 'label' && k !== 'bulb' && k !== 'wear';
     mesh.receiveShadow = true;
     group.add(mesh);
   }
@@ -153,6 +153,7 @@ export const spill = make('spill');   // spill(kind='spice'|'produce'|'grain', s
 export const reeds = make('reeds');
 export const banner = make('banner');
 export const grove = make('grove');
+export const wear = make('wear');
 
 /** Sagging cable between a and b (Vector3 or [x,y,z], PARENT space). Not cached. */
 export function wireSpan(a, b, sag = 24, radius = 0.35) { return toObject('wireSpan', P.BUILDERS.wireSpan(a, b, sag, radius)); }

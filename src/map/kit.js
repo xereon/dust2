@@ -1205,16 +1205,21 @@ export class Kit {
       }
       for (let jj = j; jj < j + hh; jj++) for (let ii = i; ii < i + w; ii++) done[jj * nx + ii] = 1;
       const ax = x0 + i * G, ay = y0 + j * G, bx = ax + w * G, by = ay + hh * G, zr = z - 0.6;   // just under the copings
-      this.poly(mat, [[ax, ay, zr], [bx, ay, zr], [bx, by, zr], [ax, by, zr]], { col: (p) => rc(p[0], p[1]), uv: (p) => [p[0] / S, p[1] / S] });
+      const fin = this.roofFinish?.(ax, ay, bx, by, z);   // a map may vary roof finishes / tones
+      const fm = fin?.mat || mat, fS = fin?.mat ? this.texWorld(fm) : S, ft = fin?.tone ?? 1;
+      this.poly(fm, [[ax, ay, zr], [bx, ay, zr], [bx, by, zr], [ax, by, zr]], { col: (p) => rc(p[0], p[1]) * ft, uv: (p) => [p[0] / fS, p[1] / fS] });
     }
     // 4. vertical steps between roof cells of different height (face the lower side)
+    const facades = [];
     const face = (xa, ya, xb, yb, zl, zh, nxv, nyv) => {
       let P = [[xa, ya, zl], [xb, yb, zl], [xb, yb, zh], [xa, ya, zh]];
       const n = newell(P);
       if (n[0] * nxv + n[1] * nyv < 0) P = P.reverse();
       this.poly(mat, P, { col: (p) => 0.85 + 0.1 * smooth(zl, zh, p[2]) });
-      // tall steps are building fronts: a narrow dark window every 64u, storey by storey
-      if (zh - zl >= 90) {
+      // tall steps are building fronts: a map can lay its own facade (facadeHook gets every
+      // tall step face once the roofs are done); otherwise a narrow window every 64u
+      if (this.facadeHook) { if (zh - zl >= 90) facades.push([xa, ya, xb, yb, zl, zh, nxv, nyv]); }
+      else if (zh - zl >= 90) {
         const mx = (xa + xb) / 2, my = (ya + yb) / 2;
         const k = Math.floor((nxv !== 0 ? my : mx) / G);
         if (((k % 4) + 4) % 4 === 1 && noise(mx / 97, my / 97, 4.4) > 0.3) {
@@ -1257,11 +1262,12 @@ export class Kit {
       }
     }
     this.roofGrid = { x0, y0, nx, ny, G, open, h };
+    if (this.facadeHook && facades.length) { try { this.facadeHook(this, facades); } catch (err) { console.warn('[map] facade hook failed:', err); } }
   }
 
   // ---------------------------------------------------------------------------- props
   /** Place a props.js builder if available, else a fallback. pos Source [x,y,z], yaw deg. */
-  prop(name, args, pos, yaw = 0, fallback = null) {
+  prop(name, args, pos, yaw = 0, fallback = null, { noCol = false } = {}) {
     const fn = this.P?.[name];
     if (typeof fn === 'function') {
       try {
@@ -1273,7 +1279,7 @@ export class Kit {
           obj.updateMatrixWorld(true);
           this.propRoot.add(obj);
           this.stats.props++;
-          for (const c of r.colliders || []) this._propCollider(c, pos, yaw, r.surface || 'crate');
+          if (!noCol) for (const c of r.colliders || []) this._propCollider(c, pos, yaw, r.surface || 'crate');
           return r;
         }
       } catch (err) { console.warn(`[map] prop ${name} failed:`, err.message); }
@@ -1403,9 +1409,9 @@ function spanAt(pts, v, axis) {
 }
 
 /** Decals (stencil labels) and lamp bulbs never cast shadows. */
-const NO_SHADOW = /label|bulb/i;
+const NO_SHADOW = /label|bulb|prop:wear/i;
 /** Thin, gappy prop materials (foliage, cloth, rope) stay out of the GI occupancy voxels. */
-const THIN_GI = /leaf|frond|canvas|awning|rug|rope|foliage/i;
+const THIN_GI = /leaf|frond|canvas|awning|rug|rope|foliage|prop:wear/i;
 
 /** Bake a prop hierarchy into one mesh per material (static props never move). */
 export function mergeStatic(group) {

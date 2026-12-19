@@ -46,7 +46,7 @@ function dataTex(data, W, H, srgb) {
  * Run fill(x, y, o) per pixel; o = {r,g,b (sRGB 0..1), a, h (height), rough, metal}.
  * Returns { map, normalMap, roughMap } (rough in G, metal in B, like glTF ORM).
  */
-function texSet(W, H, fill, { nStrength = 2.0, alpha = false, albedoOnly = false } = {}) {
+function texSet(W, H, fill, { nStrength = 2.0, alpha = false, albedoOnly = false, keepAlpha = false } = {}) {
   const alb = new Uint8Array(W * H * 4), orm = new Uint8Array(W * H * 4), hgt = new Float32Array(W * H);
   const o = { r: 0, g: 0, b: 0, a: 1, h: 0, rough: 0.8, metal: 0 };
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -59,7 +59,7 @@ function texSet(W, H, fill, { nStrength = 2.0, alpha = false, albedoOnly = false
     hgt[i] = o.h;
   }
   if (albedoOnly) return { map: dataTex(alb, W, H, true) };
-  const map = alpha ? alphaMipTex(alb, W, H) : null;
+  const map = alpha && !keepAlpha ? alphaMipTex(alb, W, H) : null;   // keepAlpha: plain mips (decals fade, not thicken)
   const nrm = new Uint8Array(W * H * 4);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const xl = (x - 1 + W) % W, xr = (x + 1) % W, yd = (y - 1 + H) % H, yu = (y + 1) % H;
@@ -659,6 +659,88 @@ function bannerTex(emblem, col) {
   return t;
 }
 
+// ---- street wear atlas (4x4 cells of 256 px; cell c at column c % 4, row c / 4 from the BOTTOM) ----
+// 0-2 bullet-scar clusters, 3 plaster chipped to brick, 4 plaster chipped to stone, 5 flaked
+// plaster, 6-8 torn posters, 9 poster scraps, 10-11 scorch, 12 water stain, 13 oil stain,
+// 14 sprayed tag (abstract, no lettering), 15 crack web. Alpha cut-out (rendered alpha-hashed).
+export const WEAR = { bullets: [0, 1, 2], brick: 3, stone: 4, flake: 5, poster: [6, 7, 8], scraps: 9, scorch: [10, 11], stain: 12, oil: 13, tag: 14, crack: 15 };
+export function wearUV(c) { const col = c % 4, row = Math.floor(c / 4); return { u0: col / 4, u1: (col + 1) / 4, v0: row / 4, v1: (row + 1) / 4 }; }
+function wearTex() {
+  const CS = 256, W = CS * 4, H = CS * 4;
+  const rr = new Rand(9137);
+  // per-cell feature lists
+  const holes = [0, 1, 2].map((c) => { const n = [6, 9, 4][c], L = []; for (let i = 0; i < n; i++) L.push([rr.f(0.18, 0.82), rr.f(0.18, 0.82), rr.f(0.025, 0.045) * (c === 2 ? 1.5 : 1), rr.f(0, 6.28)]); return L; });
+  const poster = [[[0.78, 0.25, 0.2], [0.93, 0.86, 0.7], [0.15, 0.24, 0.42]], [[0.2, 0.36, 0.5], [0.95, 0.8, 0.35], [0.9, 0.9, 0.86]], [[0.32, 0.5, 0.3], [0.88, 0.5, 0.25], [0.95, 0.92, 0.84]]];
+  const tag = []; { let x = 0.12, y = 0.5; for (let i = 0; i < 40; i++) { x += rr.f(0.005, 0.03); y = Math.min(0.8, Math.max(0.2, y + rr.f(-0.12, 0.12))); tag.push([x, y]); } }
+  const crackSeg = []; { for (let k = 0; k < 6; k++) { let x = 0.5, y = 0.5, a = rr.f(0, 6.28); for (let i = 0; i < 14; i++) { const nx = x + Math.cos(a) * 0.035, ny = y + Math.sin(a) * 0.035; crackSeg.push([x, y, nx, ny, 1 - i / 14]); x = nx; y = ny; a += rr.f(-0.6, 0.6); } } }
+  const segD = (px, py, x0, y0, x1, y1) => { const dx = x1 - x0, dy = y1 - y0, t = Math.max(0, Math.min(1, ((px - x0) * dx + (py - y0) * dy) / (dx * dx + dy * dy))); return Math.hypot(px - x0 - dx * t, py - y0 - dy * t); };
+  const set = (o, c, a, h, rough = 0.85) => { o.r = c[0]; o.g = c[1]; o.b = c[2]; o.a = a; o.h = h; o.rough = rough; };
+  const PLASTER = [0.9, 0.87, 0.8];
+  return texSet(W, H, (x, y, o) => {
+    const c = Math.floor(x / CS) + 4 * Math.floor(y / CS);
+    const u = (x % CS) / CS, v = (y % CS) / CS;
+    const n = fbm(x / 22, y / 22, 4, 1024 / 22, 1024 / 22), n2 = vn(x / 5, y / 5);
+    const edge = Math.min(u, v, 1 - u, 1 - v);
+    if (c <= 2) {
+      let a = 0, col = PLASTER, h = 0;
+      for (const [hx, hy, r, rot] of holes[c]) {
+        const d = Math.hypot(u - hx, v - hy), ang = Math.atan2(v - hy, u - hx);
+        const rim = r * (1.9 + 0.7 * Math.sin(ang * 5 + rot) + 0.5 * (n - 0.5) * 2);
+        if (d < r * 0.45) { a = 1; col = [0.16, 0.14, 0.12]; h = -1; break; }
+        if (d < r) { a = 1; col = [0.42, 0.38, 0.33]; h = -0.6 * (1 - d / r); }
+        else if (d < rim && a < 1) { a = 1; col = [0.97, 0.95, 0.9].map((q) => q * (0.9 + 0.15 * n2)); h = -0.15; }
+        else if (d < rim * 2.2 && Math.abs(Math.sin(ang * 7 + rot * 3)) > 0.985 - (d - rim) * 0.6 && a < 1) { a = 1; col = [0.45, 0.42, 0.38]; h = -0.2; }
+      }
+      set(o, col, a, h);
+    } else if (c === 3 || c === 4 || c === 5) {
+      const r = Math.hypot(u - 0.5, (v - 0.5) * 1.25), lim = 0.36 + (n - 0.5) * 0.32 + (c === 5 ? -0.12 : 0);
+      if (r > lim) { set(o, PLASTER, 0, 0); return; }
+      if (r > lim - 0.035) { set(o, [0.95, 0.93, 0.88], 1, 0.4); return; }   // broken plaster lip
+      if (c === 3) {
+        const bh = 0.07, row = Math.floor(v / bh), bu = u + (row % 2) * 0.09, mort = (v % bh) < 0.012 || (bu % 0.18) < 0.012;
+        const t = vn(Math.floor(bu / 0.18) * 7.3 + row * 3.1, row * 1.7);
+        set(o, mort ? [0.66, 0.6, 0.52] : [0.62 + 0.12 * t, 0.36 + 0.06 * t, 0.26], 1, mort ? -0.5 : -0.1 + 0.1 * n2);
+      } else if (c === 4) {
+        const st = fbm(x / 9, y / 9, 3);
+        set(o, [0.7 + 0.12 * st, 0.64 + 0.1 * st, 0.54 + 0.08 * st], 1, -0.3 + 0.3 * st);
+      } else set(o, [0.74, 0.68, 0.58].map((q) => q * (0.9 + 0.2 * n2)), 1, -0.25);
+    } else if (c >= 6 && c <= 9) {
+      const pal = poster[(c - 6) % 3];
+      let tear = edge * 6 + (n - 0.5) * 0.9 + (c === 9 ? -0.55 : 0) - (v < 0.35 ? (0.35 - v) * 2.2 * n : 0);
+      if (tear < 0.12) { set(o, PLASTER, 0, 0); return; }
+      // a simple print: border, field, a block of bars and a disc motif; sun-faded
+      let col = pal[1];
+      if (edge < 0.05) col = pal[2];
+      else if (v > 0.62 && v < 0.82) col = pal[0];
+      else if (Math.hypot(u - 0.5, v - 0.42) < 0.17) col = pal[2];
+      else if (v > 0.12 && v < 0.2 && (u * 9) % 1 < 0.6) col = pal[0];
+      const fade = 0.82 + 0.18 * n;
+      if (tear < 0.2) col = [0.86, 0.83, 0.76];                                      // torn paper edge, the back showing
+      set(o, col.map((q) => Math.min(1, q * fade + 0.08)), 1, 0.15, 0.9);
+    } else if (c === 10 || c === 11) {
+      // soot: a soft radial falloff (alpha-hashed -> feathered under TAA), never a black hole
+      const r = Math.hypot(u - 0.5, v - 0.5) * 2 + (n - 0.5) * 0.55;
+      const k = Math.max(0, 1 - r);
+      const ang = Math.atan2(v - 0.5, u - 0.5), streak = 0.55 + 0.45 * Math.sin(ang * 9 + n * 7);
+      set(o, [0.3, 0.27, 0.24].map((q) => q - k * 0.12 + (n2 - 0.5) * 0.05), Math.min(1, k * 1.4) * streak * (0.45 + 0.4 * n), 0, 0.95);
+    } else if (c === 12) {
+      const stripe = Math.abs(u - 0.5 + (n - 0.5) * 0.25), w = 0.08 + 0.18 * v + 0.05 * Math.sin(u * 40) * v;
+      const a = stripe < w * (0.4 + 0.6 * n) && v > 0.04 ? 1 : 0;
+      set(o, [0.55, 0.5, 0.42].map((q) => q * (0.85 + 0.2 * n)), a, -0.05, 0.6);
+    } else if (c === 13) {
+      const r = Math.hypot(u - 0.5, (v - 0.5) * 1.4) * 2 + (n - 0.5) * 0.6;
+      set(o, [0.26, 0.24, 0.21].map((q) => q + Math.max(0, r - 0.4) * 0.2), Math.max(0, Math.min(1, (1 - r) * 2.5)) * 0.75, 0, 0.35);
+    } else if (c === 14) {
+      let d = 1; for (let i = 1; i < tag.length; i++) d = Math.min(d, segD(u, v, tag[i - 1][0], tag[i - 1][1], tag[i][0], tag[i][1]));
+      const a = d < 0.018 + 0.01 * n ? 1 : (d < 0.05 && n2 > 0.88 ? 1 : 0);                // stroke + overspray dots
+      set(o, [0.16, 0.3, 0.55], a, 0, 0.7);
+    } else {
+      let d = 1, wgt = 0; for (const [x0, y0, x1, y1, ww] of crackSeg) { const dd = segD(u, v, x0, y0, x1, y1); if (dd < d) { d = dd; wgt = ww; } }
+      set(o, [0.3, 0.27, 0.24], d < 0.004 + 0.006 * wgt ? 1 : 0, -1);
+    }
+  }, { alpha: true, keepAlpha: true, nStrength: 6 });
+}
+
 // ---- materials -------------------------------------------------------------------------------------
 const MATS = new Map();
 const TEX = new Map();
@@ -730,6 +812,11 @@ export function material(key) {
     case 'sign': {
       const t = tex('sign', signAtlas);
       m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.75, vertexColors: true, color: t ? 0xffffff : 0x8a5a3a });
+      break;
+    }
+    case 'wear': {
+      // street wear decals: alpha-hashed cut-outs (stay in the opaque world pass, soft under TAA)
+      m = std(tex('wear', wearTex), { alphaHash: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
       break;
     }
     case 'label': {

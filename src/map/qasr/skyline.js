@@ -12,6 +12,7 @@ const orient = (P, n) => {
   return nx * n[0] + ny * n[1] + nz * n[2] < 0 ? P.slice().reverse() : P;
 };
 const PAD0 = 500, PAD1 = 2100, CELL = 230;
+const NOOP = { box() {}, poly() {}, prop() {}, prismSolid() {}, obox() {}, slab() {} };
 const noiseLike = (x, y) => 0.5 + 0.25 * Math.sin(x * 2.1 + 1.3) * Math.cos(y * 1.7 + 0.4) + 0.25 * Math.sin((x + y) * 3.3);
 /** Low dome on a drum, built from quad rings (no collision). */
 function dome(K, cx, cy, z, R, mat) {
@@ -53,22 +54,42 @@ export function build(K) {
     const storeys = Math.max(1, Math.min(5, Math.round(1 + hood * 3 + r() * 1.6 + Math.min(1, out / 1400) - 0.3)));
     const zb = -240, top = 120 + storeys * 105 + Math.round(r() * 2) * 16;
     const mat = r() < 0.6 ? 'plaster_white' : (r() < 0.45 ? 'limewash' : r() < 0.6 ? 'ochre_plaster' : 'adobe');
-    const tone = 0.86 + 0.1 * r();
-    K.box([bx, by, zb], [bx + w, by + d, top], mat, { col: false, color: tone });
+    const tone0 = 0.86 + 0.1 * r();
+    // own stream per block (r above is untouched): +-10% tone, roof finishes, courtyard houses
+    const vary = K.flags?.roofDetail !== false;
+    const rv0 = rng(((bx * 73856093) ^ (by * 19349663)) >>> 0), rv = vary ? rv0 : () => 0.999;
+    const tone = vary ? tone0 * (0.9 + 0.2 * rv()) : tone0;
+    const court = vary && storeys <= 3 && rv() < 0.12;
+    const KB = court ? NOOP : K;                        // nothing stands over a courtyard
+    if (court) {
+      const t = 70;
+      K.box([bx, by, zb], [bx + w, by + t, top], mat, { col: false, color: tone });
+      K.box([bx, by + d - t, zb], [bx + w, by + d, top], mat, { col: false, color: tone });
+      K.box([bx, by + t, zb], [bx + t, by + d - t, top], mat, { col: false, color: tone });
+      K.box([bx + w - t, by + t, zb], [bx + w, by + d - t, top], mat, { col: false, color: tone });
+      const zc = top - 150;
+      K.poly('flagstone', [[bx + t, by + t, zc], [bx + w - t, by + t, zc], [bx + w - t, by + d - t, zc], [bx + t, by + d - t, zc]], { col: 0.75, normal: [0, 0, 1] });
+      const tc = [bx + w / 2, by + d / 2];
+      // a tree crown in the court (dark leafy octagon dome)
+      const ring = []; for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; ring.push([tc[0] + 42 * Math.cos(a), tc[1] + 42 * Math.sin(a), zc + 60]); }
+      for (let k = 0; k < 8; k++) K.poly('plaster_white', orient([ring[k], ring[(k + 1) % 8], [tc[0], tc[1], zc + 95]], [0, 0, 1]), { col: [0.22, 0.3, 0.16] });
+    } else K.box([bx, by, zb], [bx + w, by + d, top], mat, { col: false, color: tone });
+    const rf = rv();
+    if (!court && rf < 0.3) K.poly(rf < 0.18 ? 'concrete_floor' : 'roof_tile', [[bx + 3, by + 3, top + 0.4], [bx + w - 3, by + 3, top + 0.4], [bx + w - 3, by + d - 3, top + 0.4], [bx + 3, by + d - 3, top + 0.4]], { col: 0.82 + 0.16 * rv(), normal: [0, 0, 1] });
     // stepped massing: a set-back upper storey over part of the block
     let top2 = top;
     if (r() < 0.55) {
       const fx0 = bx + w * (r() < 0.5 ? 0 : 0.4), fy0 = by + d * (r() < 0.5 ? 0 : 0.4);
       top2 = top + 90 + Math.round(r()) * 40;
-      K.box([fx0, fy0, top], [fx0 + w * 0.6, fy0 + d * 0.6, top2], mat, { col: false, color: tone * 0.97 });
-      K.box([fx0 - 3, fy0 - 3, top2], [fx0 + w * 0.6 + 3, fy0 + d * 0.6 + 3, top2 + 6], 'plaster_trim', { col: false, color: 0.93 });
+      KB.box([fx0, fy0, top], [fx0 + w * 0.6, fy0 + d * 0.6, top2], mat, { col: false, color: tone * 0.97 });
+      KB.box([fx0 - 3, fy0 - 3, top2], [fx0 + w * 0.6 + 3, fy0 + d * 0.6 + 3, top2 + 6], 'plaster_trim', { col: false, color: 0.93 });
       const sw = w * 0.6, sd = d * 0.6, zw = top + 26;
       for (const [ax, ay, ux, uy, nn, L] of [[fx0, fy0 - 0.6, 1, 0, [0, -1, 0], sw], [fx0, fy0 + sd + 0.6, 1, 0, [0, 1, 0], sw], [fx0 - 0.6, fy0, 0, 1, [-1, 0, 0], sd], [fx0 + sw + 0.6, fy0, 0, 1, [1, 0, 0], sd]]) {
         const nw = Math.max(1, Math.floor(L / 60));
         for (let k = 0; k < nw; k++) {
           const m = (k + 0.5) * L / nw;
           const Q = [[ax + ux * (m - 11), ay + uy * (m - 11), zw], [ax + ux * (m + 11), ay + uy * (m + 11), zw], [ax + ux * (m + 11), ay + uy * (m + 11), zw + 40], [ax + ux * (m - 11), ay + uy * (m - 11), zw + 40]];
-          winPane(K, orient(Q, nn), nn);
+          winPane(KB, orient(Q, nn), nn);
         }
       }
     }
@@ -117,29 +138,29 @@ export function build(K) {
     // landmarks in the far town: domes (bath-house / market style, not religious), square
     // towers with belvederes, laundry on the roofs
     const kk = r();
-    if (kk < 0.05) dome(K, bx + w / 2, by + d / 2, top, 60 + r() * 30, r() < 0.5 ? 'plaster_white' : 'zellige');
+    if (kk < 0.05) dome(KB, bx + w / 2, by + d / 2, top, 60 + r() * 30, r() < 0.5 ? 'plaster_white' : 'zellige');
     else if (kk < 0.08) {
       const tw = 56, th = 160 + r() * 200, tx = bx + w * 0.3, ty = by + d * 0.3;
-      K.box([tx, ty, top], [tx + tw, ty + tw, top + th], 'stone_block', { col: false, color: 0.9 });
-      for (const [px, py] of [[0, 0], [tw - 10, 0], [tw - 10, tw - 10], [0, tw - 10]]) K.box([tx + px, ty + py, top + th], [tx + px + 10, ty + py + 10, top + th + 40], 'stone_block', { col: false, color: 0.9 });
-      K.box([tx - 4, ty - 4, top + th + 40], [tx + tw + 4, ty + tw + 4, top + th + 50], 'stone_block', { col: false, color: 0.88 });
+      KB.box([tx, ty, top], [tx + tw, ty + tw, top + th], 'stone_block', { col: false, color: 0.9 });
+      for (const [px, py] of [[0, 0], [tw - 10, 0], [tw - 10, tw - 10], [0, tw - 10]]) KB.box([tx + px, ty + py, top + th], [tx + px + 10, ty + py + 10, top + th + 40], 'stone_block', { col: false, color: 0.9 });
+      KB.box([tx - 4, ty - 4, top + th + 40], [tx + tw + 4, ty + tw + 4, top + th + 50], 'stone_block', { col: false, color: 0.88 });
     } else if (kk < 0.16) {
-      K.prop('clothLine', [w * 0.6, 'laundry', 8, (bx * 3 + by) | 0], [bx + w / 2, by + d / 2, top + 60], r() * 180);
-      for (const s2 of [-1, 1]) K.box([bx + w / 2 + s2 * w * 0.3 - 1.5, by + d / 2 - 1.5, top], [bx + w / 2 + s2 * w * 0.3 + 1.5, by + d / 2 + 1.5, top + 64], 'metal_beam', { col: false, color: 0.45 });
+      KB.prop('clothLine', [w * 0.6, 'laundry', 8, (bx * 3 + by) | 0], [bx + w / 2, by + d / 2, top + 60], r() * 180);
+      for (const s2 of [-1, 1]) KB.box([bx + w / 2 + s2 * w * 0.3 - 1.5, by + d / 2 - 1.5, top], [bx + w / 2 + s2 * w * 0.3 + 1.5, by + d / 2 + 1.5, top + 64], 'metal_beam', { col: false, color: 0.45 });
     }
     // roof clutter
     const k = r();
     const rx = bx + w * (0.25 + 0.5 * r()), ry = by + d * (0.25 + 0.5 * r());
-    if (k < 0.18 && nDish < 18) { K.prop('satelliteDish', [{ roof: true }], [rx, ry, top], Math.atan2(cy - ry, cx - rx) * 180 / Math.PI + 90); nDish++; }
+    if (k < 0.18 && nDish < 18) { KB.prop('satelliteDish', [{ roof: true }], [rx, ry, top], Math.atan2(cy - ry, cx - rx) * 180 / Math.PI + 90); nDish++; }
     else if (k < 0.45) {
       const oct = []; for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; oct.push([rx + 18 * Math.cos(a), ry + 18 * Math.sin(a)]); }
-      K.prismSolid(oct, top + 14, top + 46, r() < 0.5 ? 'plaster_white' : 'metal_barrel', { col: false, color: 0.85 });
-      K.box([rx - 16, ry - 16, top], [rx + 16, ry + 16, top + 14], 'metal_beam', { col: false, color: 0.5 });
+      KB.prismSolid(oct, top + 14, top + 46, r() < 0.5 ? 'plaster_white' : 'metal_barrel', { col: false, color: 0.85 });
+      KB.box([rx - 16, ry - 16, top], [rx + 16, ry + 16, top + 14], 'metal_beam', { col: false, color: 0.5 });
     } else if (k < 0.6) {
-      K.box([rx - 1.5, ry - 1.5, top], [rx + 1.5, ry + 1.5, top + 120], 'metal_beam', { col: false, color: 0.45 });
-      K.box([rx - 18, ry - 1, top + 90], [rx + 18, ry + 1, top + 92], 'metal_beam', { col: false, color: 0.45 });
+      KB.box([rx - 1.5, ry - 1.5, top], [rx + 1.5, ry + 1.5, top + 120], 'metal_beam', { col: false, color: 0.45 });
+      KB.box([rx - 18, ry - 1, top + 90], [rx + 18, ry + 1, top + 92], 'metal_beam', { col: false, color: 0.45 });
     } else if (k < 0.72) {
-      K.box([rx - 30, ry - 24, top], [rx + 30, ry + 24, top + 70], mat, { col: false, color: tone * 0.97 });
+      KB.box([rx - 30, ry - 24, top], [rx + 30, ry + 24, top + 70], mat, { col: false, color: tone * 0.97 });
     }
     nBlocks++;
   }
