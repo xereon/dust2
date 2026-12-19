@@ -3,6 +3,7 @@
 // boxes, AC units, cables, climbing bougainvillea, laundry and the web of overhead wires.
 // Runs after the kit has resolved every wall, walks them deterministically and places detail
 // on the street faces.
+import * as THREE from 'three';
 import { rng } from '../../core/mathx.js';
 
 const SHUTTER = ['shutterblue', 'shuttergreen', 'rust', 'shutterblue', 'teal', 'shuttergreen'];
@@ -24,6 +25,15 @@ function blocked(K, pts, z) {
 
 export function decorate(K, walls) {
   const R = rng(0xd257);
+  // bounds of the props placed so far (set dressing), Three space
+  const propBoxes = [];
+  for (const o of K.propRoot.children) {
+    const n = o.userData?.prop;
+    if (!n || n === 'wireSpan' || n === 'pipe' || n === 'clothLine') continue;
+    const b = new THREE.Box3().setFromObject(o);
+    if (b.isEmpty() || b.max.y - b.min.y > 900) continue;
+    propBoxes.push(b);
+  }
   const wires = [];
   let nWin = 0, nDoor = 0, nLamp = 0;
   for (const w of walls) {
@@ -50,6 +60,17 @@ export function decorate(K, walls) {
     const upper = [];
     const freeUp = (d, half, z0, z1) => upper.every(([a, b, c, e]) => d + half < a || d - half > b || z1 < c || z0 > e);
     const takeUp = (d, half, z0, z1) => upper.push([d - half, d + half, z0, z1]);
+    for (const b of propBoxes) {
+      // a prop already on/against this wall: reserve its span and height band
+      const cx = (b.min.x + b.max.x) / 2, cy = -(b.min.z + b.max.z) / 2;
+      const off = (cx - w.A.x) * mx + (cy - w.A.y) * my;
+      if (off < -20 || off > 70) continue;
+      const t = (cx - w.A.x) * ux + (cy - w.A.y) * uy;
+      const half = Math.max(Math.abs(ux) * (b.max.x - b.min.x), Math.abs(uy) * (b.max.z - b.min.z)) / 2 + 8;
+      if (t + half < 0 || t - half > L) continue;
+      takeUp(t, half, b.min.y - 10, b.max.y + 10);
+      if (b.min.y < zf + 140) take(t, half);
+    }
     for (const [bx, by, bw] of nd) {
       const t = (bx - w.A.x) * ux + (by - w.A.y) * uy, off = Math.abs((bx - w.A.x) * -uy + (by - w.A.y) * ux);
       if (off < 20 && t > -bw && t < L + bw) { takeUp(t, bw, -1e4, 1e4); }
@@ -110,6 +131,7 @@ export function decorate(K, walls) {
       if (free(d, sw / 2 + 10) && Math.abs(w.zfB - w.zfA) / L < 0.08 && !blocked(K, [at(d, 24), at(d - sw / 2, 24), at(d + sw / 2, 24)], z + 40)) {
         const [px, py] = at(d);
         K.prop('shopShutter', [sw, 100, r() < 0.25 ? 0.35 : 0, r() < 0.5 ? 'grey' : 'teal'], [px, py, z], yaw);
+        takeUp(d, sw / 2 + 16, z, z + 200);   // shutter box, awning and sign above it
         take(d, sw / 2 + 10);
         const [ax, ay] = at(d);
         if (r() < 0.6) K.prop('awning', [sw + 30, 34, { color: 'stripe', stripe: ['madder', 'indigo', 'saffron', 'shuttergreen'][seed % 4] }], [ax, ay, z + 132], yaw);
@@ -172,7 +194,7 @@ export function decorate(K, walls) {
     // climbing bougainvillea on some street walls
     if (L > 200 && H > 200 && r() < 0.16) {
       const d = 80 + r() * (L - 160);
-      if (free(d, 50)) { const [px, py] = at(d); K.prop('bougainvillea', [100 + r() * 80, 150 + r() * 90, seed % 17], [px, py, floorAt(d)], yaw); take(d, 50); }
+      if (free(d, 50)) { const bw = 100 + r() * 80, bh = 150 + r() * 90; const [px, py] = at(d); K.prop('bougainvillea', [bw, bh, seed % 17], [px, py, floorAt(d)], yaw); take(d, 50); takeUp(d, bw / 2 + 10, zf, zf + bh + 30); }
     }
     // ---- bay infill: every ~150u bay at street level and on the first storey gets something
     // (a window, a vent, an AC unit, a downpipe or a meter box), so no facade reads blank
@@ -316,13 +338,27 @@ export function window_(K, w, [px, py], ux, uy, mx, my, z, ww, wh, yaw, shutters
   // recessed opening: a reveal (jambs, head, deep sill) standing D proud of the wall face so
   // the glass sits back in shadow; reflective glass with a timber cross frame; shutters hung
   // on the reveal edge, open / half / closed, sometimes with louvres missing
-  const D = 9 + Math.round(r() * 3), jw = 7;
+  // own random stream: the wall's sequence (doors, shop shutters, climbers placed after the
+  // windows) must not shift when window detail changes. Consumes exactly what it always did.
+  if (shutters && !bars) r();
+  const wr = rng((Math.abs(Math.round(px * 13 + py * 7 + z * 3)) | 0) + 1);
+  const D = 9 + Math.round(wr() * 3), jw = 7;
   const wm = w.mat || 'plaster_white';
   for (const s of [-1, 1]) K.slab(P(s * (hw + jw / 2), 0, 0).slice(0, 2), P(s * (hw + jw / 2), 0, D).slice(0, 2), z - 2, z + wh + 2, jw, wm, { col: false, color: 0.86 });
   K.slab(P(-hw - jw, 0, D / 2).slice(0, 2), P(hw + jw, 0, D / 2).slice(0, 2), z + wh, z + wh + 9, D, wm, { col: false, color: 0.9 });
   K.slab(P(-hw - jw - 3, 0, (D + 4) / 2).slice(0, 2), P(hw + jw + 3, 0, (D + 4) / 2).slice(0, 2), z - 7, z, D + 4, 'stone_block', { col: false, color: 0.95 });
-  const pane = [P(-hw, z, 0.8), P(hw, z, 0.8), P(hw, z + wh, 0.8), P(-hw, z + wh, 0.8)];
-  K.poly('window_frame#glass', faceToward(pane, mx, my), { col: 1 });
+  // glass: the upper part catches the sky (Fresnel/env), the lower part shows a dim room;
+  // about a third of the windows have a drawn curtain behind the glass
+  const zm = z + wh * 0.55;
+  K.poly('window_frame#glass', faceToward([P(-hw, zm, 0.8), P(hw, zm, 0.8), P(hw, z + wh, 0.8), P(-hw, z + wh, 0.8)], mx, my), { col: 1.25 });
+  K.poly('window_frame#glass', faceToward([P(-hw, z, 0.8), P(hw, z, 0.8), P(hw, zm, 0.8), P(-hw, zm, 0.8)], mx, my), { col: (p) => 0.75 + 0.5 * ((p[2] - z) / (zm - z)) });
+  const cv = wr();
+  if (cv < 0.32) {
+    const ccol = [[0.92, 0.88, 0.8], [0.7, 0.3, 0.26], [0.32, 0.44, 0.6], [0.86, 0.74, 0.46]][Math.floor(wr() * 4)];
+    const side = wr() < 0.5 ? -1 : 1, cw = hw * (0.7 + wr() * 0.6);
+    const x0 = side < 0 ? -hw : hw - cw, x1 = side < 0 ? -hw + cw : hw;
+    K.poly('cloth_tarp#cream', faceToward([P(x0, z + 1, 1.0), P(x1, z + 1, 1.0), P(x1, z + wh - 1, 1.0), P(x0, z + wh - 1, 1.0)], mx, my), { col: ccol });
+  }
   const fo = 2.2, ft = 2.4;
   K.slab(P(-hw, 0, 1.5).slice(0, 2), P(hw, 0, 1.5).slice(0, 2), z + wh * 0.62, z + wh * 0.62 + ft, fo, 'window_frame', { col: false, color: 0.8 });
   { const a2 = P(-ft / 2, 0, 1.5), b2 = P(ft / 2, 0, 1.5); K.slab([a2[0], a2[1]], [b2[0], b2[1]], z, z + wh, fo, 'window_frame', { col: false, color: 0.8 }); }
@@ -331,9 +367,9 @@ export function window_(K, w, [px, py], ux, uy, mx, my, z, ww, wh, yaw, shutters
   K.slab(P(-hw, 0, 1.5).slice(0, 2), P(hw, 0, 1.5).slice(0, 2), z + wh - ft, z + wh, fo, 'window_frame', { col: false, color: 0.8 });
   if (bars) K.prop('windowGrate', [ww, wh], P(0, z, D - 0.6), yaw);
   else if (shutters) {
-    const k = r(), open = k < 0.55 ? 1 : k < 0.8 ? 0.5 : 0;
-    const col = r() < 0.65 ? shutters : ['shutterblue', 'shuttergreen', 'rust', 'ochre'][Math.floor(r() * 4)];
-    K.prop('windowShutters', [ww, wh, open, col, r() < 0.3 ? 0.18 : 0], P(0, z, open ? D + 0.3 : D - 1.6), yaw);
+    const k = wr(), open = k < 0.45 ? 1 : k < 0.65 ? 0.5 : 0;
+    const col = wr() < 0.65 ? shutters : ['shutterblue', 'shuttergreen', 'rust', 'ochre'][Math.floor(wr() * 4)];
+    K.prop('windowShutters', [ww, wh, open, col, wr() < 0.3 ? 0.18 : 0], P(0, z, open ? D + 0.3 : D - 1.6), yaw);
   }
 }
 

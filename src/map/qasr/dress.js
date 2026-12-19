@@ -404,7 +404,9 @@ function dyeWorks(K) {
   K.poly('wet_stone', orient([[1099.4, -345, z], [1099.4, -315, z], [1099.4, -318, z + 88], [1099.4, -340, z + 88]], [-1, 0, 0]), { col: 1, normal: [-1, 0, 0] });
   P(K, 'jerrycan', [1], 1070, -760, z, 30);
   P(K, 'barrel', [3], 1075, 170, z, 0);
-  P(K, 'bougainvillea', [100, 170, 9], 1100, -620, z, W);
+  // the dyer's teal roller shutter, with the climber growing up beside it
+  P(K, 'shopShutter', [104, 100, 0, 'teal'], 1100, -655, z, W);
+  P(K, 'bougainvillea', [90, 170, 9], 1100, -552, z, W);
   K.emitter('amb_drip', [1080, -330, z + 40], 500);
 }
 
@@ -534,12 +536,7 @@ function lane(K, mat, pts, z, w, col = 1.12) {
   }
 }
 function paving(K) {
-  // A court: flagstone with relaid cobble and sett patches, a worn lane gate -> fountain -> stair
-  for (const [c, r, m, sd] of [[[-1820, -40], 70, 'cobblestone#decal', 1], [[-1150, 480], 80, 'paving_setts#decal', 2], [[-1560, 200], 55, 'cobblestone#decal', 3],
-    [[-1100, 120], 60, 'paving_setts#decal', 4], [[-1700, 520], 50, 'paving_setts#decal', 5], [[-1300, -60], 45, 'cobblestone#decal', 6]]) patch(K, m, c, Z.a, r, sd);
-  // Citadel: big flagstones with patched slabs; lanes from the spawn to the three gates
-  for (const [c, r, m, sd] of [[[-300, 1300], 90, 'cobblestone#decal', 7], [[260, 1560], 80, 'paving_setts#decal', 8], [[350, 1200], 60, 'cobblestone#decal', 9],
-    [[-420, 1420], 55, 'paving_setts#decal', 10]]) patch(K, m, c, Z.cit, r, sd);
-  // Olive Yard: cobbles with a few flagstone and sett patches, a lane steps -> gate
-  for (const [c, r, m, sd] of [[[-1550, -820], 70, 'flagstone#decal', 11], [[-1180, -520], 60, 'paving_setts#decal', 12], [[-1600, -420], 50, 'flagstone#decal', 13]]) patch(K, m, c, Z.a, r, sd);
+  // Stone variants and worn lanes are now blended into the floor material through the paint
+  // channels (qasr/paint.js: R reveals a second stone in feathered noise patches, lanes sweep
+  // the joints clean), instead of separate hard-edged overlay geometry.
 }

@@ -548,7 +548,8 @@ export class Kit {
     const planar = isPlanar(P);
     const convex = isConvex(P);
     const fcol = (p) => {
-      let c = 0.9 + 0.16 * noise(p[0] / 300, p[1] / 300, 3.7);
+      // ±13% large-scale albedo variation so big floors never read as one flat tint
+      let c = 0.86 + 0.26 * noise(p[0] / 300, p[1] / 300, 3.7);
       if (R.ceil != null) c *= 0.85;
       if (o.dark) c *= 1 - o.dark;
       if (o.floorTint) return [c * o.floorTint[0], c * o.floorTint[1], c * o.floorTint[2]];
