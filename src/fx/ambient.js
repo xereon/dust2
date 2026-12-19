@@ -69,6 +69,10 @@ export class Ambient {
     const x = _cam.x + Math.cos(ang) * r - this.wind.x * 250, z = _cam.z + Math.sin(ang) * r - this.wind.z * 250;
     const p = this._floor(x, z, _f);
     if (!p || !this._openSky(p)) return;
+    // only where the sheet can blow freely: one that would pile against a facade reads as
+    // a grey veil on the wall, so skip spawns with a wall within ~300u downwind
+    _a.set(p.x, p.y + 30, p.z); _b.copy(_a).addScaledVector(this.wind, 320);
+    if (World.collision.rayTrace(_a, _b, MASK).fraction < 1) return;
     const sun = this._sunlit(_b.copy(p).setY(p.y + 10)) ? 1 : 0.15;
     const col = World.map?.fog?.color;
     S.reset();
@@ -97,8 +101,9 @@ export class Ambient {
     if (col.pointContents(p) & MASK) return;
     // only in sunbeams: sunlit, but enclosed (roof or near walls) so the beam reads
     if (!this._sunlit(p)) return;
-    const enclosed = !this._openSky(p);
-    const bright = enclosed ? 1 : 0.25;
+    // motes only live in beams under cover; open-sky motes just sprinkled the whole street
+    if (this._openSky(p)) return;
+    const bright = 1;
     const sc = fx.cvar('fx_amb_mote_bright', 1) * bright;
     const sunC = World.renderer?.sunColor;
     S.reset();

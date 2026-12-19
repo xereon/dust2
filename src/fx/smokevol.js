@@ -115,8 +115,11 @@ export class SmokeVolumeRenderer {
     if (!vol) { U.uVO.value[slot].w = -1; return; }
     const C = this.d.CELL;
     U.uVO.value[slot].set(vol.origin.x, vol.origin.y, vol.origin.z, slot * this.SLAB);
-    U.uVB0.value[slot].set(vol.origin.x + vol.bmin[0] * C - C, vol.origin.y + vol.bmin[1] * C - C, vol.origin.z + vol.bmin[2] * C - C, vol.age);
-    U.uVB1.value[slot].set(vol.origin.x + (vol.bmax[0] + 2) * C, vol.origin.y + (vol.bmax[1] + 2) * C, vol.origin.z + (vol.bmax[2] + 2) * C, Math.max(vol.maxD, 1));
+    // march box = filled voxel bounds + pad; the pad (one dilation cell) is hard-capped at
+    // 64u so no part of the smoke (rim, ground creep, haze) can reach beyond bounds + 64u
+    const P = Math.min(C, 64);
+    U.uVB0.value[slot].set(vol.origin.x + vol.bmin[0] * C - P, vol.origin.y + vol.bmin[1] * C - P, vol.origin.z + vol.bmin[2] * C - P, vol.age);
+    U.uVB1.value[slot].set(vol.origin.x + (vol.bmax[0] + 1) * C + P, vol.origin.y + (vol.bmax[1] + 1) * C + P, vol.origin.z + (vol.bmax[2] + 1) * C + P, Math.max(vol.maxD, 1));
     U.uVK.value[slot].set(vol.kind || 0, vol.densityScale ?? 1, vol.lightFade ?? 1, vol.hold);
     U.uAmbUp.value[slot].copy(vol.ambUp);
     U.uAmbDn.value[slot].copy(vol.ambDn);
