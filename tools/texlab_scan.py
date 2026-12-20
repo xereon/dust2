@@ -22,9 +22,7 @@ OUT = os.path.join(ROOT, 'assets', 'textures')
 SETS = {
     'white_stucco_02':           ('2k', 'lime plaster / whitewash walls'),
     'yellow_plaster':            ('1k', 'ochre render'),
-    'sandstone_blocks_05':       ('2k', 'sandstone ashlar (citadel, hero walls)'),
     'stone_wall':                ('1k', 'rubble stone walls'),
-    'white_sandstone_blocks_02': ('1k', 'dressed arch / trim stone'),
     'sandstone_cracks':          ('1k', 'adobe / cracked mud render'),
     'sand_01':                   ('2k', 'desert sand ground'),
     'square_cobblestone':        ('2k', 'worn paving setts'),
@@ -45,6 +43,9 @@ HEIGHT = {  # set -> (mid, span)
     'stone_wall': (0.66, 0.6), 'yellow_bricks': (0.66, 0.6), 'square_cobblestone': (0.68, 0.6),
     'red_sandstone_pavement': (0.7, 0.6), 'cobblestone_floor_05': (0.66, 0.6),
     'terracotta_floor_tiles': (0.65, 0.6), 'clay_roof_tiles_02': (0.62, 0.7),
+    # flat render: a shallow height profile, as the procedural plaster bake has, so painted
+    # layer reveals (brick / stone showing through the render) still fill
+    'white_stucco_02': (0.5, 0.3), 'yellow_plaster': (0.5, 0.35), 'sandstone_cracks': (0.55, 0.45),
 }
 ORM_MAX = 1024   # AO / roughness / metal / height are low-frequency: 1K even for 2K sets (VRAM)
 

@@ -1,8 +1,11 @@
 // Photoscanned CC0 base layers (Poly Haven; assets/CREDITS.md, packed by tools/texlab_scan.py).
 //
 // Each entry swaps a material key's procedural albedo / normal / ORM bake for a scanned set
-// in assets/textures/<set>/ (albedo.webp sRGB, normal.webp OpenGL, orm.webp = AO, rough,
-// metal, height in A). Everything layered on top stays: anti-tiling, macro, AT_MID, detail,
+// in assets/textures/<set>/: albedo / normal (OpenGL) / orm (AO, rough, metal, height in A) as
+// GPU-compressed KTX2 (tools/texlab_ktx.mjs: ETC1S albedo, UASTC normal + ORM, full mips,
+// BC7 / ETC2 / ASTC on the GPU) or, for sets without .ktx2, WebP (tools/texlab_scan.py).
+// Only where the scan beats the bake (round-6 review): floors, sand, wood, metal, tiles and
+// the plaster / render family; dressed ashlar stays procedural. Everything layered on top stays: anti-tiling, macro, AT_MID, detail,
 // paint / grime / wet / dust, POM (scan height), decals.
 //
 // Undo: cvar r_scanned 0 (live) or ?scanned=0 rebinds the untouched procedural bake with the
@@ -15,18 +18,22 @@
 //   gain:   linear albedo multiplier (per channel or scalar) calibrating the scan to the
 //           palette / plausible-albedo window (scans come in at very different exposures)
 export const SCANNED = {
-  // lime plaster / whitewash family: one clean stucco, warmed; mean ~0.5 linear (peaks <= ~0.75)
-  plaster_white: { set: 'white_stucco_02', mm: 1800, gain: [1.18, 1.14, 1.05] },
-  limewash:      { set: 'white_stucco_02', mm: 1800, gain: [1.20, 1.16, 1.07] },
-  plaster_wall:  { set: 'white_stucco_02', mm: 1800, gain: [1.10, 1.05, 0.96] },
-  plaster_trim:  { set: 'white_stucco_02', mm: 1800, gain: [1.14, 1.10, 1.02] },
+  // lime plaster / whitewash family: one clean stucco, hue-matched per key to the procedural
+  // tone (gen/index.js FALLBACK); whites ~0.55 mean / <= ~0.7 peak linear
+  plaster_white: { set: 'white_stucco_02', mm: 1800, gain: [1.34, 1.27, 1.15] },
+  limewash:      { set: 'white_stucco_02', mm: 1800, gain: [1.40, 1.35, 1.27] },
+  plaster_wall:  { set: 'white_stucco_02', mm: 1800, gain: [1.46, 1.18, 0.75] },   // warm tan render
+  plaster_trim:  { set: 'white_stucco_02', mm: 1800, gain: [1.29, 0.99, 0.57] },
   ochre_plaster: { set: 'yellow_plaster', mm: 2000, gain: [1.55, 1.40, 1.15] },
   adobe:         { set: 'sandstone_cracks', mm: 2000, gain: [0.92, 0.80, 0.66] },
 
   // masonry
-  // scaled 2.5x past the scan's real 3 m so the citadel reads as monumental ashlar, not brick
-  stone_block:   { set: 'sandstone_blocks_05', mm: 7500, gain: [1.08, 1.02, 0.92] },
-  arch_stone:    { set: 'white_sandstone_blocks_02', mm: 2000, gain: [1.08, 1.02, 0.92] },
+  // Kept procedural (round 6 review): the scanned ashlar read as a regular small-block "brick"
+  // tile with white efflorescence chips, and stone_block also carries limewashed facades via
+  // its paint layer, which the scan's height profile exposed as bare masonry. To try again:
+  // restore assets/textures/<set>/ from commit 210f15b and uncomment.
+  // stone_block: { set: 'sandstone_blocks_05', mm: 7500, gain: [1.08, 1.02, 0.92] },
+  // arch_stone:  { set: 'white_sandstone_blocks_02', mm: 2000, gain: [1.08, 1.02, 0.92] },
   stone_wall:    { set: 'stone_wall', mm: 2000, gain: [1.08, 1.02, 0.92] },
   rubble:        { set: 'stone_wall', mm: 2000, gain: [1.0, 0.95, 0.86] },
   brick_tan:     { set: 'yellow_bricks', mm: 2000, gain: [1.1, 1.04, 0.92] },

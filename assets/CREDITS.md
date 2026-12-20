@@ -53,9 +53,7 @@ OpenGL normal / ORM + height in alpha (WebP).
 |---|---|---|---|---|
 | `white_stucco_02` (2k) | lime plaster / whitewash walls | Dimitrios Savva | https://polyhaven.com/a/white_stucco_02 | CC0 1.0 |
 | `yellow_plaster` (1k) | ochre render | Rob Tuytel | https://polyhaven.com/a/yellow_plaster | CC0 1.0 |
-| `sandstone_blocks_05` (2k) | sandstone ashlar (citadel, hero walls) | Rob Tuytel | https://polyhaven.com/a/sandstone_blocks_05 | CC0 1.0 |
 | `stone_wall` (1k) | rubble stone walls | Dario Barresi, Charlotte Baglioni | https://polyhaven.com/a/stone_wall | CC0 1.0 |
-| `white_sandstone_blocks_02` (1k) | dressed arch / trim stone | Rob Tuytel | https://polyhaven.com/a/white_sandstone_blocks_02 | CC0 1.0 |
 | `sandstone_cracks` (1k) | adobe / cracked mud render | Rob Tuytel | https://polyhaven.com/a/sandstone_cracks | CC0 1.0 |
 | `sand_01` (2k) | desert sand ground | Rob Tuytel | https://polyhaven.com/a/sand_01 | CC0 1.0 |
 | `square_cobblestone` (2k) | worn paving setts | Sơn Nguyễn | https://polyhaven.com/a/square_cobblestone | CC0 1.0 |

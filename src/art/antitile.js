@@ -86,7 +86,8 @@ export const SHARED = {
   atGrime: { get value() { const g = SHARED.groundReady ? cvar('r_grime', 1) : 0; return _grime.set(g, 1, 1, 1); } },
   atMidOn: { get value() { return cvar('r_mid', 1); } },
   // round-6 layers, each 0 = the previous look exactly: x close detail, y edge wear, z sill streaks
-  atR6: { get value() { return _r6.set(cvar('r_detail_close', 1), cvar('r_wear', 1), cvar('r_streaks', 1), 0); } },
+  // they ride with the scanned look: r_scanned 0 (r_style classic) is exactly round 5
+  atR6: { get value() { const sc = cvar('r_scanned', 1) >= 0.5 ? 1 : 0; return _r6.set(cvar('r_detail_close', 1) * sc, cvar('r_wear', 1) * sc, cvar('r_streaks', 1) * sc, 0); } },
   groundReady: false,
 };
 

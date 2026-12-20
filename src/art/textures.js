@@ -41,6 +41,10 @@
 //     0.3-0.6 ms on a mid-range desktop GPU; r_pom 0 removes it at runtime (uniform branch).
 //   grime: 1 noise + 2-3 ground taps on walls, 13 on floors (low-res, nearest, cached).
 //   detail normal: 1 tap, faded out past 360u. layer: 3 taps where its mask > 0.
+//   scanned base (r_scanned): same taps as the bake it replaces; KTX2/BC7 sets cost ~10 MB
+//     VRAM per 2K set, ~3.5 MB per 1K set (~80 MB for all 13 in use, vs ~370 MB as RGBA8).
+//   round 6 (ride with r_scanned): close detail 0 extra taps (alpha of the detail tap),
+//     edge wear 2 ground taps on walls, sill streaks 1 ground tap on walls.
 //   mid (R5): 1 relief tap (joint/edge-masked, faded 315-590u; none on sand) + 2 shared-noise taps; Toksvig + matte floor are ALU only.
 //   Boot: everything is still baked lazily on first use; ground field ~5-40 ms once.
 //   Ultra: POM keys bake at 1024²; hero keys stay 1024² (2048² opt-in: ?tex2k / setHiRes).
@@ -84,7 +88,7 @@ defCvar('r_pom_shadow', 1, 0, 1, 'parallax self-shadowing toward the sun');
 defCvar('r_pom_scale', 1, 0, 3, 'parallax depth multiplier');
 defCvar('r_mid', 1, 0, 2, 'R5 mid-scale pass: faint joint/edge relief (fades 8-15 m), +-8% macro albedo/roughness, Toksvig, matte floor 0.75 on plaster/stone');
 defCvar('r_scanned', World.params?.get?.('scanned') === '0' ? 0 : 1, 0, 1, 'photoscanned CC0 base layers (gen/scanned.js); 0 = procedural bake (live)');
-defCvar('r_wood2', 1, 0, 1, 'round-6 wood grain (irregular rings, grain normal, +-10% per plank); read at bake time');
+defCvar('r_wood2', 1, 0, 1, 'round-6 wood grain (irregular rings, grain normal, +-10% per plank); only with r_scanned 1; live (rebakes wood)');
 defCvar('r_detail_close', 1, 0, 1, 'round-6 close-range (<3 m) detail albedo + normal boost; 0 = previous look');
 defCvar('r_wear', 1, 0, 1, 'round-6 edge wear (texture arrises + wall tops / outer corners); 0 = previous look');
 defCvar('r_streaks', 1, 0, 1, 'round-6 water/dust streaks below sills, ledges, pipes; 0 = previous look');
@@ -199,7 +203,7 @@ function initBaker() {
 
 function prepare(j) {
   if (!j.fieldMat) {
-    j.def.defines = (World.cvar?.r_wood2 ?? 1) >= 0.5 ? '#define WOOD_V2\n' : '';
+    j.def.defines = woodV2() ? '#define WOOD_V2\n' : '';
     j.canvasTex = drawCanvas(j.def, j.size);
     j.fieldMat = state.baker.fieldMaterial(j.def, j.size, j.canvasTex);
   }
@@ -209,6 +213,7 @@ function prepare(j) {
 function bakeJob(j) {
   if (j.done) return;
   j.done = true;
+  if (j.kind === 'mat' && woodBaked === null && isWood(j.def)) woodBaked = woodV2();
   const baker = state.baker, r = state.r;
   const tk = performance.now();
   let baked = null;
@@ -286,19 +291,50 @@ const scanOn = () => (World.cvar?.r_scanned ?? 1) >= 0.5;
 const wantScan = (key) => hasDOM && !!SCANNED[key] && scanOn() && !state.scanFailed.has(key);
 const scanSets = new Map();   // set name -> Promise<{ map, normalMap, orm }>
 
+// GPU-compressed KTX2 (Basis; tools/texlab_ktx.mjs) first: ~5x less VRAM than RGBA8. WebP
+// (TextureLoader) when a set has no .ktx2 or the transcoder is unavailable.
+let ktxLoaderP = null;
+function ktxLoader() {
+  if (!ktxLoaderP) {
+    ktxLoaderP = (async () => {
+      const r = resolveRenderer();
+      if (!r) return null;
+      const { KTX2Loader } = await import('three/addons/loaders/KTX2Loader.js');
+      const l = new KTX2Loader().setTranscoderPath('vendor/three/jsm/libs/basis/').detectSupport(r);
+      l.setWorkerLimit?.(2);
+      return l;
+    })().catch((e) => { Dbg.warn('[TextureLib] KTX2 unavailable, using WebP scans', e?.message || e); return null; });
+  }
+  return ktxLoaderP;
+}
+
+function finishScanTex(t, set, f, srgb) {
+  t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = state.aniso || 8;
+  t.name = `scan:${set}/${f}`;
+  t.needsUpdate = true;
+  return t;
+}
+
 function loadSet(set) {
   if (scanSets.has(set)) return scanSets.get(set);
   const base = `assets/textures/${set}/`;
-  const loader = new THREE.TextureLoader();
-  const one = (f, srgb) => new Promise((res, rej) => loader.load(base + f, (t) => {
-    t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.anisotropy = state.aniso || 8;
-    t.name = `scan:${set}/${f}`;
-    res(t);
-  }, undefined, () => rej(new Error(`${base}${f} failed to load`))));
-  const p = Promise.all([one('albedo.webp', true), one('normal.webp', false), one('orm.webp', false)])
-    .then(([map, normalMap, orm]) => ({ map, normalMap, orm }));
+  const webp = () => {
+    const loader = new THREE.TextureLoader();
+    const one = (f, srgb) => new Promise((res, rej) => loader.load(base + f, (t) => res(finishScanTex(t, set, f, srgb)),
+      undefined, () => rej(new Error(`${base}${f} failed to load`))));
+    return Promise.all([one('albedo.webp', true), one('normal.webp', false), one('orm.webp', false)])
+      .then(([map, normalMap, orm]) => ({ map, normalMap, orm, flipNY: false }));
+  };
+  const p = ktxLoader().then((l) => {
+    if (!l) return webp();
+    const one = (f, srgb) => l.loadAsync(base + f).then((t) => finishScanTex(t, set, f, srgb));
+    // compressed uploads cannot flipY: the set is mirrored in v, so its normal Y is negated
+    return Promise.all([one('albedo.ktx2', true), one('normal.ktx2', false), one('orm.ktx2', false)])
+      .then(([map, normalMap, orm]) => ({ map, normalMap, orm, flipNY: true }))
+      .catch(() => webp());
+  });
   scanSets.set(set, p);
   return p;
 }
@@ -319,15 +355,37 @@ function loadScan(key) {
   return p;
 }
 
+// Round-6 wood grain rides with the scanned look (r_scanned 0 / r_style classic = round 5).
+const woodV2 = () => (World.cvar?.r_wood2 ?? 1) >= 0.5 && (World.cvar?.r_scanned ?? 1) >= 0.5;
+const isWood = (def) => typeof def?.glsl === 'string' && def.glsl.includes('woodGrain');
+let woodBaked = null;   // the WOOD_V2 state the current wood bakes were made with
+
+/** Rebake the procedural wood keys when the grain version changed (live r_scanned / r_wood2). */
+function rewood() {
+  const v = woodV2();
+  if (woodBaked === null || woodBaked === v || !state.jobs) { woodBaked ??= v; return; }
+  woodBaked = v;
+  for (const j of state.jobs.values()) {
+    if (j.kind !== 'mat' || !isWood(j.def) || !j.done) continue;
+    const old = state.baked.get(j.key);
+    j.done = false;
+    j.fieldMat?.dispose(); j.fieldMat = null;
+    state.baked.delete(j.key);
+    bakeJob(j);
+    if (old && state.baked.get(j.key) !== old) { old.map?.dispose(); old.normalMap?.dispose(); old.orm?.dispose(); }
+  }
+}
+
 /** r_scanned flipped at runtime: rebind every scanned key (procedural bake when off). */
 function rescan() {
+  rewood();
   for (const key of Object.keys(SCANNED)) {
     if (!state.byKey.has(key)) continue;
     if (wantScan(key)) loadScan(key); else ensureBake(key);
     bindLate(key);
   }
 }
-World.on?.('cvar', (e) => { if (e?.name === 'r_scanned') rescan(); });
+World.on?.('cvar', (e) => { if (e?.name === 'r_scanned') rescan(); else if (e?.name === 'r_wood2') rewood(); });
 
 async function generateAll() {
   const t0 = performance.now();
@@ -397,6 +455,8 @@ function applyMaps(m, key) {
   m.metalnessMap = def.metal ? b.orm : null;
   m.color.setHex(m.userData.tint ?? 0xffffff);
   const u = m._atUniforms;
+  const ns = def.normalScale ?? 1;
+  m.normalScale.set(ns, sc?.flipNY ? -ns : ns);
   if (sc) {
     const g = SCANNED[key].gain ?? 1;
     const [r, gg, bl] = Array.isArray(g) ? g : [g, g, g];
@@ -533,7 +593,7 @@ function createMaterial(key, o) {
     }
     applyMaps(m, key);
   }
-  if (def?.normalScale) m.normalScale.set(def.normalScale, def.normalScale);
+  // normalScale (def.normalScale, KTX2 v-mirror) is set by applyMaps
   if (!state.byKey.has(key)) state.byKey.set(key, new Set());
   state.byKey.get(key).add(m);
   return m;
