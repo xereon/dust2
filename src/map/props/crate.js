@@ -161,7 +161,9 @@ export function buildCrate(pb, size = 64, variant = 0, opts = {}) {
   pb.add(W, inner);
   // weathering: dirt creeping up from the ground, bleached tops
   pb.weather((x, y, z, nx, ny) => lerp(0.62, 1, smooth(0, Math.min(14, sy * 0.3), y)) * (ny > 0.9 ? 1.05 : 1), ['label']);
-  pb.box([-sx / 2, 0, -sz / 2], [sx / 2, sy, sz / 2], 'crate');
+  // collider on the plank faces (the frame stands ft proud of them), so impact decals sit on
+  // the wood instead of floating in front of it
+  pb.box([-sx / 2 + ft, 0, -sz / 2 + ft], [sx / 2 - ft, sy - ft, sz / 2 - ft], 'crate');
   return pb;
 }
 
@@ -266,7 +268,8 @@ function buildPanelCrate(pb, [sx, sy, sz], V) {
     const g = lerp(0.6, 1, smooth(0, Math.min(16, sy * 0.3), y)) * lerp(0.9, 1, smooth(sy - 4, sy * 0.7, y));
     return [g * (ny > 0.9 ? 1.03 : 1), g * (ny > 0.9 ? 1.03 : 1), g * 0.985];
   }, ['label']);
-  pb.box([-sx / 2, 0, -sz / 2], [sx / 2, sy, sz / 2], 'crate');
+  // collider on the sheet faces (battens stand bt proud), so impact decals sit on the panels
+  pb.box([-sx / 2 + bt, 0, -sz / 2 + bt], [sx / 2 - bt, sy - bt, sz / 2 - bt], 'crate');
   return pb;
 }
 

@@ -669,7 +669,8 @@ function wearTex() {
   const CS = 256, W = CS * 4, H = CS * 4;
   const rr = new Rand(9137);
   // per-cell feature lists
-  const holes = [0, 1, 2].map((c) => { const n = [6, 9, 4][c], L = []; for (let i = 0; i < n; i++) L.push([rr.f(0.18, 0.82), rr.f(0.18, 0.82), rr.f(0.025, 0.045) * (c === 2 ? 1.5 : 1), rr.f(0, 6.28)]); return L; });
+  // a cluster quad is ~10-18u (25-45 cm) across: 3-6 hits of 3-8 cm each
+  const holes = [0, 1, 2].map((c) => { const n = [4, 6, 3][c], L = []; for (let i = 0; i < n; i++) L.push([rr.f(0.2, 0.8), rr.f(0.2, 0.8), rr.f(0.03, 0.055), rr.f(0, 6.28)]); return L; });
   const poster = [[[0.78, 0.25, 0.2], [0.93, 0.86, 0.7], [0.15, 0.24, 0.42]], [[0.2, 0.36, 0.5], [0.95, 0.8, 0.35], [0.9, 0.9, 0.86]], [[0.32, 0.5, 0.3], [0.88, 0.5, 0.25], [0.95, 0.92, 0.84]]];
   const tag = []; { let x = 0.12, y = 0.5; for (let i = 0; i < 40; i++) { x += rr.f(0.005, 0.03); y = Math.min(0.8, Math.max(0.2, y + rr.f(-0.12, 0.12))); tag.push([x, y]); } }
   const crackSeg = []; { for (let k = 0; k < 6; k++) { let x = 0.5, y = 0.5, a = rr.f(0, 6.28); for (let i = 0; i < 14; i++) { const nx = x + Math.cos(a) * 0.035, ny = y + Math.sin(a) * 0.035; crackSeg.push([x, y, nx, ny, 1 - i / 14]); x = nx; y = ny; a += rr.f(-0.6, 0.6); } } }
@@ -682,14 +683,17 @@ function wearTex() {
     const n = fbm(x / 22, y / 22, 4, 1024 / 22, 1024 / 22), n2 = vn(x / 5, y / 5);
     const edge = Math.min(u, v, 1 - u, 1 - v);
     if (c <= 2) {
+      // bullet scars: a dark punched core, a rough grey crater, a thin chipped halo of exposed
+      // under-plaster (only a little lighter than the wall) and faint powder; no star petals
       let a = 0, col = PLASTER, h = 0;
       for (const [hx, hy, r, rot] of holes[c]) {
         const d = Math.hypot(u - hx, v - hy), ang = Math.atan2(v - hy, u - hx);
-        const rim = r * (1.9 + 0.7 * Math.sin(ang * 5 + rot) + 0.5 * (n - 0.5) * 2);
-        if (d < r * 0.45) { a = 1; col = [0.16, 0.14, 0.12]; h = -1; break; }
-        if (d < r) { a = 1; col = [0.42, 0.38, 0.33]; h = -0.6 * (1 - d / r); }
-        else if (d < rim && a < 1) { a = 1; col = [0.97, 0.95, 0.9].map((q) => q * (0.9 + 0.15 * n2)); h = -0.15; }
-        else if (d < rim * 2.2 && Math.abs(Math.sin(ang * 7 + rot * 3)) > 0.985 - (d - rim) * 0.6 && a < 1) { a = 1; col = [0.45, 0.42, 0.38]; h = -0.2; }
+        const rough = 1 + 0.35 * (fbm(x / 6 + rot * 9, y / 6, 3) - 0.5) * 2 + 0.12 * Math.sin(ang * 3 + rot);
+        const core = r * 0.42, crater = r * rough, halo = r * (1.55 + 0.4 * (n - 0.5)) * rough;
+        if (d < core) { a = 1; col = [0.1, 0.09, 0.08]; h = -1; break; }
+        if (d < crater) { const t = (d - core) / (crater - core); a = 1; col = [0.34 + 0.2 * t, 0.31 + 0.19 * t, 0.27 + 0.17 * t]; h = -0.7 * (1 - t); }
+        else if (d < halo && a < 1) { a = 1; col = [0.86, 0.83, 0.77].map((q) => q * (0.94 + 0.08 * n2)); h = -0.12; }
+        else if (d < halo * 2.1 && a < 0.5) { a = Math.max(a, 0.35 * (1 - (d - halo) / (halo * 1.1))); col = [0.72, 0.68, 0.62]; }
       }
       set(o, col, a, h);
     } else if (c === 3 || c === 4 || c === 5) {
@@ -699,7 +703,7 @@ function wearTex() {
       if (c === 3) {
         const bh = 0.07, row = Math.floor(v / bh), bu = u + (row % 2) * 0.09, mort = (v % bh) < 0.012 || (bu % 0.18) < 0.012;
         const t = vn(Math.floor(bu / 0.18) * 7.3 + row * 3.1, row * 1.7);
-        set(o, mort ? [0.66, 0.6, 0.52] : [0.62 + 0.12 * t, 0.36 + 0.06 * t, 0.26], 1, mort ? -0.5 : -0.1 + 0.1 * n2);
+        set(o, mort ? [0.66, 0.6, 0.52] : [0.6 + 0.1 * t, 0.43 + 0.05 * t, 0.33], 1, mort ? -0.5 : -0.1 + 0.1 * n2);
       } else if (c === 4) {
         const st = fbm(x / 9, y / 9, 3);
         set(o, [0.7 + 0.12 * st, 0.64 + 0.1 * st, 0.54 + 0.08 * st], 1, -0.3 + 0.3 * st);
@@ -708,15 +712,22 @@ function wearTex() {
       const pal = poster[(c - 6) % 3];
       let tear = edge * 6 + (n - 0.5) * 0.9 + (c === 9 ? -0.55 : 0) - (v < 0.35 ? (0.35 - v) * 2.2 * n : 0);
       if (tear < 0.12) { set(o, PLASTER, 0, 0); return; }
-      // a simple print: border, field, a block of bars and a disc motif; sun-faded
+      // an old bill: a headline band, rows of small type, a picture block; then sun-bleached,
+      // desaturated, rain-streaked and grainy so it reads as printed paper, not a flat sticker
       let col = pal[1];
-      if (edge < 0.05) col = pal[2];
-      else if (v > 0.62 && v < 0.82) col = pal[0];
-      else if (Math.hypot(u - 0.5, v - 0.42) < 0.17) col = pal[2];
-      else if (v > 0.12 && v < 0.2 && (u * 9) % 1 < 0.6) col = pal[0];
-      const fade = 0.82 + 0.18 * n;
+      const typeRow = v > 0.14 && v < 0.5 && (v * 22) % 1 < 0.45 && ((u * 31 + Math.floor(v * 22) * 0.37) % 1) < 0.78 && u > 0.1 && u < 0.9;
+      if (edge < 0.04) col = pal[2];
+      else if (v > 0.66 && v < 0.84) col = pal[0];
+      else if (v > 0.53 && v < 0.64 && u > 0.18 && u < 0.82) col = pal[2].map((q) => q * 0.8);
+      else if (typeRow) col = [0.25, 0.23, 0.22];
+      const lum = (cc) => 0.3 * cc[0] + 0.59 * cc[1] + 0.11 * cc[2];
+      const L = lum(col), sat = 0.45;
+      col = col.map((q) => L + (q - L) * sat);
+      const streak = 0.9 + 0.14 * Math.sin(u * 60 + n * 8) * (1 - v);
+      const grain = 0.92 + 0.16 * n2;
+      const fade = (0.8 + 0.2 * n) * streak * grain;
       if (tear < 0.2) col = [0.86, 0.83, 0.76];                                      // torn paper edge, the back showing
-      set(o, col.map((q) => Math.min(1, q * fade + 0.08)), 1, 0.15, 0.9);
+      set(o, col.map((q) => Math.min(1, q * fade * 0.9 + 0.12)), 1, 0.15, 0.9);
     } else if (c === 10 || c === 11) {
       // soot: a soft radial falloff (alpha-hashed -> feathered under TAA), never a black hole
       const r = Math.hypot(u - 0.5, v - 0.5) * 2 + (n - 0.5) * 0.55;
@@ -732,8 +743,9 @@ function wearTex() {
       set(o, [0.26, 0.24, 0.21].map((q) => q + Math.max(0, r - 0.4) * 0.2), Math.max(0, Math.min(1, (1 - r) * 2.5)) * 0.75, 0, 0.35);
     } else if (c === 14) {
       let d = 1; for (let i = 1; i < tag.length; i++) d = Math.min(d, segD(u, v, tag[i - 1][0], tag[i - 1][1], tag[i][0], tag[i][1]));
-      const a = d < 0.018 + 0.01 * n ? 1 : (d < 0.05 && n2 > 0.88 ? 1 : 0);                // stroke + overspray dots
-      set(o, [0.16, 0.3, 0.55], a, 0, 0.7);
+      // an old sun-bleached tag: thin faded strokes at ~40% (alpha-hashed), partly scrubbed off
+      const a = (d < 0.012 + 0.006 * n ? 0.42 : d < 0.03 && n2 > 0.9 ? 0.18 : 0) * (n > 0.38 ? 1 : 0.3);
+      set(o, [0.38, 0.42, 0.5].map((q) => q * (0.9 + 0.2 * n)), a, 0, 0.8);
     } else {
       let d = 1, wgt = 0; for (const [x0, y0, x1, y1, ww] of crackSeg) { const dd = segD(u, v, x0, y0, x1, y1); if (dd < d) { d = dd; wgt = ww; } }
       set(o, [0.3, 0.27, 0.24], d < 0.004 + 0.006 * wgt ? 1 : 0, -1);

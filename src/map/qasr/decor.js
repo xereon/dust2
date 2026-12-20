@@ -333,7 +333,7 @@ export function decorate(K, walls) {
           const k = rw(), d = 30 + rw() * (L - 60), zz = floorAt(d), j = rw(), rot0 = rw();
           let cell, ww, hh, z, rot = 0;
           const scar = (hot && k < 0.55) || k < 0.28;
-          if (scar) { cell = WEAR.bullets[Math.floor(j * 3)]; ww = hh = Math.round(26 + rot0 * 22); z = zz + 40 + j * 75; rot = Math.round(rot0 * 24) * 15; }
+          if (scar) { cell = WEAR.bullets[Math.floor(j * 3)]; ww = hh = Math.round(10 + rot0 * 8); z = zz + 36 + j * 70; rot = Math.round(rot0 * 24) * 15; }
           else if (k < 0.56) { cell = [WEAR.brick, WEAR.stone, WEAR.flake][Math.floor(j * 3)]; ww = Math.round(40 + rot0 * 50); hh = Math.round(ww * (0.6 + 0.3 * j)); z = zz + 24 + j * 100; }
           else if (k < 0.82) { cell = WEAR.poster[Math.floor(j * 3)] + (rot0 < 0.25 ? 9 - WEAR.poster[Math.floor(j * 3)] : 0); ww = Math.round(30 + rot0 * 8); hh = Math.round(ww * 1.4); z = zz + 66 + j * 34; rot = Math.round((rot0 - 0.5) * 8); }
           else if (k < 0.92) { cell = WEAR.tag; ww = Math.round(60 + rot0 * 30); hh = Math.round(ww * 0.5); z = zz + 45 + j * 40; }

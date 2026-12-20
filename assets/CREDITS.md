@@ -7,7 +7,6 @@ All third-party assets in this folder are CC0 1.0 (public domain).
 | Asset | Author(s) | Source | License |
 |---|---|---|---|
 | `cardboard_box_01` | Rahul Chaudhary | https://polyhaven.com/a/cardboard_box_01 | CC0 1.0 |
-| `ceramic_vase_03` | James Ray Cock | https://polyhaven.com/a/ceramic_vase_03 | CC0 1.0 |
 | `planter_pot_clay` | Amal Kumar | https://polyhaven.com/a/planter_pot_clay | CC0 1.0 |
 | `plastic_crate_03` | Pacific Penguin | https://polyhaven.com/a/plastic_crate_03 | CC0 1.0 |
 | `wicker_basket_01` | Kuutti Siitonen | https://polyhaven.com/a/wicker_basket_01 | CC0 1.0 |

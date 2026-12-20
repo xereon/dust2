@@ -74,6 +74,27 @@ export function build(K) {
       const ring = []; for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; ring.push([tc[0] + 42 * Math.cos(a), tc[1] + 42 * Math.sin(a), zc + 60]); }
       for (let k = 0; k < 8; k++) K.poly('plaster_white', orient([ring[k], ring[(k + 1) % 8], [tc[0], tc[1], zc + 95]], [0, 0, 1]), { col: [0.22, 0.3, 0.16] });
     } else K.box([bx, by, zb], [bx + w, by + d, top], mat, { col: false, color: tone });
+    // irregular roof lines: a stair hut or a raised room at one corner, broken parapets
+    if (vary && !court) {
+      if (rv() < 0.45) {
+        const hw = 50 + rv() * 40, hd = 50 + rv() * 40, hh = 60 + rv() * 50;
+        const hx = rv() < 0.5 ? bx + 12 : bx + w - 12 - hw, hy = rv() < 0.5 ? by + 12 : by + d - 12 - hd;
+        K.box([hx, hy, top], [hx + hw, hy + hd, top + hh], mat, { col: false, color: tone * 0.96 });
+        K.box([hx - 2, hy - 2, top + hh], [hx + hw + 2, hy + hd + 2, top + hh + 4], 'plaster_trim', { col: false, color: 0.92 });
+      }
+      if (rv() < 0.4) {
+        // a parapet along one or two edges, stepped and bitten, never one straight line
+        for (const edge of rv() < 0.5 ? [0] : [0, 1]) {
+          let t0 = rv() * 30;
+          while (t0 < CELL - 20) {
+            const len = 30 + rv() * 80, h = 6 + rv() * 22;
+            const [x0e, y0e, x1e, y1e] = edge === 0 ? [bx + t0, by - 1, bx + Math.min(CELL, t0 + len), by + 7] : [bx - 1, by + t0, bx + 7, by + Math.min(CELL, t0 + len)];
+            if (rv() > 0.25) K.box([x0e, y0e, top], [x1e, y1e, top + h], mat, { col: false, color: tone });
+            t0 += len + rv() * 20;
+          }
+        }
+      }
+    }
     const rf = rv();
     if (!court && rf < 0.3) K.poly(rf < 0.18 ? 'concrete_floor' : 'roof_tile', [[bx + 3, by + 3, top + 0.4], [bx + w - 3, by + 3, top + 0.4], [bx + w - 3, by + d - 3, top + 0.4], [bx + 3, by + d - 3, top + 0.4]], { col: 0.82 + 0.16 * rv(), normal: [0, 0, 1] });
     // stepped massing: a set-back upper storey over part of the block

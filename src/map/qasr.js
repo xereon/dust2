@@ -15,7 +15,8 @@ import { defCvar } from '../core/cvars.js';
 //   r_scannedprops  1 = scanned CC0 clutter (instanced glTF), 0 = procedural stand-ins
 //   map_clutter     1 = street wear decals, scorch marks, stall/balcony clutter, corner sand,
 //                       extra cables and laundry, foreground clutter; 0 = none of it
-//   map_roofdetail  1 = varied background facades, roof-block tiers/courts, skyline variety
+//   map_roofdetail  1 = varied background facades, roof-block tiers/courts, skyline variety,
+//                       quoins / eroded corners and broken parapets (render-only massing)
 // None of them changes collision: every piece they add is non-solid.
 defCvar('r_scannedprops', 1, 0, 1, 'scanned CC0 hero clutter (0 = procedural props); map reload');
 defCvar('map_clutter', 1, 0, 1, 'street wear decals and ground clutter; map reload');
@@ -26,7 +27,7 @@ function flag(opts, key, cvar) {
   return (World.cvar?.[cvar] ?? 1) !== 0;
 }
 
-const ASSET_IDS = ['wicker_basket_01', 'wicker_basket_02', 'wooden_crate_02', 'plastic_crate_03', 'planter_pot_clay', 'ceramic_vase_03', 'wooden_bucket_01', 'cardboard_box_01', 'wooden_stool_01'];
+const ASSET_IDS = ['wicker_basket_01', 'wicker_basket_02', 'wooden_crate_02', 'plastic_crate_03', 'planter_pot_clay', 'wooden_bucket_01', 'cardboard_box_01', 'wooden_stool_01'];
 
 async function optional(path, what) {
   try { return await import(path); } catch (err) { console.warn(`[qasr] ${what} unavailable:`, err.message); return null; }
@@ -61,6 +62,7 @@ export async function buildMap(opts = {}) {
   K.floorTess = 72;
   if (opts.decor !== false && decor) { K.decorators.push(decor.decorate); K.roofDecorators.push(decor.decorateRoofs); if (K.flags.roofDetail) { K.facadeHook = decor.roofFacades; K.roofFinish = decor.roofFinish; } }
   if (opts.decor !== false && clut && K.flags.clutter) K.decorators.push(clut.clutter);
+  if (opts.decor !== false && clut && K.flags.roofDetail) K.decorators.push(clut.massing);
   const out = K.finish();
   out.root.name = 'qasr';
   if (K.inst?.count) { try { out.root.add(K.inst.build()); } catch (err) { console.warn('[qasr] asset instancing failed:', err); } }
@@ -105,7 +107,7 @@ export async function buildMap(opts = {}) {
     name: 'Qasr',
     source: true,
     regions: K.regions.map((R) => ({ id: R.id, poly: R.pts.map((p) => [p.x, p.y, p.z]), ceil: R.ceil })),
-    stats: { ...K.stats, decor: K.decorStats, clutter: K.clutterStats, assets: K.inst?.count ?? 0, sky: K.skylineStats, flags: K.flags },
+    stats: { ...K.stats, decor: K.decorStats, clutter: K.clutterStats, assets: K.inst?.count ?? 0, massing: K.massingStats, sky: K.skylineStats, flags: K.flags },
   };
 }
 export const buildQasr = buildMap;

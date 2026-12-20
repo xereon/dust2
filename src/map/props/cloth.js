@@ -109,7 +109,8 @@ export function tarpCrate(size = 64, color = 'teal', variant = 4, opts = {}) {
   pb.add(`canvas:${color === 'teal' ? 'tarpteal' : color}`, g);
   if (opts.ropes !== false) for (const pz of [-sz * 0.25, sz * 0.25]) ropeOver(pb, f, hx, pz, sy, 1.5, 0.38);
   pb.colliders.length = 0;
-  pb.box([-sx / 2 - 1, 0, -sz / 2 - 1], [sx / 2 + 1, sy + 1, sz / 2 + 1], 'crate');
+  // (no extra hull: the crate's own collider sits on its faces, so decals land on the boards;
+  //  the tarp hangs only 0.4u proud of them)
   return pb.finish();
 }
 
