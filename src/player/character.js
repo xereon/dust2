@@ -15,7 +15,9 @@ import { Animator, HOLDS, holdKind } from './models/pose.js';
 import { makeHeldItem, vmAvailable } from './models/weapon.js';
 import { Ragdoll } from './models/ragdoll.js';
 import { createHitboxSet, poseHitboxes, debugDrawHitboxes, rayVsHitboxes } from './hitboxes.js';
-import { humanReady, humanAssets, humanVariants, humanMaterial } from './models/human.js';
+import { humanReady, humanAssets, humanVariants } from './models/human.js';
+import { buildHumanAgent, heroReshape } from './models/humanagent.js';
+import { stylisedColors, stylisedMaterial } from './models/stylised.js';
 export { rayVsHitboxes };
 
 defCvar('r_drawhitboxes', 0, 0, 1, 'draw character hitbox capsules');
@@ -23,16 +25,23 @@ defCvar('r_character_async_bake', 0, 0, 1, 'bake agent textures time-sliced (sho
 defCvar('r_character_lod_dist', 1500, 200, 8000, 'distance where agents switch to the low LOD');
 // character model path: "classic" (procedural agents) or "human" (MakeHuman-based bodies). The
 // classic path is the default and the automatic fallback if the human assets fail to load.
-defCvar('cl_charmodel', 'classic', 0, 0, 'character model: classic | human');
+defCvar('cl_charmodel', 'classic', 0, 0, 'character model: classic | human | stylised');
 try {
   const q = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('cl_charmodel') : null;
-  if (q === 'human' || q === 'classic') World.cvar.cl_charmodel = q;
+  if (q === 'human' || q === 'classic' || q === 'stylised') World.cvar.cl_charmodel = q;
 } catch (err) { /* no location */ }
 /** Resolves once the optional human bodies are loaded (null if unavailable). */
 export function characterHumanReady() { return humanReady(); }
-if (World.cvar.cl_charmodel === 'human') humanReady();
-World.on?.('cvar', (e) => { if (e?.name === 'cl_charmodel' && e.value === 'human') humanReady(); });
-const useHuman = (opt) => (opt?.model ?? World.cvar.cl_charmodel) === 'human' && !!humanAssets();
+const LIVE = new Set();   // live character models (re-dressed when cl_charmodel changes)
+const refreshAll = () => { for (const m of LIVE) { try { m._refreshMode(); } catch (err) { console.warn('[character] re-dress failed', err); } } };
+const wantsBody = (m) => m === 'human' || m === 'stylised';
+if (wantsBody(World.cvar.cl_charmodel)) humanReady().then(refreshAll);
+World.on?.('cvar', (e) => {
+  if (e?.name !== 'cl_charmodel') return;
+  if (wantsBody(e.value)) humanReady().then(refreshAll); else refreshAll();
+});
+/** Model set for a new / refreshed agent: human and stylised need the body assets, else classic. */
+const modeOf = (opt) => { const m = opt?.model ?? World.cvar.cl_charmodel; return (m === 'human' || m === 'stylised') && humanAssets() ? m : 'classic'; };
 
 const DEG = Math.PI / 180;
 const IDENT = new THREE.Matrix4();
@@ -51,27 +60,41 @@ function flatTex(r, g, b, srgb, a = 255) {
  * time-sliced in the background. Until it lands, the material shows per-vertex paint through
  * 1x1 placeholder maps (same shader program, so swapping maps later doesn't recompile).
  */
-function teamAssets(team) {
+function teamAssets(team, mode = 'classic') {
   const key = team === 'CT' ? 'CT' : 'T';
-  let a = cache.get(key);
+  const ck = mode === 'classic' ? key : key + ':' + mode;
+  let a = cache.get(ck);
   if (a) return a;
-  const mb0 = buildAgent(key, 0), mb1 = buildAgent(key, 1);
+  let mb0, mb1 = null, human = null;
+  if (mode === 'human' || mode === 'stylised') { human = buildHumanAgent(key, humanAssets(), { style: mode }); mb0 = human.mb; }
+  else { mb0 = buildAgent(key, 0); mb1 = buildAgent(key, 1); }
   // high / ultra bake the atlas at 2048² (4x texels: legible weave, seams and eyes up close)
   const atlasSize = World.quality === 'low' || World.quality === 'medium' ? 1024 : 2048;
   const layout = layoutAtlas(mb0, atlasSize);
-  const local1 = Float32Array.from(mb1.uv);            // island-local inches, before the remap
-  layout.remap(mb1);
-  const geo = [mb0.build(), mb1.build()];
-  // island-local world-unit UVs drive a tiled weave detail normal (resolution independent of the
-  // atlas: a thread every ~0.08" however large the garment's atlas island is)
-  geo[0].setAttribute('agLocal', new THREE.Float32BufferAttribute(mb0.localUV, 2));
-  geo[1].setAttribute('agLocal', new THREE.Float32BufferAttribute(local1, 2));
-  const vcol = vertexPaint(mb0);
-  geo[0].setAttribute('color', new THREE.BufferAttribute(vcol, 3));
-  // LOD1 has different vertices: sample LOD0 colours by nearest bind position per island
-  geo[1].setAttribute('color', new THREE.BufferAttribute(new Float32Array(geo[1].attributes.position.count * 3).fill(0.35), 3));
+  let geo;
+  if (mb1) {
+    const local1 = Float32Array.from(mb1.uv);            // island-local inches, before the remap
+    layout.remap(mb1);
+    geo = [mb0.build(), mb1.build()];
+    // island-local world-unit UVs drive a tiled weave detail normal (resolution independent of the
+    // atlas: a thread every ~0.08" however large the garment's atlas island is)
+    geo[0].setAttribute('agLocal', new THREE.Float32BufferAttribute(mb0.localUV, 2));
+    geo[1].setAttribute('agLocal', new THREE.Float32BufferAttribute(local1, 2));
+    geo[0].setAttribute('color', new THREE.BufferAttribute(vertexPaint(mb0), 3));
+    // LOD1 has different vertices: sample LOD0 colours by nearest bind position per island
+    geo[1].setAttribute('color', new THREE.BufferAttribute(new Float32Array(geo[1].attributes.position.count * 3).fill(0.35), 3));
+  } else {
+    // human: LOD1 is the same vertex set with the simplified triangle list
+    const g0 = mb0.build();
+    g0.setAttribute('agLocal', new THREE.Float32BufferAttribute(mb0.localUV, 2));
+    g0.setAttribute('color', new THREE.BufferAttribute(vertexPaint(mb0), 3));
+    const g1 = new THREE.BufferGeometry();
+    for (const [k, attr] of Object.entries(g0.attributes)) g1.setAttribute(k, attr);
+    g1.setIndex(human.idx1);
+    geo = [g0, g1];
+  }
   // per-vertex part names for variant tints (both LODs share the part order)
-  const partNames = [mb0, mb1].map((mb) => {
+  const partNames = (mb1 ? [mb0, mb1] : [mb0, mb0]).map((mb) => {
     const out = new Array(mb.pos.length / 3);
     for (const is of mb.islands) for (let k = is.vStart; k < is.vEnd; k++) out[k] = is.part.name;
     return out;
@@ -82,6 +105,17 @@ function teamAssets(team) {
     for (let i = 0; i < names.length; i++) cls[i] = clothClass(key, names[i] || '');
     geo[lod].setAttribute('agCls', new THREE.BufferAttribute(cls, 1));
   });
+  if (mode === 'stylised') {
+    // stylised: flat faction palette in the vertex colours + a soft toon ramp, no atlas bake
+    const col = stylisedColors(key, mb0, partNames[0]);
+    geo[0].setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geo[1].setAttribute('color', geo[0].attributes.color);
+    const material = stylisedMaterial();
+    try { World.renderer?.setupMaterial?.(material); } catch (err) { /* renderer without hooks */ }
+    a = { key, mode, geo, material, partNames, human, variants: new Map(), tris: geo.map((g) => g.index.count / 3), ready: Promise.resolve(), baked: false };
+    cache.set(ck, a);
+    return a;
+  }
   // physical: a soft fabric sheen at grazing angles (most of an agent is cloth)
   const material = new THREE.MeshPhysicalMaterial({
     sheen: 0.4, sheenRoughness: 0.65, sheenColor: new THREE.Color(0.55, 0.53, 0.5),
@@ -97,7 +131,7 @@ function teamAssets(team) {
   skinShading(material);
   // hook the renderer's lighting patch now so the first visible frame doesn't recompile
   try { World.renderer?.setupMaterial?.(material); } catch (err) { /* renderer without hooks */ }
-  a = { key, geo, material, partNames, variants: new Map(), tris: geo.map((g) => g.index.count / 3), ready: null, baked: false };
+  a = { key, mode, geo, material, partNames, human, variants: new Map(), tris: geo.map((g) => g.index.count / 3), ready: null, baked: false };
   const applyMaps = ({ maps }) => {
     material.map = maps.map; material.normalMap = maps.normalMap;
     material.roughnessMap = maps.ormMap; material.metalnessMap = maps.ormMap; material.aoMap = maps.ormMap;
@@ -112,7 +146,7 @@ function teamAssets(team) {
   } else {
     a.ready = bakeAtlasAsync(mb0, layout).then(applyMaps).catch((err) => console.error('[character] atlas bake failed', err));
   }
-  cache.set(key, a);
+  cache.set(ck, a);
   return a;
 }
 /**
@@ -302,11 +336,30 @@ function variantAssets(a, vi) {
   let v = a.variants.get(idx);
   if (v) return v;
   const def = list[idx];
-  const rules = Object.entries(def.tint || {}).map(([re, c]) => [new RegExp(re), c]);
+  const rules = a.mode === 'stylised' ? [] : Object.entries(def.tint || {}).map(([re, c]) => [new RegExp(re), c]);
   v = { def, idx, geo: [], tints: [] };
+  // human: this variant's face/body positions replace the body vertex range (shared by both LODs)
+  let hpos = null, hnrm = null;
+  if (a.human) {
+    const hv = humanVariants(a.key);
+    let face = hv[idx % Math.max(1, hv.length)];
+    if (face && idx % hv.length !== 0) {
+      const P0 = a.geo[0].attributes.position.array, N0 = a.geo[0].attributes.normal.array;
+      const P = Float32Array.from(P0), N = Float32Array.from(N0);
+      const order = a.human.bodyOrder;
+      if (a.mode === 'stylised') { const HA = humanAssets(); face = { ...face, pos: heroReshape(Float32Array.from(face.pos), HA.raw.si, HA.raw.sw) }; }
+      for (let k = 0; k < order.length; k++) {
+        const i = order[k];
+        P[k * 3] = face.pos[i * 3]; P[k * 3 + 1] = face.pos[i * 3 + 1]; P[k * 3 + 2] = face.pos[i * 3 + 2];
+        if (a.human.mb.parts[0] && k < a.human.nBody) { N[k * 3] = face.nrm[i * 3]; N[k * 3 + 1] = face.nrm[i * 3 + 1]; N[k * 3 + 2] = face.nrm[i * 3 + 2]; }
+      }
+      hpos = new THREE.BufferAttribute(P, 3); hnrm = new THREE.BufferAttribute(N, 3);
+    }
+  }
   a.geo.forEach((base, lod) => {
     const g = new THREE.BufferGeometry();
     for (const [k, attr] of Object.entries(base.attributes)) if (k !== 'color') g.setAttribute(k, attr);
+    if (hpos) { g.setAttribute('position', hpos); g.setAttribute('normal', hnrm); }
     g.setIndex(base.index);
     const n = base.attributes.position.count, tint = new Float32Array(n * 3).fill(1);
     const names = a.partNames[lod];
@@ -333,7 +386,7 @@ function refreshVariantColors(a, v) {
 export function characterReady(team) { return teamAssets(team).ready; }
 /** Start building both teams' assets early (e.g. during loading). */
 export function preloadCharacters() { teamAssets('T'); teamAssets('CT'); return Promise.all([characterReady('T'), characterReady('CT')]); }
-export function characterAssets(team) { return teamAssets(team); }
+export function characterAssets(team, mode) { return teamAssets(team, mode); }
 
 // one global 'fire' listener -> the shooter's model
 let fireHooked = false;
@@ -352,7 +405,9 @@ const _rootQ = new THREE.Quaternion(), _Y = new THREE.Vector3(0, 1, 0);
 class CharacterModel {
   constructor(team, variant, opt) {
     hookEvents();
-    const A = teamAssets(team);
+    this.mode = modeOf(opt);
+    this.human = this.mode !== 'classic';
+    const A = teamAssets(team, this.mode);
     this._isAgent = true;
     this.team = team === 'CT' ? 'CT' : 'T';
     const V = variantAssets(A, variant ?? nextVariant[this.team]++);
@@ -363,29 +418,12 @@ class CharacterModel {
     this.bones = bones; this.skeleton = skeleton;
     for (const b of V.def.hide || []) if (BONE[b] !== undefined) bones[BONE[b]].scale.setScalar(1e-4);
     this.root.add(root);
-    // optional MakeHuman body (same skeleton, animation, hitboxes and held items)
-    let geos = V.geo, material = A.material;
-    this.human = false;
-    if (useHuman(opt)) {
-      const hv = humanVariants(this.team);
-      if (hv.length) {
-        const pick = hv[(variant ?? this.variant) % hv.length];
-        geos = pick.geo; material = humanMaterial(); this.human = true; this.humanName = pick.name;
-      }
-    }
-    this.meshes = geos.map((g, lod) => {
-      const m = new THREE.SkinnedMesh(g, material);
-      m.bind(skeleton, IDENT);
-      m.castShadow = true; m.receiveShadow = true;
-      m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 36, 0), 52);
-      m.visible = lod === 0;
-      m.name = `agent_${this.team}_lod${lod}`;
-      this.root.add(m);
-      return m;
-    });
+    this.opt = opt;
+    this.meshes = [];
     this.lod = 0;
+    this._makeMeshes(A, V);
     this.anim = new Animator();
-    this.hitboxes = createHitboxSet(this.team);
+    LIVE.add(this);
     this.held = null; this.heldKey = null; this.heldKind = null;
     this.rag = null;
     this.posed = false;
@@ -394,6 +432,30 @@ class CharacterModel {
   }
 
   onFire(e) { this.anim.fire(e); }
+
+  _makeMeshes(A, V) {
+    for (const m of this.meshes) m.removeFromParent();
+    this.meshes = V.geo.map((g, lod) => {
+      const m = new THREE.SkinnedMesh(g, A.material);
+      m.bind(this.skeleton, IDENT);
+      m.castShadow = true; m.receiveShadow = true;
+      m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 36, this.rag ? 12 : 0), this.rag ? 60 : 52);
+      m.visible = lod === this.lod;
+      m.name = `agent_${this.team}_lod${lod}`;
+      this.root.add(m);
+      return m;
+    });
+    this.hitboxes = createHitboxSet(this.team, this.human ? 'human' : undefined);
+  }
+
+  /** Re-dress in place when cl_charmodel changes (same skeleton, pose, weapon and variant). */
+  _refreshMode() {
+    const want = modeOf(this.opt);
+    if (want === this.mode) return;
+    this.mode = want; this.human = want !== 'classic';
+    const A = teamAssets(this.team, want);
+    this._makeMeshes(A, variantAssets(A, this.variant));
+  }
 
   _syncHeld(ent) {
     const kind = holdKind(ent);
@@ -472,6 +534,7 @@ class CharacterModel {
   }
 
   dispose() {
+    LIVE.delete(this);
     this.root.removeFromParent();
     if (this.dbg) this.dbg.removeFromParent();
     this.skeleton.dispose?.();

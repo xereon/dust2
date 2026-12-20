@@ -1,12 +1,25 @@
 // Node tests for the character module: analytic ray-vs-capsule, head hitbox coverage,
 // pose sanity (feet on the ground, hands on the weapon, no NaNs), ragdoll settling.
-//   node --import ./tools/three-resolve.mjs tools/charlab_test.mjs
+//   node --import ./tools/three-resolve.mjs tools/charlab_test.mjs [--model classic|human|stylised]
 import * as THREE from 'three';
+import fs from 'node:fs';
 import { World } from '../src/core/world.js';
 import { rayCapsule, rayVsHitboxes } from '../src/player/hitboxes.js';
 import { createCharacterModel } from '../src/player/character.js';
 import { BONE, HAND_R, HAND_L } from '../src/player/models/skeleton.js';
 import { CollisionWorld } from '../src/player/collision.js';
+
+import { injectHumanAssets } from '../src/player/models/human.js';
+
+// optional model set: the whole suite runs against human / stylised bodies too
+const MODEL = (() => { const i = process.argv.indexOf('--model'); return i > 0 ? process.argv[i + 1] : 'classic'; })();
+if (MODEL !== 'classic') {
+  const dir = new URL('../assets/models/char/', import.meta.url);
+  const bin = fs.readFileSync(new URL('human.bin', dir));
+  injectHumanAssets(JSON.parse(fs.readFileSync(new URL('human.json', dir), 'utf8')), bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.byteLength));
+  World.cvar.cl_charmodel = MODEL;
+  console.log(`model set: ${MODEL}`);
+}
 
 let fails = 0, passes = 0;
 const ok = (cond, msg) => { if (cond) passes++; else { fails++; console.log('  FAIL', msg); } };
@@ -109,8 +122,14 @@ for (const team of ['T', 'CT']) {
   const ms = [0, 1, 2].map((v) => createCharacterModel(team, v));
   ok(new Set(ms.map((m) => m.variantName)).size === 3, `${team}: three distinct variants (${ms.map((m) => m.variantName).join(', ')})`);
   ok(ms.some((m) => m.bones[BONE.tog_head1].scale.x < 0.01) && ms.some((m) => m.bones[BONE.tog_head1].scale.x === 1), `${team}: head gear toggles differ between variants`);
-  const c = ms.map((m) => Array.from(m.meshes[0].geometry.attributes.color.array.slice(0, 3 * 4000)).reduce((a, b) => a + b, 0));
-  ok(new Set(c.map((x) => x.toFixed(1))).size >= 2, `${team}: variant tints differ`);
+  // classic: per-part tints; human / stylised: each variant also has its own face (positions);
+  // stylised keeps one faction palette on purpose (colour-coding), so only faces differ there
+  const sum = (a) => { let s = 0; for (let k = 0; k < a.length; k++) s += a[k] * ((k % 7) + 1); return s; };
+  const c = ms.map((m) => sum(m.meshes[0].geometry.attributes.color.array));
+  const p = ms.map((m) => sum(m.meshes[0].geometry.attributes.position.array));
+  const differ = (xs) => new Set(xs.map((x) => x.toFixed(1))).size >= 2;
+  ok(MODEL === 'stylised' ? differ(p) : differ(c), `${team}: variant ${MODEL === 'stylised' ? 'faces' : 'tints'} differ`);
+  if (MODEL !== 'classic') ok(differ(p), `${team}: variant faces differ`);
 }
 
 // ---- 3. foot skating: planted foot must not move in world space ------------------------------------
@@ -171,6 +190,17 @@ for (const team of ['T', 'CT']) {
   ok(!nan, 'ragdoll bone rotations finite');
   const hb = m.worldHitboxes(e);
   ok(hb.every((h) => Number.isFinite(h.a.x + h.b.y)), 'ragdoll hitboxes finite');
+}
+
+// ---- model set actually in use --------------------------------------------------------------------
+for (const team of ['T', 'CT']) {
+  const m = createCharacterModel(team);
+  ok(m.mode === MODEL, `${team} model built in "${MODEL}" mode (got ${m.mode})`);
+  const g = m.meshes[0].geometry, n = g.attributes.position.count, ix = g.index.array;
+  let bad = 0; for (let k = 0; k < ix.length; k++) if (ix[k] >= n) bad++;
+  ok(!bad && m.meshes[1].geometry.index.count > 0, `${team} ${MODEL} LOD indices valid`);
+  let nanP = 0; const pa = g.attributes.position.array; for (let k = 0; k < pa.length; k++) if (!Number.isFinite(pa[k])) nanP++;
+  ok(!nanP, `${team} ${MODEL} positions finite`);
 }
 
 console.log(`\n${passes} passed, ${fails} failed`);

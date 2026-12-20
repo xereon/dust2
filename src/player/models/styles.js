@@ -613,6 +613,14 @@ function onTorso(H, y, th, off, hx) {
   const q = new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), Math.atan2(-s.n.z, s.n.x));
   return [s.p, q];
 }
+/** Closed waist ring: the classic fixed superellipse, or (human bodies, H.torsoSurf from the
+ *  real torso) the body surface at that height plus `hoff`. */
+function waistRing(H, y, rf, rb, rs, n, off, cnt, hoff) {
+  if (!H.noHead) return ringPts(y, rf, rb, rs, n, off, cnt);
+  const out = [];
+  for (let k = 0; k < cnt; k++) out.push(H.torsoSurf(y, (k / cnt) * Math.PI * 2, hoff).p);
+  return out;
+}
 function ringPts(y, rf, rb, rs, n, off, cnt, th0 = 0, th1 = Math.PI * 2, cx = 0) {
   const out = [];
   for (let k = 0; k < cnt; k++) {
@@ -727,7 +735,7 @@ function raiderGear(mb, R, H) {
 
   // wide cloth sash (variant accent) + leather belt with a pouch and a sheathed blade
   mb.part('sash', S.sash, { group: 'core', data: { kind: 'sash' } });
-  mb.tube(ringPts(41.6, 5.05, 5.35, 7.75, 2.4, 0.12, 30), 0, 4, [[BONE.pelvis, 0.6], [BONE.spine1, 0.4]], { rect: [0.22, 1.3], n: 6, closed: true });
+  mb.tube(waistRing(H, 41.6, 5.05, 5.35, 7.75, 2.4, 0.12, 30, 0.45), 0, 4, [[BONE.pelvis, 0.6], [BONE.spine1, 0.4]], { rect: [0.22, 1.3], n: 6, closed: true });
   {
     const k0 = V(1.6, 41.4, -7.55);
     mb.ellipsoid(k0, V(0.9, 0.85, 0.6), null, 10, 6, rigid('pelvis'), {});
@@ -736,7 +744,7 @@ function raiderGear(mb, R, H) {
     mb.tube([k0.clone().add(V(-0.4, -0.5, -0.1)), V(0.6, 38.4, -8.5), V(0.4, 35.6, -9.5)], 0, 4, tailSkin, { rect: [0.1, 0.7], n: 6, smooth: 3, up: V(1, 0, 0) });
   }
   mb.part('belt', S.belt, { group: 'core' });
-  mb.tube(ringPts(39.9, 5.25, 5.55, 8.05, 2.4, 0.06, 30), 0, 4, [[BONE.pelvis, 1]], { rect: [0.12, 0.5], n: 10, closed: true });
+  mb.tube(waistRing(H, 39.9, 5.25, 5.55, 8.05, 2.4, 0.06, 30, 0.75), 0, 4, [[BONE.pelvis, 1]], { rect: [0.12, 0.5], n: 10, closed: true });
   mb.part('buckle', S.metal, { group: 'core' });
   mb.rbox(V(5.4, 39.9, -0.6), V(0.16, 0.62, 0.9), 0.14, null, rigid('pelvis'), { seg: 1 });
   mb.part('hip_pouch', S.pouchFlap, { group: 'core' });
@@ -778,6 +786,7 @@ function raiderGear(mb, R, H) {
     mb.rbox(c, V(0.08, 0.45, 0.55), 0.06, q, chestSkin(c), { seg: 1 });
   }
 
+  if (!H.noHead) {   // human bodies build their own head gear (humanagent.js)
   // head wrap: a bulky wound turban over the skull, down over the ears, knotted at the back
   mb.part('scarf_wrap', S.scarf, { group: 'head', data: { kind: 'turban', texScale: 1.25 } });
   const hc = V(0.95, 66.55, 0);
@@ -874,8 +883,9 @@ function raiderGear(mb, R, H) {
     mb.tube(pts, 0, 4, [[bone, 1]], { rect: [0.07, 0.4], n: 8, smooth: 2 });
   }
 
+  } // !noHead
   // cargo pockets low on the thighs + leather knee patches (toggle) + water flask on the hip
-  for (const side of ['L', 'R']) {
+  for (const side of H.noCargo ? [] : ['L', 'R']) {   // human bodies: hidden by the skirt anyway
     mb.part('cargo_' + side, S.pants, { group: 'leg' + side, data: { kind: 'pocket' } });
     limbBox(mb, H, R, side, 't', 0.8, 1.4, 3.75, V(0.5, 1.9, 1.7), () => [[BONE['thigh_' + side], 1]], { r: 0.45, bend: 0.12 });
   }
@@ -942,7 +952,7 @@ function wardenGear(mb, R, H) {
   }
   // duty belt + holster on the right thigh + pouch
   mb.part('belt', S.belt, { group: 'core' });
-  mb.tube(ringPts(40.8, 4.7, 5.0, 7.25, 2.4, 0.3, 28), 0, 4, [[BONE.pelvis, 1]], { rect: [0.25, 0.8], n: 8, closed: true });
+  mb.tube(waistRing(H, 40.8, 4.7, 5.0, 7.25, 2.4, 0.3, 28, 0.35), 0, 4, [[BONE.pelvis, 1]], { rect: [0.25, 0.8], n: 8, closed: true });
   mb.part('buckle', S.metal, { group: 'core' });
   mb.rbox(V(5.15, 40.8, 0), V(0.18, 0.62, 1.05), 0.1, null, rigid('pelvis'), { seg: 1 });
   mb.part('belt_pouch', S.pouch, { group: 'core' });
@@ -951,6 +961,7 @@ function wardenGear(mb, R, H) {
   limbBox(mb, H, R, 'R', 't', 0.2, 1.45, 4.0, V(0.8, 3.0, 1.5), () => [[BONE.thigh_R, 1]], { r: 0.35 });
   sling(mb, H, S, 2.0, S.polymerDark, 0.9);
 
+  if (!H.noHead) {
   // headgear: peaked field cap (tog_head1) or open helmet with a short visor peak (tog_head2)
   const capSkin = [[BONE.tog_head1, 1]];
   mb.part('cap', S.cap, { group: 'head', data: { kind: 'cap' } });
@@ -988,6 +999,7 @@ function wardenGear(mb, R, H) {
   mb.part('glasses', S.glasses, { group: 'head', data: { kind: 'goggles' } });
   mb.rbox(V(5.18, 66.82, 0), V(0.16, 0.48, 2.75), 0.14, null, helmSkin, { seg: 1, bend: 0.2, mid: 3 });
 
+  } // !noHead
   // trouser pocket + knee pads
   mb.part('cargo', S.pants, { group: 'legL', data: { kind: 'pocket' } });
   limbBox(mb, H, R, 'L', 't', 0.45, 1.4, 3.35, V(0.35, 2.4, 1.75), () => [[BONE.thigh_L, 1]], { r: 0.3, bend: 0.12 });

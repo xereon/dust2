@@ -460,6 +460,11 @@ export function buildAgent(team, lod = 0) {
     buildLeg(mb, S, R, side);
     buildBoot(mb, S, R, side);
   }
-  S.gear(mb, R, { vr, lr, yChain, torsoSkin, rigid, pouch, torsoSurf, armPt, legPt, V, Q, QID, HEAD_C, armSkin, legSkin, BONE, LEG_L, LEG_R, ARM_L, ARM_R });
+  S.gear(mb, R, gearHelpers());
   return mb;
+}
+
+/** Helper bundle handed to the style gear builders; `over` replaces entries (human bodies). */
+export function gearHelpers(over = {}) {
+  return { vr, lr, yChain, torsoSkin, rigid, pouch, torsoSurf, armPt, legPt, V, Q, QID, HEAD_C, armSkin, legSkin, BONE, LEG_L, LEG_R, ARM_L, ARM_R, ...over };
 }

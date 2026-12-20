@@ -8,12 +8,17 @@ export const HG = { HEAD: 1, CHEST: 2, STOMACH: 3, LARM: 4, RARM: 5, LLEG: 6, RL
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
 // [bone, hitgroup, a, b, radius] in bind (model) space
-function defs(team) {
+function defs(team, mode) {
   const ct = team === 'CT';
+  // head: capsule along the skull; Warden version covers the cap / helmet shell, Raider
+  // version the wound head wrap (taller crown, wrap over the ears) and the face veil. The
+  // MakeHuman head (cl_charmodel human) is smaller and sits lower: skull centre ~(1.6, 64.2),
+  // crown 68.4, plus the wrap / helmet shells (~0.6-0.9").
+  const head = mode === 'human'
+    ? ['head', 1, V(1.9, 62.9, 0), V(1.25, 65.8, 0), ct ? 4.05 : 3.95]
+    : ct ? ['head', 1, V(1.35, 64.7, 0), V(1.0, 68.1, 0), 4.6] : ['head', 1, V(1.45, 64.2, 0), V(1.0, 68.7, 0), 4.25];
   const d = [
-    // head: capsule along the skull; Warden version covers the cap / helmet shell, Raider
-    // version the wound head wrap (taller crown, wrap over the ears) and the face veil
-    ct ? ['head', 1, V(1.35, 64.7, 0), V(1.0, 68.1, 0), 4.6] : ['head', 1, V(1.45, 64.2, 0), V(1.0, 68.7, 0), 4.25],
+    head,
     ['neck', 1, V(0.25, 58.8, 0), V(0.85, 62.2, 0), 2.45],
     ['chest', 2, V(ct ? 0.55 : 0.35, 53.2, -3.5), V(ct ? 0.55 : 0.35, 53.2, 3.5), ct ? 6.2 : 5.8],
     ['spine2', 3, V(0.0, 46.6, -3.2), V(0.0, 46.6, 3.2), ct ? 5.4 : 5.0],
@@ -30,8 +35,8 @@ function defs(team) {
 }
 
 /** Hitbox set for one character: array of { bone, hitgroup, r, la, lb, a, b } + .bound. */
-export function createHitboxSet(team) {
-  const set = defs(team).map(([bone, hitgroup, a, b, r]) => {
+export function createHitboxSet(team, mode) {
+  const set = defs(team, mode).map(([bone, hitgroup, a, b, r]) => {
     const bi = BONE[bone];
     return { bone: bi, hitgroup, r, la: a.clone().sub(BIND[bi]), lb: b.clone().sub(BIND[bi]), a: a.clone(), b: b.clone() };
   });

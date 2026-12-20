@@ -18,28 +18,7 @@ export function humanReady() {
         fetch(new URL('human.json', base)).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`human.json ${r.status}`)))),
         fetch(new URL('human.bin', base)).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`human.bin ${r.status}`)))),
       ]);
-      const view = (name) => { const a = hj.attrs[name]; const T = ARR[a.type]; return new T(bin, a.off, a.len); };
-      const shared = {
-        uv: new THREE.BufferAttribute(view('uv'), 2),
-        skinIndex: new THREE.BufferAttribute(view('skinIndex'), 4),
-        skinWeight: new THREE.BufferAttribute(view('skinWeight'), 4, true),
-        part: view('part'),
-        index: hj.lods.map((_, k) => new THREE.BufferAttribute(view(`index${k}`), 1)),
-      };
-      const variants = hj.variants.map((name, k) => {
-        const pos = new THREE.BufferAttribute(view(`pos${k}`), 3), nrm = new THREE.BufferAttribute(view(`nrm${k}`), 3);
-        const geo = shared.index.map((ix) => {
-          const g = new THREE.BufferGeometry();
-          g.setAttribute('position', pos); g.setAttribute('normal', nrm); g.setAttribute('uv', shared.uv);
-          g.setAttribute('skinIndex', shared.skinIndex); g.setAttribute('skinWeight', shared.skinWeight);
-          g.setAttribute('color', bodyColors(pos.array, shared.part, shared.skinIndex.array, shared.skinWeight.array));
-          g.setIndex(ix);
-          g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 36, 0), 52);
-          return g;
-        });
-        return { name, geo };
-      });
-      assets = { header: hj, variants, tris: hj.lods };
+      assets = parseHuman(hj, bin);
       return assets;
     } catch (err) {
       console.warn('[human] body assets unavailable, using classic agents:', err?.message || err);
@@ -47,6 +26,39 @@ export function humanReady() {
     }
   })();
   return loading;
+}
+
+/** Use already-loaded asset data (node tools / tests: no fetch of local files). */
+export function injectHumanAssets(hj, bin) {
+  assets = parseHuman(hj, bin);
+  loading = Promise.resolve(assets);
+  return assets;
+}
+
+function parseHuman(hj, bin) {
+  const view = (name) => { const a = hj.attrs[name]; const T = ARR[a.type]; return new T(bin, a.off, a.len); };
+  const shared = {
+    uv: new THREE.BufferAttribute(view('uv'), 2),
+    skinIndex: new THREE.BufferAttribute(view('skinIndex'), 4),
+    skinWeight: new THREE.BufferAttribute(view('skinWeight'), 4, true),
+    part: view('part'),
+    index: hj.lods.map((_, k) => new THREE.BufferAttribute(view(`index${k}`), 1)),
+  };
+  const variants = hj.variants.map((name, k) => {
+    const pos = new THREE.BufferAttribute(view(`pos${k}`), 3), nrm = new THREE.BufferAttribute(view(`nrm${k}`), 3);
+    const geo = shared.index.map((ix) => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', pos); g.setAttribute('normal', nrm); g.setAttribute('uv', shared.uv);
+      g.setAttribute('skinIndex', shared.skinIndex); g.setAttribute('skinWeight', shared.skinWeight);
+      g.setAttribute('color', bodyColors(pos.array, shared.part, shared.skinIndex.array, shared.skinWeight.array));
+      g.setIndex(ix);
+      g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 36, 0), 52);
+      return g;
+    });
+    return { name, geo, pos: pos.array, nrm: nrm.array };
+  });
+  const raw = { uv: shared.uv.array, part: shared.part, si: shared.skinIndex.array, sw: shared.skinWeight.array, index: shared.index.map((a) => a.array) };
+  return { header: hj, variants, raw, tris: hj.lods };
 }
 export const humanAssets = () => assets;
 
