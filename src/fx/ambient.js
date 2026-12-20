@@ -19,10 +19,10 @@ export class Ambient {
   constructor(fx) {
     this.fx = fx;
     this.rand = rng(4242);
-    this.accDust = 0; this.accMote = 0; this.accScrap = 0;
+    this.accDust = 0; this.accMote = 0; this.accScrap = 0; this.accStream = 0; this.accSand = 0;
     this.wind = new THREE.Vector3(0.86, 0, 0.5).normalize();
   }
-  reseed(seed) { this.rand = rng(seed ^ 0x5bd1); this.accDust = this.accMote = this.accScrap = 0; }
+  reseed(seed) { this.rand = rng(seed ^ 0x5bd1); this.accDust = this.accMote = this.accScrap = this.accStream = this.accSand = 0; }
 
   update(dt) {
     const fx = this.fx, cv = World.cvar;
@@ -30,10 +30,22 @@ export class Ambient {
     const cam = World.camera, col = World.collision;
     if (!cam || !col || !World.map) return;
     cam.getWorldPosition(_cam);
-    const ws = cv.fx_wind ?? 70;
+    // duststorm look (r_style preset sets fx_duststorm): a gale, ground streamers, airborne sand
+    const storm = Math.max(0, cv.fx_duststorm ?? 0);
+    const ws = (cv.fx_wind ?? 70) * (1 + 1.4 * Math.min(storm, 1.5));
     _w.copy(this.wind).multiplyScalar(ws);
     const k = fx.scale;
-    this.accDust += dt * 2.2 * (cv.fx_amb_dust ?? 1) * k;
+    if (storm > 0) {
+      this.accStream += dt * 40 * storm * k;
+      this.accSand += dt * 140 * storm * k;
+      let g = 0;
+      while (this.accStream >= 1 && g++ < 8) { this.accStream -= 1; this.streamer(); }
+      g = 0;
+      while (this.accSand >= 1 && g++ < 16) { this.accSand -= 1; this.sand(); }
+      if (this.accStream > 8) this.accStream = 0;
+      if (this.accSand > 16) this.accSand = 0;
+    }
+    this.accDust += dt * 2.2 * (cv.fx_amb_dust ?? 1) * k * (1 + 1.5 * storm);
     this.accMote += dt * 22 * (cv.fx_amb_motes ?? 1) * k;
     this.accScrap += dt * 0.22 * (cv.fx_amb_scraps ?? 1);
     let guard = 0;
@@ -116,6 +128,63 @@ export class Ambient {
     S.c0.set(r0 * 2.2 * sc, g0 * 2.2 * sc, b0 * 2.2 * sc, 1); S.c1.copy(S.c0);
     S.sprite = SPR.GLOW; S.flags = PF.ADD | PF.TURB | PF.MINPX | PF.NEARFADE;
     S.fadeIn = 0.3; S.fadeOut = 0.6; S.seed = R();
+    fx.pool.emit(S, fx.now);
+  }
+
+  /** Duststorm: a low sand streamer racing along open ground with the wind (<= ~18u high). */
+  streamer() {
+    const fx = this.fx, R = this.rand, S = fx.pool.spec;
+    // mostly inside the view (+-70 deg), 60..650u out, shifted upwind so they cross the view
+    _a.set(0, 0, -1).transformDirection(World.camera.matrixWorld);
+    const ang = Math.atan2(_a.z, _a.x) + (R() - 0.5) * 2.4, r = 140 + R() * R() * 560;
+    const p = this._floor(_cam.x + Math.cos(ang) * r - this.wind.x * 120, _cam.z + Math.sin(ang) * r - this.wind.z * 120, _f);
+    if (!p || !this._openSky(p)) return;
+    // a streamer that would run into a wall at once just smears on it
+    _a.set(p.x, p.y + 10, p.z); _b.copy(_a).addScaledVector(this.wind, 90);
+    if (World.collision.rayTrace(_a, _b, MASK).fraction < 1) return;
+    const sun = this._sunlit(_b.copy(p).setY(p.y + 8)) ? 1 : 0.2;
+    const col = World.map?.fog?.color;
+    S.reset();
+    S.pos.set(p.x, p.y + 1 + R() * 5, p.z);
+    S.vel.copy(_w).multiplyScalar(1.1 + R() * 0.5);
+    S.vel.y = R() * 3;
+    S.drag = 0.02; S.gravity = 0;
+    S.life = 1.4 + R() * 1.0;
+    // RIBBON strip (half-width = size, length = size * stretch); like AXIS it fades ribbons
+    // seen end-on, so ones blowing at the camera don't stand up as bright vertical shafts
+    S.size0 = 5 + R() * 3; S.size1 = 9 + R() * 4; S.sizePow = 1;
+    S.stretch = 9 + R() * 7;
+    // a touch brighter than sunlit sand so the moving ribbons read against the paving
+    const cr = col ? Math.min(1, col.r * 1.12) : 0.92, cg = col ? Math.min(1, col.g * 1.06) : 0.82, cb = col ? col.b * 0.92 : 0.62;
+    S.c0.set(cr, cg, cb, 0.42 + R() * 0.16); S.c1.set(cr, cg, cb, 0.08);
+    S.sprite = SPR.SMOKE0 + 5 + ((R() * 4) | 0); S.frames = 1;
+    S.flags = PF.LIT | PF.SOFT | PF.RIBBON | PF.NEARFADE;
+    S.fadeIn = 0.2; S.fadeOut = 0.6; S.sun = sun; S.floorY = p.y - 2; S.seed = R();
+    fx.pool.emit(S, fx.now);
+  }
+
+  /** Duststorm: an airborne sand grain blowing past the camera (lit, motion-streaked). */
+  sand() {
+    const fx = this.fx, R = this.rand, S = fx.pool.spec;
+    const r = 25 + R() * R() * 300;
+    _a.set((R() - 0.5) * 1.8, (R() - 0.65) * 0.9, -1).normalize().transformDirection(World.camera.matrixWorld);
+    const p = _f.copy(_cam).addScaledVector(_a, r);
+    if (World.collision.pointContents(p) & MASK) return;
+    if (!this._openSky(p)) return;
+    const sun = this._sunlit(p) ? 1 : 0.25;
+    S.reset();
+    S.pos.copy(p);
+    S.vel.copy(_w).multiplyScalar(0.9 + R() * 0.6);
+    S.vel.y = (R() - 0.4) * 30;
+    S.drag = 0.05; S.gravity = 0.01;
+    S.life = 1.2 + R() * 1.6;
+    S.size0 = S.size1 = 0.8 + R() * 0.9;
+    S.stretch = 0.025;
+    const t = 0.75 + R() * 0.35;
+    S.c0.set(0.86 * t, 0.72 * t, 0.52 * t, 0.85); S.c1.copy(S.c0);
+    S.sprite = SPR.GLOW; S.frames = 1;
+    S.flags = PF.LIT | PF.STRETCH | PF.MINPX | PF.NEARFADE;
+    S.fadeIn = 0.15; S.fadeOut = 0.7; S.sun = sun; S.seed = R();
     fx.pool.emit(S, fx.now);
   }
 

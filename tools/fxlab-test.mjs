@@ -111,5 +111,10 @@ check(mx <= -63.9, `clipped at the door jamb (maxX ${mx.toFixed(2)})`);
 dec.add(v3(-64, 230, -380), v3(0, 0, 1), 'bullet_plaster', 10, 0.0, 'plaster');
 check(dec.lastClipped === 0, 'not cut at a coplanar brush seam');
 
+// decal lift: sits in front of the map's wear overlays (0.35u proud of walls, 0.3u on floors)
+dec.add(v3(-82, 24, -300), v3(0, 1, 0), 'bullet_concrete', 12, 0.3, 'concrete');
+const di = ((dec.head - 1 + 256) % 256) * 12;
+check(dec.pos[di * 3 + 1] > 24.38, `decal lifted over wear overlays (y ${dec.pos[di * 3 + 1].toFixed(2)} vs face 24)`);
+
 console.log(fails ? `\n${fails} FAILED` : '\nall passed');
 process.exit(fails ? 1 : 0);

@@ -3,6 +3,7 @@
 export const PF = {
   LIT: 1, ADD: 2, STRETCH: 4, AXIS: 8, FLAT: 16, BOUNCE: 32, FIRE: 64, FIREBALL: 128,
   SOFT: 256, NEARFADE: 512, TURB: 1024, MINPX: 2048, CAMFACE: 4096,
+  RIBBON: 8192,   // moving AXIS strip: oriented along its velocity, faded when seen end-on
 };
 
 export const ATLAS_GLSL = /* glsl */`
@@ -58,7 +59,7 @@ uniform float uAtlas2Texel;
 ${ATLAS_GLSL}
 
 const int F_LIT = 1, F_ADD = 2, F_STRETCH = 4, F_AXIS = 8, F_FLAT = 16, F_BOUNCE = 32;
-const int F_FIREBALL = 128, F_TURB = 1024, F_MINPX = 2048, F_CAMFACE = 4096;
+const int F_FIREBALL = 128, F_TURB = 1024, F_MINPX = 2048, F_CAMFACE = 4096, F_RIBBON = 8192;
 
 void main() {
   float age = uTime - a0.w;
@@ -135,7 +136,7 @@ void main() {
     ay = dir * len * 0.5;
     ax = normalize(cross(dir, viewDir)) * size * 0.5;
     center -= dir * (len * 0.5 - size * 0.5);
-  } else if ((flags & F_AXIS) != 0) {
+  } else if ((flags & (F_AXIS | F_RIBBON)) != 0) {
     vec3 av = normalize(mat3(modelViewMatrix) * vel);
     float len = size * a6.w;
     vec3 side = cross(av, viewDir);

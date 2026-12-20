@@ -348,6 +348,19 @@ const SHOTS = {
     cam: [v3(-200, 90, -250), 4, 90, 60], t: 0.25,
     acts: (fx) => sprayOnWall(fx, 0, 5, -240, 100, -380, 'rock', 40),
   },
+  // round 6 per-material responses (fx_impact_scan): 'rock' = scanned sandstone on Qasr
+  impact_rock_r5: {
+    cam: [v3(-200, 90, -250), 4, 90, 60], t: 0.3, cvars: { fx_impact_scan: 0 },
+    acts: (fx) => sprayOnWall(fx, 0, 5, -240, 100, -380, 'rock', 40),
+  },
+  impact_rock: {
+    cam: [v3(-200, 90, -250), 4, 90, 60], t: 0.3, cvars: { fx_impact_scan: 1 },
+    acts: (fx) => sprayOnWall(fx, 0, 5, -240, 100, -380, 'rock', 40),
+  },
+  impact_tile: {
+    cam: [v3(-200, 90, -250), 4, 90, 60], t: 0.2, cvars: { fx_impact_scan: 1 },
+    acts: (fx) => [...sprayOnWall(fx, 0, 3, -270, 100, -380, 'tile', 30), ...sprayOnWall(fx, 0.02, 3, -210, 100, -380, 'brick', 30)],
+  },
   impact_metal: {
     cam: [v3(280, 100, -260), 10, 90, 60], t: 0.12,
     acts: (fx) => sprayOnWall(fx, 0, 4, 280, 110, -376, 'metaldoor', 30),
@@ -411,6 +424,8 @@ async function run(name) {
   L.local.alive = !S.dead;
   const [eye, pitch, yaw, fov] = S.cam;
   setCam(eye, pitch, yaw, fov);
+  const saved = {};
+  for (const [k, v] of Object.entries(S.cvars || {})) { saved[k] = World.cvar[k]; World.cvar[k] = v; }
   const acts = S.acts(fx).sort((a, b) => a[0] - b[0]);
   const dt = 1 / 60;
   const t0 = fx.now;
@@ -433,6 +448,7 @@ async function run(name) {
   if (L.smoke) out.smoke = { cells: L.smoke.nfilled, particles: L.smoke.np, maxD: Math.round(L.smoke.maxD), occ: +fx.smokeOcclusion(v3(0, 64, 400), v3(0, 64, -300)).toFixed(3), inside: +fx.smokes.inside.toFixed(2) };
   if (name.startsWith('flash')) out.blind = World.entities.map((e) => `${e.name}:${fx.blindAmount(e).toFixed(2)}`).join(' ');
   L.smoke = null;
+  for (const [k, v] of Object.entries(saved)) World.cvar[k] = v;
   return out;
 }
 

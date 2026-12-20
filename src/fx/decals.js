@@ -142,7 +142,9 @@ export class Decals {
     } else if (Math.abs(N.y) < 0.9 && rot > Math.PI) {
       _t.negate(); _b.negate();
     }
-    const eps = T.big ? 0.12 : 0.06;
+    // lift: the map's wear overlays (scars, posters, cracks) sit 0.35u proud of the wall / 0.3u
+    // above the floor and write depth, so a hole at the brush face would vanish under them
+    const eps = Math.max(T.big ? 0.12 : 0.06, World.cvar.fx_decal_lift ?? 0.45);
     let tries = T.big ? 3 : 1;
     let n = 0, poly = PA;
     while (tries-- > 0) {

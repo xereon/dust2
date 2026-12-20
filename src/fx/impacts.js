@@ -217,7 +217,14 @@ export function impactFx(fx, point, normal, surface) {
   const floorY = floorBelow(_r.copy(P).addScaledVector(N, 2));
   const sun = sunVisibility(_r.copy(P).addScaledVector(N, 6));
   const amt = sd.dustAmount;
-  const cls = surfaceClass(surface);
+  let cls = surfaceClass(surface);
+  // round 6: the scanned masonry is sandstone ('rock'), with brick and glazed tile alongside
+  const scan = fx.cvar('fx_impact_scan', 1) > 0;
+  if (scan) {
+    if (surface === 'rock') cls = 'sandstone';
+    else if (surface === 'brick') cls = 'brick';
+    else if (surface === 'tile' || surface === 'zellige' || surface === 'stone_polished') cls = 'tile';
+  }
 
   if (cls === 'water') {
     splash(fx, P, N, sun, 1);
@@ -252,6 +259,42 @@ export function impactFx(fx, point, normal, surface) {
     dustPuffs(fx, P, N, _c, Math.round((1 + 2 * amt) * k), 0.7, floorY, sun);
     _c.setHex(sd.dustColor).multiplyScalar(1.5);
     chips(fx, P, N, _c, Math.round((5 + R() * 4) * k), floorY, sun, SPR.SPLINTER, 1, 0.45, 1.1, 320);
+    // a couple of long, pale fresh-timber splinters torn out of the grain
+    if (scan) chips(fx, P, N, _c.multiplyScalar(1.15), Math.round((2 + R() * 2) * k) || 1, floorY, sun, SPR.SPLINTER, 1, 1.2, 2.2, 220);
+  } else if (cls === 'sandstone') {
+    // soft sandstone: a warm powdery puff that hangs, gritty sand fan, a few blocky chips, rare spark
+    dustPuffs(fx, P, N, _c, Math.round((2.5 + 1.5 * amt) * k), 1.25, floorY, sun);
+    grit(fx, P, N, _c, Math.round(10 * k), floorY, sun);
+    chips(fx, P, N, _c, Math.round((4 + R() * 4) * k), floorY, sun, SPR.CHIP0, 3, 0.25, 0.7, 360);
+    if (R() < 0.12) sparks(fx, P, N, 2, 380, floorY, { life: 0.2, size: 0.15, hot: 0.6 });
+  } else if (cls === 'brick') {
+    // fired brick: chunky red chips and a ruddy dust puff
+    dustPuffs(fx, P, N, _c, Math.round((1.5 + amt) * k), 0.9, floorY, sun);
+    chips(fx, P, N, _c.multiplyScalar(0.9), Math.round((7 + R() * 5) * k), floorY, sun, SPR.CHIP0, 3, 0.35, 0.85, 400);
+    if (R() < 0.25) sparks(fx, P, N, 2, 350, floorY, { life: 0.2, size: 0.15, hot: 0.6 });
+  } else if (cls === 'tile') {
+    // glazed tile: bright glassy shards + a few dull body chips, very little dust
+    const S = fx.pool.spec;
+    for (let i = 0; i < Math.round((5 + R() * 4) * k); i++) {
+      S.reset();
+      S.pos.copy(P).addScaledVector(N, 0.6);
+      randCone(N, 0.8, R, _d);
+      S.vel.copy(_d).multiplyScalar(120 + R() * 260);
+      S.gravity = 1; S.drag = 0.25;
+      S.flags = PF.LIT | PF.BOUNCE;
+      S.floorY = floorY; S.restitution = 0.3;
+      S.life = 0.9 + R() * 1.0;
+      S.size0 = S.size1 = 0.3 + R() * 0.55;
+      S.rot = R() * 6.283; S.rotVel = (R() - 0.5) * 30;
+      const t = 0.9 + R() * 0.25;
+      S.c0.set(Math.min(1, _c.r * 1.1 * t), Math.min(1, _c.g * 1.1 * t), Math.min(1, _c.b * 1.1 * t), 1); S.c1.copy(S.c0);
+      S.sprite = SPR.SHARD0 + ((R() * 2) | 0);
+      S.fadeIn = 0; S.fadeOut = 0.85; S.sun = sun; S.seed = R();
+      fx.pool.emit(S, fx.now);
+    }
+    chips(fx, P, N, _c.multiplyScalar(0.8), Math.round(3 * k) || 1, floorY, sun, SPR.CHIP0, 3, 0.2, 0.45, 320);
+    dustPuffs(fx, P, N, _c, 1, 0.45, floorY, sun);
+    if (R() < 0.3) glint(fx, P, N, 2, 2.4, 2.3, 2.1, 0.04);
   } else if (cls === 'glass') {
     const S = fx.pool.spec;
     for (let i = 0; i < Math.round(9 * k); i++) {

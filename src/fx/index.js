@@ -50,6 +50,8 @@ defCvar('fx_softparticles', 1, 0, 1, 'depth-softened particles');
 defCvar('fx_shake', 1, 0, 3, 'explosion view punch scale');
 defCvar('fx_flash_whiteout', 0, 0, 1, 'FX draws the flash white-out itself (HUD normally does)');
 defCvar('fx_decals', 1, 0, 1, 'impact decals');
+defCvar('fx_decal_lift', 0.45, 0, 2, 'impact decal offset off the surface (u); 0.45 clears map wear overlays (round 5: 0)');
+defCvar('fx_impact_scan', 1, 0, 1, 'per-material impacts for scanned sandstone / brick / tile / timber (0 = round-5)');
 defCvar('fx_distort', 1, 0, 2, 'heat haze / shock distortion strength (0 = off)');
 defCvar('fx_ambient', 1, 0, 1, 'ambient atmosphere (dust sheets, sunbeam motes, scraps)');
 defCvar('fx_amb_dust', 1, 0, 3, 'wind-blown dust sheet rate');
@@ -57,6 +59,7 @@ defCvar('fx_amb_motes', 1, 0, 3, 'sunbeam dust mote rate');
 defCvar('fx_amb_mote_bright', 1, 0, 4, 'sunbeam mote brightness');
 defCvar('fx_amb_scraps', 1, 0, 4, 'blowing paper / cloth scrap rate');
 defCvar('fx_wind', 70, 0, 300, 'ambient wind speed (u/s)');
+defCvar('fx_duststorm', 0, 0, 2, 'duststorm look: gale, ground sand streamers, airborne sand (set by r_style)');
 defCvar('fx_smoke_debug', 0, 0, 3, 'smoke debug view (1 lobe noise, 2 billow noise, 3 fbm)');
 defCvar('fx_fire_column', 1, 0, 1, 'raymarched smoke column over incendiary fires');
 defCvar('fx_smoke_vol', 1, 0, 1, 'raymarched volumetric smoke (0 = billboard fallback)');
@@ -65,6 +68,9 @@ defCvar('fx_smoke_res', 0.5, 0.25, 1, 'smoke raymarch resolution scale');
 defCvar('fx_smoke_shadow', 1, 0, 1, 'fine sun self-shadow sample in the smoke march');
 defCvar('fx_smoke_tjitter', 1, 0, 1, 'temporal jitter of the smoke march (TAA resolves it)');
 defCvar('fx_smoke_ambient', 1, 0, 3, 'smoke ambient (sky/GI) multiplier');
+defCvar('fx_smoke_wind', 15, 0, 40, 'smoke wind drift of billows / wisps (u/s; 0 = round-5 static)');
+defCvar('fx_smoke_erode_anim', 1, 0, 1, 'animated smoke edge erosion (0 = round-5 static)');
+defCvar('fx_smoke_warm', 1, 0, 3, 'warm tint on the sunlit side of smoke (0 = neutral)');
 
 // Quality presets for every FX cvar (applied when World.quality changes; still tweakable after).
 export const FX_PRESETS = {

@@ -58,7 +58,10 @@ export class SmokeVolumeRenderer {
       uTime: shared.uTime, uFrame: { value: 0 },
       uSteps: { value: 48 }, uSigma: { value: 1 / (dims.MFP || 20) }, uDetail: { value: 1 }, uLocalShadow: { value: 1 },
       uFog: { value: new THREE.Vector4(0, 0, 0, 0) }, uDebug: { value: 0 },
+      uWindOff: { value: new THREE.Vector3() }, uWindDir: { value: new THREE.Vector3(1, 0, 0) },
+      uErodeAnim: { value: 1 }, uWarm: { value: new THREE.Vector3(1, 1, 1) },
     };
+    this._windT = 0;
     this.marchMat = new THREE.ShaderMaterial({
       name: 'fx-smoke-march', uniforms: this.U, vertexShader: FS_VERT, fragmentShader: MARCH_FRAG,
       depthTest: false, depthWrite: false, blending: THREE.NoBlending,
@@ -141,6 +144,18 @@ export class SmokeVolumeRenderer {
     const fog = World.map?.fog;
     if (fog?.color && fog.density) U.uFog.value.set(fog.color.r, fog.color.g, fog.color.b, fog.density);
     else U.uFog.value.w = 0;
+    // round 6: wind drift / animated erosion / warm lit side (each 0 = round-5 look)
+    const cv = World.cvar, wd = World.fx?.ambient?.wind;
+    const ws = cv.fx_smoke_wind ?? 15, now = shared.uTime.value;
+    const dt = Math.min(0.25, Math.max(0, now - (this._windLast ?? now)));
+    this._windLast = now;
+    this._windT = (this._windT + dt * ws) % 39000;            // lcm of the noise periods (520/300/125 u)
+    const dx = wd ? wd.x : 0.86, dz = wd ? wd.z : 0.5, dl = Math.hypot(dx, dz) || 1;
+    U.uWindOff.value.set(dx / dl * this._windT, 0, dz / dl * this._windT);
+    U.uWindDir.value.set(dx / dl, Math.min(0.2, ws / 100), dz / dl);
+    U.uErodeAnim.value = cv.fx_smoke_erode_anim ?? 1;
+    const w = cv.fx_smoke_warm ?? 1;
+    U.uWarm.value.set(1 + 0.07 * w, 1 + 0.01 * w, 1 - 0.09 * w);
   }
 
   _ensureNoise(renderer) {

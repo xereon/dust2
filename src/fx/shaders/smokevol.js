@@ -49,6 +49,10 @@ uniform float uDetail;          // 0 = no noise fetches (medium), 1 = full
 uniform float uLocalShadow;     // fine sun self-shadow sample
 uniform vec4 uFog;              // rgb, exp2 density
 uniform float uDebug;
+uniform vec3 uWindOff;          // wind advection of the noise (u, wrapped to the noise period)
+uniform vec3 uWindDir;          // xz wind direction, y = rim lean amount (0 = off)
+uniform float uErodeAnim;       // animated edge erosion (0 = round-5 static erosion)
+uniform vec3 uWarm;             // lit-side tint (1,1,1 = neutral)
 float gDbg;
 varying vec2 vUv;
 
@@ -125,6 +129,12 @@ float density(vec3 q, bool wantLight, out vec4 light, out vec3 ambU, out vec3 am
     vec4 tx; float ei;
     float d = volDensity(i, q, tx, ei);
     if (d <= 0.0) continue;
+    if (uWindDir.y > 0.0) {
+      // drift: the downwind shell stays fuller, the upwind side is stripped thinner
+      vec3 c = (uVB0[i].xyz + uVB1[i].xyz) * 0.5, h = max((uVB1[i].xyz - uVB0[i].xyz) * 0.5, vec3(1.0));
+      float side = clamp(dot((q.xz - c.xz) / h.xz, uWindDir.xz), -1.0, 1.0);
+      ei = max(0.0, ei - side * uWindDir.y * smoothstep(0.3, 0.9, ei));
+    }
     den += d; e += ei * d; dsc += uVK[i].y * d; hg += (q.y - uVO[i].y - uCell) * d;
     ageMin = min(ageMin, uVB0[i].w);
     if (wantLight) {
@@ -140,10 +150,12 @@ float density(vec3 q, bool wantLight, out vec4 light, out vec3 ambU, out vec3 am
   den = min(den, 1.0);
   if (uDetail > 0.5) {
     float rise = fire > 0.5 ? uTime * 0.09 : uTime * 0.005;
-    vec3 cw = texture(tCurl, q * (1.0 / 520.0) + vec3(0.0, -rise * 0.3, uTime * 0.003)).rgb * 2.0 - 1.0;
+    // noise lives in wind-advected space: billows and wisps drift through the cloud downwind
+    vec3 qa = q - uWindOff * (1.0 - fire);
+    vec3 cw = texture(tCurl, qa * (1.0 / 520.0) + vec3(0.0, -rise * 0.3, uTime * (0.003 + 0.012 * uErodeAnim))).rgb * 2.0 - 1.0;
     gWarp = cw * (0.05 + 0.04 * smoothstep(0.0, 2.5, ageMin));
     // big lobes: the outer ~45% of the cloud is carved by low-frequency billows
-    vec4 nb = texture(tNoise, q * (1.0 / 300.0) + gWarp + vec3(0.0, -rise, 0.0));
+    vec4 nb = texture(tNoise, qa * (1.0 / 300.0) + gWarp + vec3(0.0, -rise, 0.0));
     float big = smoothstep(0.2, 0.8, nb.r * 0.75 + nb.b * 0.25);
     float young = 1.0 - smoothstep(0.4, 2.5, ageMin);
     // ground creep: the base keeps spreading outward as a low skirt while the dome settles
@@ -153,8 +165,16 @@ float density(vec3 q, bool wantLight, out vec4 light, out vec3 ambU, out vec3 am
     gDbg = uDebug > 2.5 ? nb.b : uDebug > 1.5 ? nb.r : big;
     den *= rim;
     // fine erosion at the edges (wisps), solid core
-    vec4 n2 = texture(tNoise, q * (1.0 / 125.0) + gWarp * 2.3 + vec3(uTime * 0.004, -rise * 2.5, 0.0));
-    float er = (1.0 - n2.g) * (0.4 + 0.2 * young) * smoothstep(0.45, 0.95, e);
+    vec4 n2 = texture(tNoise, qa * (1.0 / 125.0) + gWarp * 2.3 + vec3(uTime * 0.004, -rise * 2.5, 0.0));
+    float g2 = n2.g;
+    if (uErodeAnim > 0.0) {
+      // animated erosion: a second, counter-scrolling octave boils the wisps on the shell
+      vec4 n3 = texture(tNoise, qa * (1.0 / 65.0) - gWarp * 3.1 + vec3(-uTime * 0.011, uTime * 0.017, uTime * 0.008));
+      float tw = 0.5 + 0.5 * sin(uTime * 0.9 + n2.b * 6.283);
+      // added as signed detail (not a blend) so the wisps keep their contrast while they boil
+      g2 = clamp(g2 + (mix(n3.g, n3.r, tw) - 0.5) * 0.45 * uErodeAnim, 0.0, 1.0);
+    }
+    float er = (1.0 - g2) * (0.4 + 0.2 * young) * smoothstep(0.45, 0.95, e);
     den = clamp((den - er) / max(1.0 - er, 0.05), 0.0, 1.0) * mix(0.8 + 0.4 * n2.b, 1.0, 1.0 - smoothstep(0.4, 0.8, e));
     // crisp boundary: no faint haze tail drifting over nearby facades
     den *= smoothstep(0.03, 0.16, den);
@@ -239,7 +259,7 @@ void main() {
         float du = density(q + vec3(0.0, 22.0, 0.0) - rd * 10.0, false, lt2, aU2, aD2, fire2);
         ao = exp(-du * 1.6);
       }
-      vec3 sunL = uSunCol * (Ts * phase * 0.5 * powder + pow(max(lt.x, 1e-3), 0.5 * lightFade) * 0.08);
+      vec3 sunL = uSunCol * uWarm * (Ts * phase * 0.5 * powder + pow(max(lt.x, 1e-3), 0.5 * lightFade) * 0.08);
       // ambient: GI irradiance above / below, sky visibility from the CPU, darker deep inside
       // multiple scattering keeps the shadow side luminous: ~3:1 lit/shadow, not black
       vec3 amb = mix(aD, aU, clamp(lt.y * 1.1, 0.0, 1.0)) * (0.34 + 0.7 * lt.y) * (0.45 + 0.55 * ao);
