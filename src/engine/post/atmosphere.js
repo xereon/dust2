@@ -21,6 +21,7 @@ uniform vec3 uFogTint;
 uniform float uDebug;
 uniform sampler2D tVol, tSSIL, tGB, tSSR;
 uniform vec2 uSSR;        // x on, y env-probe intensity the materials use
+uniform float uFogStart, uSkyDust, uOchre;
 uniform vec4 uVolOn;      // x vol on, y ssil on, z ssil strength, w vol strength
 uniform vec2 uVolTexel;
 uniform vec4 uCS;         // x on, y length (units), z thickness (units), w fade distance
@@ -121,6 +122,15 @@ void main() {
   float d = texture(tDepth, vUv).r;
   if (d >= 1.0) {
     { float sl = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)); c.rgb = max(vec3(0.0), sl + (c.rgb - sl) * uSkySat); }
+    if (uSkyDust > 0.0) {
+      // airborne dust veils the sky too: toward the haze colour, most near the horizon
+      vec3 vd = vec3((vUv * 2.0 - 1.0) * uTanHalf, -1.0);
+      vec3 rs = normalize((uCamWorld * vec4(normalize(vd), 0.0)).xyz);
+      vec3 hs = normalize(vec3(rs.x, clamp(rs.y, 0.0, 0.25) * 0.35 + 0.01, rs.z));
+      vec3 dc = rpSkyRadiance(hs, 0.0) * uFogTint + rpSunGlow * 0.35 * rpPhaseHG(dot(rs, rpSunDir), 0.7) * uFogTint;
+      dc = mix(dc, dot(dc, vec3(0.2126, 0.7152, 0.0722)) * vec3(1.42, 0.97, 0.55), uOchre);
+      c.rgb = mix(c.rgb, dc, uSkyDust * (1.0 - 0.45 * smoothstep(0.0, 0.8, rs.y)));
+    }
     if (uVolOn.x > 0.5) { vec3 vl = volUpsample(vUv, 1e5); if (!bad(vl)) c.rgb += vl * uVolOn.w * uFogTint; }
     gl_FragColor = vec4(c.rgb, 1.0); return;
   }
@@ -189,7 +199,7 @@ void main() {
   float h0 = uCamPos.y - uFog.z;
   float dy = rd.y * dist;
   float fy = abs(dy * k) > 1e-4 ? (1.0 - exp(-dy * k)) / (dy * k) : 1.0;
-  float tau = uFog.x * exp(-h0 * k) * dist * fy;
+  float tau = uFog.x * exp(-h0 * k) * max(dist - uFogStart, 0.0) * fy;
   // no haze inside tunnels/under roofs: weight by how open both ends of the ray are
   tau *= 0.5 * (outdoors(uCamPos) + outdoors(uCamPos + rd * dist));
   float fog = min(1.0 - exp(-tau), uFog.w);
@@ -199,6 +209,8 @@ void main() {
   vec3 fogCol = rpSkyRadiance(hd, 0.0) * uFogTint;
   // Mie forward scatter of the dust (g ~0.7): views toward the sun glow through the haze
   fogCol += rpSunGlow * 0.35 * rpPhaseHG(dot(rd, rpSunDir), 0.7) * uFogTint;
+  // airborne ochre dust (look cvar fog_ochre): same luminance, dust hue
+  fogCol = mix(fogCol, dot(fogCol, vec3(0.2126, 0.7152, 0.0722)) * vec3(1.42, 0.97, 0.55), uOchre);
   c.rgb = mix(c.rgb, fogCol, fog);
   if (uVolOn.x > 0.5) {
     vec3 vl = volUpsample(vUv, z);
@@ -221,7 +233,7 @@ export class AtmospherePass {
         uCamWorld: { value: new THREE.Matrix4() },
         uCamPos: { value: new THREE.Vector3() },
         uFog: { value: new THREE.Vector4(1.2e-4, 1 / 700, 0, 0.82) },
-        uAODirect: { value: 0.25 }, uSkySat: { value: 1.15 },
+        uAODirect: { value: 0.25 }, uSkySat: { value: 1.15 }, uFogStart: { value: 0 }, uSkyDust: { value: 0 }, uOchre: { value: 0 },
         uFogTint: { value: new THREE.Color(1, 1, 1) },
         uDebug: { value: 0 },
         tVol: { value: null }, tSSIL: { value: null }, tGB: { value: null }, tSSR: { value: null },

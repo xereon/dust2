@@ -28,6 +28,13 @@ export const shadowUniforms = {
   rpShadowOn: { value: 1 },
   // x: world radius of the sun-disc penumbra jitter (0 = off; needs TAA to resolve), y: frame phase
   rpShadowSoft: { value: new THREE.Vector2(0, 0) },
+  // contact-hardening sun shadows (PCSS): raw (non-compare) depth of the static cascade for the
+  // blocker search; x penumbra radius per unit of blocker distance (0 = off), y static depth
+  // range (world), z max penumbra radius (world), w blocker search radius (static uv)
+  rpShadowRaw: { value: null },
+  rpPCSS: { value: new THREE.Vector4(0, 1, 16, 0.002) },
+  rpShadowTexW: { value: new THREE.Vector4(1, 1, 1, 1) },     // world units per texel, per cascade
+  rpShadowInvRange: { value: new THREE.Vector4(1, 1, 1, 1) }, // 1 / depth range (world), per cascade
 };
 
 const PRESETS = {
@@ -217,9 +224,76 @@ export class SunShadows {
     P.x = texelWorld * (0.6 + 0.35 * pcfR) * this.bias;
     P.y = (texelWorld * 0.35 * this.bias + 0.05) / depthRange;
     P.z = 1 / (i === STATIC_SLOT ? this.preset.staticSize : this.preset.size);
+    shadowUniforms.rpShadowTexW.value.setComponent(i, texelWorld);
+    shadowUniforms.rpShadowInvRange.value.setComponent(i, 1 / depthRange);
+    if (i === STATIC_SLOT) {
+      const P4 = shadowUniforms.rpPCSS.value;
+      P4.y = depthRange;
+      P4.w = P4.z / (texelWorld * this.preset.staticSize);   // search radius = max penumbra
+      this._rawDirty = true;
+    }
+  }
+
+  /**
+   * Contact-hardening support: render the static casters' depth from the static cascade camera
+   * into a plain (non-compare) depth texture, once per static-cascade change. Cheap: static
+   * geometry only, depth only, and it only happens at load / when the sun moves.
+   */
+  bakeRaw(renderer) {
+    const U = shadowUniforms;
+    const want = U.rpPCSS.value.x > 0 && this.staticRoot;
+    if (!want || !this._rawDirty) return;
+    const l = this.lights[STATIC_SLOT], size = this.preset.staticSize;
+    if (!this._raw || this._raw.width !== size) {
+      this._raw?.dispose();
+      const dt = new THREE.DepthTexture(size, size);
+      dt.type = THREE.FloatType;
+      dt.minFilter = dt.magFilter = THREE.NearestFilter;
+      dt.name = 'rp.shadowRaw';
+      this._raw = new THREE.WebGLRenderTarget(size, size, { format: THREE.RedFormat, type: THREE.UnsignedByteType, depthBuffer: true, stencilBuffer: false, depthTexture: dt });
+      this._raw.texture.generateMipmaps = false;
+      this._rawMat = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide });
+    }
+    l.updateMatrixWorld(); l.target.updateMatrixWorld();
+    l.shadow.updateMatrices(l);
+    const hidden = [];
+    this.staticRoot.traverse((o) => { if ((o.isMesh || o.isPoints || o.isLine || o.isSprite) && o.visible && !o.castShadow) { o.visible = false; hidden.push(o); } });
+    const prevRT = renderer.getRenderTarget(), prevAuto = renderer.autoClear;
+    const sc = this._rawScene || (this._rawScene = new THREE.Scene());
+    try {
+      // a throwaway Scene that lists the map root as its only child WITHOUT reparenting it
+      // (no added/removed events, world matrices stay those of the real scene graph); no
+      // lights in it, so the shadow-map pass has nothing to redo
+      sc.overrideMaterial = this._rawMat;
+      sc.matrixWorldAutoUpdate = false;
+      sc.children = [this.staticRoot];
+      renderer.autoClear = true;
+      renderer.setRenderTarget(this._raw);
+      renderer.clear(true, true, false);
+      renderer.render(sc, l.shadow.camera);
+      this._rawDirty = false;
+    } catch (e) {
+      console.warn('[csm] PCSS raw depth bake failed:', e?.message || e);
+      U.rpPCSS.value.x = 0;
+      this._rawDirty = false;
+    } finally {
+      sc.children = [];
+      for (const o of hidden) o.visible = true;
+      renderer.setRenderTarget(prevRT); renderer.autoClear = prevAuto;
+    }
+    U.rpShadowRaw.value = this._raw.depthTexture;
   }
 
   setBias(b) { this.bias = b; this._fitStatic(); this.force = true; }
+
+  /** Contact-hardening shadows: k = penumbra radius per unit blocker distance (0 = off). */
+  setPCSS(k, maxR = 16) {
+    const P4 = shadowUniforms.rpPCSS.value;
+    const was = P4.x;
+    P4.x = k; P4.z = maxR;
+    P4.w = maxR / Math.max(1e-6, this._r[STATIC_SLOT] * this.preset.staticSize);
+    if (k > 0 && !(was > 0)) this._rawDirty = true;
+  }
 
   /** Fit dynamic cascades to the camera. Call once per frame before rendering. */
   update(camera) {
@@ -289,6 +363,12 @@ uniform vec4 rpShadowSplit;
 uniform int rpShadowDyn;
 uniform float rpShadowOn;
 uniform vec2 rpShadowSoft;
+uniform highp sampler2D rpShadowRaw;
+uniform vec4 rpPCSS, rpShadowTexW, rpShadowInvRange;
+const vec2 RP_DISK[12] = vec2[12](
+  vec2(-0.326, -0.406), vec2(-0.840, -0.074), vec2(-0.696, 0.457), vec2(-0.203, 0.621),
+  vec2(0.962, -0.195), vec2(0.473, -0.480), vec2(0.519, 0.767), vec2(0.185, -0.893),
+  vec2(0.507, 0.064), vec2(0.896, 0.412), vec2(-0.322, -0.933), vec2(-0.792, -0.598));
 
 float rpPCF(sampler2DShadow sm, vec3 c, float texel) {
   vec2 uv = c.xy / texel;
@@ -340,13 +420,65 @@ float rpStaticShadow(vec3 wp, vec3 wgn, float nl) {
   vec3 c = rpShadowCoord(3, wp, wgn, nl);
   return rpInside(c) ? rpPCF(rpShadowMap3, c, rpShadowParams[3].z) : 1.0;
 }
-float rpCascade(int i, vec3 wp, vec3 wgn, float nl) {
+// one bilinear compare tap of the static cascade at an arbitrary point (no normal offset)
+float rpStaticVisRaw(vec3 p) {
+  vec4 c = rpShadowMat[3] * vec4(p, 1.0);
+  if (c.x <= 0.0 || c.x >= 1.0 || c.y <= 0.0 || c.y >= 1.0 || c.z >= 1.0) return 1.0;
+  return texture(rpShadowMap3, vec3(c.xy, c.z - rpShadowParams[3].y * 2.0));
+}
+// PCSS blocker search on the static cascade's raw depth: penumbra radius in world units from
+// the average distance (along the sun) of the casters around this point; 0 = fully lit/no data
+float rpPenumbra(vec3 wp, vec3 wgn, float nl) {
+  vec3 c = rpShadowCoord(3, wp, wgn, nl);
+  if (!rpInside(c)) return 0.0;
+  float sum = 0.0, cnt = 0.0;
+  for (int k = 0; k < 12; k += 2) {
+    // blockers closer than ~10 cm are the receiver's own surface (bias slop), not casters
+    float d = (c.z - texture(rpShadowRaw, c.xy + RP_DISK[k] * rpPCSS.w).r) * rpPCSS.y;
+    if (d > 4.0) { sum += d; cnt += 1.0; }
+  }
+  float d0 = (c.z - texture(rpShadowRaw, c.xy).r) * rpPCSS.y;
+  if (d0 > 4.0) { sum += d0; cnt += 1.0; }
+  if (cnt < 0.5) return 0.0;
+  return min(sum / cnt * rpPCSS.x, rpPCSS.z);
+}
+// wide penumbra: 12 rotated disc taps (bilinear compare each), receiver-plane depth bias
+float rpPCFWide(sampler2DShadow sm, vec3 c, float rUV, float zBias) {
+  float a = 0.0;
+#ifndef RP_STABLE_SHADOW
+  // per-pixel, per-frame rotation: TAA integrates the 12-tap disc into a smooth penumbra
+  vec2 fc = gl_FragCoord.xy + rpShadowSoft.y * vec2(5.588238, 3.1737);
+  a = fract(52.9829189 * fract(dot(fc, vec2(0.06711056, 0.00583715)))) * 6.2831853;
+#endif
+  float ca = cos(a), sa = sin(a);
+  mat2 R = mat2(ca, sa, -sa, ca);
+  float s = 0.0;
+  for (int k = 0; k < 12; k++) {
+    vec2 o = R * RP_DISK[k];
+    s += texture(sm, vec3(c.xy + o * rUV, c.z - zBias * length(o)));
+  }
+  return s / 12.0;
+}
+float rpCascade(int i, vec3 wp, vec3 wgn, float nl, float penR) {
   vec3 c = rpShadowCoord(i, wp, wgn, nl);
   if (!rpInside(c)) return -1.0;
   float s;
   if (i == 0) s = rpPCF(rpShadowMap0, c, rpShadowParams[0].z);
   else if (i == 1) s = rpPCF(rpShadowMap1, c, rpShadowParams[1].z);
   else s = rpPCF(rpShadowMap2, c, rpShadowParams[2].z);
+  // contact hardening: beyond the fixed kernel (~2.5 texels), widen to the blocker penumbra
+  float rt = penR / rpShadowTexW[i];
+  float w = smoothstep(2.0, 4.0, rt);
+  if (w > 0.0) {
+    float rUV = rt * rpShadowParams[i].z;
+    // planar receiver depth change across the disc, in this cascade's depth units
+    float zb = penR * min(sqrt(max(1.0 - nl * nl, 0.0)) / max(nl, 0.15), 4.0) * rpShadowInvRange[i];
+    float sw;
+    if (i == 0) sw = rpPCFWide(rpShadowMap0, c, rUV, zb);
+    else if (i == 1) sw = rpPCFWide(rpShadowMap1, c, rUV, zb);
+    else sw = rpPCFWide(rpShadowMap2, c, rUV, zb);
+    s = mix(s, sw, w);
+  }
   if (rpShadowParams[i].w > 0.5) s = min(s, rpStaticShadow(wp, wgn, nl));
   return s;
 }
@@ -355,30 +487,18 @@ float rpSunShadow(vec3 wp, vec3 wgn, float viewZ, vec3 toSun) {
   float nl = dot(wgn, toSun);
   if (nl <= 0.0) return 0.0;
   if (rpShadowOn < 0.5) return 1.0;
-#ifndef RP_STABLE_SHADOW
-  if (rpShadowSoft.x > 0.0) {
-    // sun-disc penumbra: shift the lookup across the plane facing the sun by a per-pixel,
-    // per-frame disc sample; TAA integrates it into a soft, stair-step-free edge
-    vec3 T = normalize(cross(toSun, abs(toSun.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
-    vec3 B = cross(toSun, T);
-    vec2 fc = gl_FragCoord.xy + rpShadowSoft.y * vec2(5.588238, 3.1737);
-    float h1 = fract(52.9829189 * fract(dot(fc, vec2(0.06711056, 0.00583715))));
-    float h2 = fract(52.9829189 * fract(dot(fc + 17.0, vec2(0.00583715, 0.06711056))));
-    float a = h1 * 6.2831853, r = sqrt(h2) * rpShadowSoft.x;
-    wp += (T * cos(a) + B * sin(a)) * r;
-  }
-#endif
+  float penR = rpPCSS.x > 0.0 && viewZ < rpShadowSplit.z ? rpPenumbra(wp, wgn, nl) : 0.0;
   float splits[3] = float[3](rpShadowSplit.x, rpShadowSplit.y, rpShadowSplit.z);
   for (int i = 0; i < 3; i++) {
     if (i >= rpShadowDyn) break;
     float f = splits[i];
     if (viewZ < f) {
-      float s = rpCascade(i, wp, wgn, nl);
+      float s = rpCascade(i, wp, wgn, nl, penR);
       if (s < 0.0) break;
       float band = f * rpShadowSplit.w;
       float t = smoothstep(f - band, f, viewZ);
       if (t > 0.0) {
-        float s2 = (i + 1 < rpShadowDyn) ? rpCascade(i + 1, wp, wgn, nl) : rpStaticShadow(wp, wgn, nl);
+        float s2 = (i + 1 < rpShadowDyn) ? rpCascade(i + 1, wp, wgn, nl, penR) : rpStaticShadow(wp, wgn, nl);
         if (s2 >= 0.0) s = mix(s, s2, t);
       }
       return s;

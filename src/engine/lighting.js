@@ -29,13 +29,18 @@ export const lightUniforms = {
   rpVMPos: { value: new THREE.Vector3() },
   rpVMSun: { value: 1 },
   rpDebug: { value: 0 },
+  rpWallGrad: { value: 1 },
+  rpSkyFill: { value: 1 },
+  rpSurfDust: { value: 0 },   // settled dust on surfaces (r_style duststorm)    // cool sky fill toward the top of walls
+  rpClothT: { value: 0.22 },   // sun transmission through thin cloth
+  rpAlbFloor: { value: 0.035 }, // indirect-only albedo floor (no crushed-black dyed cloth/wood in shade)  // wall shade gradation (ground bounce low, sky fill high)
 };
 
 const COMMON_GLSL = /* glsl */`
 uniform vec3 rpSunDir;
 uniform highp sampler3D rpGI0, rpGI1, rpGI2, rpGI3;
 uniform vec3 rpGIMin, rpGIInvSize, rpAmbSky, rpAmbGround;
-uniform float rpGIBias, rpGIOn, rpSpecRef, rpIndirect, rpDebug, rpIndoor, rpIndoorFloor, rpOpenFill;
+uniform float rpGIBias, rpGIOn, rpSpecRef, rpIndirect, rpDebug, rpIndoor, rpIndoorFloor, rpOpenFill, rpWallGrad, rpSkyFill, rpClothT, rpAlbFloor, rpSurfDust;
 // cosine-weighted sky visibility baked with the volume (1 open, 0 enclosed)
 float rpGISky(vec3 wp) {
   if (rpGIOn < 0.5) return 1.0;
@@ -72,6 +77,17 @@ vec3 rpWP = (vec4(-vViewPosition, 0.0) * viewMatrix).xyz + cameraPosition;
 vec3 rpGN = rpSafeN((vec4(nonPerturbedNormal, 0.0) * viewMatrix).xyz, vec3(0.0, 1.0, 0.0));
 float rpSunVis = 1.0;
 float rpSkyVis = ${vm ? 'rpGISky(rpVMPos)' : 'rpGISky(rpWP + rpGN * rpGIBias)'};
+${vm ? '' : `
+#ifndef RP_STABLE_SHADOW
+  if (rpSurfDust > 0.0) {
+    // settled dust: pale ochre, heaviest on upward faces, light film on walls (not on agents)
+    float rpDu = rpSurfDust * (0.22 + 0.78 * smoothstep(0.3, 0.9, rpGN.y));
+  #ifdef STANDARD
+    rpDu *= 1.0 - metalnessFactor * 0.7;
+  #endif
+    material.diffuseColor = mix(material.diffuseColor, vec3(0.56, 0.44, 0.31), rpDu);
+  }
+#endif`}
 ${vm ? 'rpSunVis = rpVMSun;' : `
 #if defined( USE_SHADOWMAP ) && ( NUM_DIR_LIGHT_SHADOWS > 0 )
   rpSunVis = rpSunShadow( rpWP, rpGN, vViewPosition.z, rpSunDir );
@@ -103,6 +119,18 @@ ${vm ? 'rpSunVis = rpVMSun;' : `
     reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * directionalLights[0].color * rpFV * 0.3;
   }
   #endif
+  #if defined( RP_CLOTH ) && defined( USE_SHADOWMAP ) && ( NUM_DIR_LIGHT_SHADOWS > 0 )
+  {
+    // thin cloth (awnings, canopies, banners): sunlight through the fabric lights the face away
+    // from the sun, tinted by the dye (transmitted colour ~ sqrt(albedo): deeper, more saturated)
+    float rpNS = dot(rpGN, rpSunDir);
+    if (rpNS < 0.0) {
+      float rpCV = rpSunShadow(rpWP, -rpGN, vViewPosition.z, rpSunDir) * smoothstep(0.002, 0.014, rpSkyVis);
+      reflectedLight.directDiffuse += sqrt(max(material.diffuseColor, vec3(0.0))) * RECIPROCAL_PI
+        * directionalLights[0].color * (rpCV * min(-rpNS * 1.5, 1.0) * rpClothT);
+    }
+  }
+  #endif
 #endif
 `;
   const post = /* glsl */`
@@ -115,9 +143,28 @@ ${vm ? 'rpSunVis = rpVMSun;' : `
     // enclosed spaces in Dust II read warm (sand bounce through the openings), not grey
     // (covered areas + tunnels: ~+1..1.5 EV of the missing multi-bounce; open shade untouched)
     float rpCov = smoothstep(0.3, 0.85, rpEncl);
+    ${vm ? '' : `
+    // shade gradation on walls: warm ground bounce low on walls that face sunlit ground.
+    // Scan a column 1.2 m out from the wall down through the static sun cascade: a lit sample
+    // with a shadowed one right below it is sunlit ground; the closer below, the stronger.
+    float rpVert = 1.0 - abs(rpWN.y);
+    if (rpVert > 0.4 && rpShadowOn > 0.5 && rpGIOn > 0.5 && rpWallGrad > 0.0) {
+      vec3 rpQ = rpWP + normalize(vec3(rpWN.x, 0.0, rpWN.z) + 1e-4) * 48.0 + vec3(0.0, 8.0, 0.0);
+      float rpPrev = rpStaticVisRaw(rpQ), rpGB = 0.0;
+      for (int k = 1; k <= 5; k++) {
+        float rpV = rpStaticVisRaw(rpQ - vec3(0.0, float(k) * 14.0, 0.0));
+        rpGB = max(rpGB, rpPrev * (1.0 - rpV) * (1.0 - float(k - 1) * 0.18));
+        rpPrev = rpV;
+      }
+      vec3 rpGE = max(rpGIEval(rpWP + rpGN * rpGIBias, vec3(0.0, -1.0, 0.0)), vec3(0.0));
+      irradiance += rpGE * (0.2 * rpWallGrad * rpGB * smoothstep(0.4, 0.8, rpVert)) * vec3(1.06, 1.0, 0.86);
+    }`}
     irradiance *= rpIndirect * mix(rpOpenFill, 1.0, rpCov) * (1.0 + rpIndoor * rpCov * vec3(1.04, 1.0, 0.9));
     // CS:GO's radiosity never lets a tunnel go black: floor the ambient in sealed spaces
     irradiance = max(irradiance, vec3(1.04, 1.0, 0.92) * (rpSpecRef * rpIndoorFloor * rpEncl * rpIndirect));
+    ${vm ? '' : `
+    // cool sky fill toward the top of walls (more sky seen higher up): ~3% of open-sky light
+    irradiance += vec3(0.82, 0.94, 1.2) * (0.03 * rpSkyFill * rpSpecRef * rpIndirect * rpSkyVis * rpSkyVis * smoothstep(0.4, 0.8, 1.0 - abs(rpWN.y)));`}
   }
 #endif
 `;
@@ -132,6 +179,11 @@ const LFB_VM = buildLightsBegin(true);
 
 // Drop env diffuse (the volume already holds occluded sky light), occlude env specular.
 const LFM = BASE_LFM.replace('iblIrradiance += getIBLIrradiance( geometryNormal );', '') + /* glsl */`
+#if defined( STANDARD ) && defined( OPAQUE ) && !defined( RP_VM )
+  // direct light is already accumulated here, so this only lifts the indirect term: very dark
+  // dyes (indigo awnings, stained wood) keep a little shade detail instead of crushing to black
+  material.diffuseColor = max(material.diffuseColor, vec3(rpAlbFloor * (1.0 - metalnessFactor)));
+#endif
 #if defined( RE_IndirectSpecular ) && defined( STANDARD )
   {
     float rpR2 = clamp(material.roughness * material.roughness, 0.0, 1.0);
@@ -225,7 +277,7 @@ if (any(isnan(outgoingLight)) || any(isinf(outgoingLight))) {
 `;
 
 /** Patch a compiled-shader object in place. Returns false if the material isn't lit. */
-export function patchShader(shader, vm, foliage = false) {
+export function patchShader(shader, vm, foliage = false, cloth = false) {
   if (!LFB_WORLD || !shader.fragmentShader.includes('#include <lights_fragment_begin>')) return false;
   const U = shader.uniforms;
   for (const k in lightUniforms) if (lightUniforms[k]) U[k] = lightUniforms[k];
@@ -238,6 +290,7 @@ export function patchShader(shader, vm, foliage = false) {
   fs = fs.replace('#include <lights_fragment_maps>', LFM);
   if (!vm) fs = fs.replace('#include <opaque_fragment>', ALPHA_OUT);
   if (!vm && foliage) fs = '#define RP_FOLIAGE\n' + fs;
+  if (!vm && cloth && !foliage) fs = '#define RP_CLOTH\n' + fs;
   // skinned/morphing meshes (agents) move every frame, so TAA cannot integrate the sun-disc
   // penumbra jitter on them: they keep the stable PCF kernel
   if (!vm && (shader.skinning || shader.morphTargets)) fs = '#define RP_STABLE_SHADOW\n' + fs;
@@ -268,7 +321,7 @@ export function setupMaterial(m, vm = false, version = 1) {
       // TextureLib-style chaining property: assigning appends us after the owner's patch
       const base = prevKey === protoKey ? '' : prevKey.call(m);
       m.onBeforeCompile = function (s, r) { (m.userData.rpPatched?.startsWith('vm') ? patchVM : patchWorld)(s, r, m); };
-      m.customProgramCacheKey = () => `${base}|rp:${m.userData.rpPatched}|${shadowConfig.pcf}|${isFoliage(m) ? 'f' : ''}`;
+      m.customProgramCacheKey = () => `${base}|rp:${m.userData.rpPatched}|${shadowConfig.pcf}|${isFoliage(m) ? 'f' : ''}${isCloth(m) ? 'c' : ''}`;
     } else {
       const prev = typeof m.onBeforeCompile === 'function' && m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile
         ? m.onBeforeCompile : null;
@@ -277,7 +330,7 @@ export function setupMaterial(m, vm = false, version = 1) {
         if (prev) prev.call(this, s, r);
         (m.userData.rpPatched?.startsWith('vm') ? patchVM : patchWorld)(s, r, m);
       };
-      m.customProgramCacheKey = () => `${base}|rp:${m.userData.rpPatched}|${shadowConfig.pcf}|${isFoliage(m) ? 'f' : ''}`;
+      m.customProgramCacheKey = () => `${base}|rp:${m.userData.rpPatched}|${shadowConfig.pcf}|${isFoliage(m) ? 'f' : ''}${isCloth(m) ? 'c' : ''}`;
     }
   }
   m.needsUpdate = true;
@@ -287,7 +340,9 @@ export function setupMaterial(m, vm = false, version = 1) {
 // leaves / vines / palm fronds / grass get wrap + transmission (by name or userData.foliage)
 const FOLIAGE_RE = /foliage|frond|leaf|leaves|bougain|vine|palm|grass|shrub|hedge|agave|ivy/i;
 function isFoliage(m) { return !!(m && (m.userData?.foliage || FOLIAGE_RE.test(m.name || ''))); }
-function patchWorld(shader, r, m) { patchShader(shader, false, isFoliage(m)); }
+const CLOTH_RE = /awning|canvas|cloth|tarp|banner|canopy|curtain|laundry|flag|drape/i;
+function isCloth(m) { return !!(m && (m.userData?.cloth || CLOTH_RE.test(m.name || ''))); }
+function patchWorld(shader, r, m) { patchShader(shader, false, isFoliage(m), isCloth(m)); }
 function patchVM(shader) { patchShader(shader, true); }
 
 /** Traverse an object tree and hook every lit material. Returns count of new materials. */

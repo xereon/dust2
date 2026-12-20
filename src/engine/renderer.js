@@ -15,7 +15,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { World } from '../core/world.js';
-import { defCvar } from '../core/cvars.js';
+import { defCvar, cvarDefs } from '../core/cvars.js';
 import { Dbg } from '../core/debug.js';
 import { skyUniforms, createSkyDome, SkyEnv, setSkyParams } from './sky.js';
 import { SunShadows, STATIC_SLOT, shadowUniforms } from './csm.js';
@@ -40,7 +40,7 @@ const CV = {
   bloom_threshold: [3.2, 0, 20, 'bloom luminance threshold (exposed HDR)'],
   ao_intensity: [2.2, 0, 4, 'GTAO power (0 = off)'],
   ao_radius: [42, 4, 200, 'GTAO world radius (units)'],
-  fog_density: [0.25, 0, 10, 'height fog density (multiplier)'],
+  fog_density: [0.25, 0, 40, 'height fog density (multiplier)'],
   sun_intensity: [1.0, 0, 4, 'sun intensity (x map value)'],
   sky_intensity: [1.0, 0, 4, 'sky light intensity (x) — rebakes GI'],
   bounce_intensity: [1.56, 0, 3, 'bounce light (x) — rebakes GI'],
@@ -58,8 +58,24 @@ const CV = {
   r_smaa: [1, 0, 1, 'SMAA'],
   r_gi: [1, 0, 1, 'irradiance volume (0 = flat hemisphere)'],
   r_shadows: [1, 0, 1, 'sun shadows'],
-  shadow_soft: [0, 0, 16, 'sun penumbra radius (units), jittered and resolved by TAA (off: leaves residual stipple in short captures)'],
+  cloth_transmission: [0.22, 0, 1, 'sunlight through thin cloth (awnings, banners) seen from the shade side'],
+  amb_floor: [0.02, 0, 0.1, 'black floor: soft toe at this exposed luminance before the filmic curve, no crushed blacks (0 = off)'],
+  albedo_floor: [0.035, 0, 0.2, 'indirect-only minimum albedo: dark dyes keep shade detail'],
+  r_wallgrad: [1, 0, 2, 'warm ground bounce on the bottom ~1.5 m of walls facing sunlit ground (0 = off)'],
+  r_skyfill: [1, 0, 3, 'cool sky fill toward the top of walls, x0.03 of open-sky light (0 = off)'],
+  r_pcss: [1, 0, 1, 'contact-hardening sun shadows (blocker search + wide penumbra)'],
+  sun_penumbra: [0.006, 0, 0.05, 'PCSS: penumbra radius per unit of caster distance (sun disc ~0.0047; a little wider for haze)'],
+  sun_elevation: [0, 0, 89, 'look: sun elevation override (deg), 0 = the map sun'],
+  sun_azimuth: [0, -180, 180, 'look: rotate the sun azimuth (deg)'],
+  sun_warm: [0, 0, 1, 'look: late-afternoon sun colour (0 = map colour)'],
+  fog_ochre: [0, 0, 1, 'look: tint the aerial perspective toward airborne ochre dust'],
+  fog_start: [0, 0, 4000, 'look: distance (units) before the aerial haze starts'],
+  sky_dust: [0, 0, 1, 'look: veil the sky with the dust haze colour'],
+  grade_shadow_warm: [0, 0, 1, 'look: warm (instead of cool) shadow split-tone'],
+  grade_lift: [0.004, 0, 0.05, 'look: grade black lift'],
+  surface_dust: [0, 0, 1, 'look: settled dust on surfaces (strongest on upward faces; not on agents)'],
   r_debugview: [0, 0, 5, '1 indirect, 2 sun vis, 3 irradiance, 4 AO, 5 sky visibility'],
+  r_style: ['realistic', 0, 0, 'whole-game look: classic (round 5) | realistic | duststorm'],
   r_static_cache: [0, 0, 1, 'reuse the world render when nothing moved (on in the harness)'],
   // next-gen stages (quality presets overwrite these)
   r_taa: [1, 0, 1, 'temporal anti-aliasing (Halton jitter + reprojection)'],
@@ -79,6 +95,7 @@ const CV = {
   r_ssil: [1, 0, 1, 'screen-space indirect light (fine-scale bounce)'],
   ssil_intensity: [1.45, 0, 4, 'screen-space bounce strength'],
   ssil_radius: [40, 8, 300, 'screen-space bounce radius (units)'],
+  ssil_depth_reject: [12, 0, 200, 'SSIL: drop senders this far off the receiver depth + coplanar senders (0 = off)'],
   r_contactshadows: [1, 0, 1, 'screen-space contact shadows toward the sun'],
   cs_length: [9, 1, 60, 'contact shadow ray length (units)'],
   r_motionblur: [0.3, 0, 1, 'camera motion blur shutter (0 = off, 0.5 = 180 degrees)'],
@@ -92,20 +109,86 @@ const CV = {
   r_velocity: [1, 0, 1, 'per-object motion vectors for TAA (characters, grenades)'],
   vol_shafts: [6, 0, 16, 'volumetric: boost of lit dust where a ray also crosses shadow'],
   vol_canyon: [24, 0, 100, 'volumetric: dust boost for sunlit air between facades (street shafts)'],
+  vol_canyon_gate: [0.3, 0, 0.6, 'volumetric: street haze needs at least this sky visibility, none under roofs (0 = off)'],
   vol_dynamic: [1, 0, 1, 'volumetric sun: props/characters cast shafts near the camera'],
   r_postdebug: [0, 0, 5, '1 AO, 2 contact shadows, 3 screen-space bounce, 4 volumetric sun, 5 SSR'],
 };
 for (const [k, [v, a, b, h]] of Object.entries(CV)) defCvar(k, k === 'r_static_cache' && World.harness ? 1 : v, a, b, h);
 
+// ---- r_style: whole-game look presets --------------------------------------------------------
+// A style only SETS other cvars (renderer look + the other teams' art switches), so switching
+// back restores everything. "classic" = the round-5 look exactly (every round-6 switch off).
+const _warmSun = new THREE.Color(1.0, 0.6, 0.34);
+const STYLE_KEYS = {
+  // renderer round-6 features: [round-5 value (off), round-6 default]
+  r_pcss: [0, 1], r_wallgrad: [0, 1], r_skyfill: [0, 1], ssil_depth_reject: [0, 12],
+  vol_canyon_gate: [0, 0.3], cloth_transmission: [0, 0.22], albedo_floor: [0, 0.035], amb_floor: [0, 0.02],
+};
+const LOOK_KEYS = ['sun_elevation', 'sun_azimuth', 'sun_warm', 'fog_density', 'fog_ochre', 'fog_start', 'sky_dust',
+  'saturation', 'contrast', 'warmth', 'grain', 'vignette', 'grade_shadow_warm', 'grade_lift', 'surface_dust',
+  'exposure', 'vol_intensity', 'vol_density', 'vol_shafts', 'fx_amb_dust', 'fx_wind'];
+const DUSTSTORM = {
+  sun_elevation: 21, sun_azimuth: 0, sun_warm: 0.85,
+  fog_density: 8, fog_ochre: 1, fog_start: 800, sky_dust: 0.88,
+  saturation: 0.47, contrast: 1.42, warmth: 0.22, grain: 0.5, vignette: 0.34,
+  grade_shadow_warm: 1, grade_lift: 0, amb_floor: 0, surface_dust: 0.35, exposure: 1.0,
+  vol_intensity: 5, vol_density: 4e-5, vol_shafts: 8, fx_amb_dust: 3, fx_wind: 190,
+};
+// other teams' art switches (defined in their modules; pre-defined here when a style is chosen
+// at boot so their later defCvar keeps the styled value)
+const FOREIGN = {
+  classic: { r_scanned: 0, r_scannedprops: 0, cl_charmodel: 'classic', cl_vmstyle: 'classic', fx_duststorm: 0,
+    r_detail_close: 0, r_wear: 0, r_streaks: 0, r_wood2: 0, map_clutter: 0, map_roofdetail: 0 },
+  // cl_charmodel follows the look unless the Soldiers setting or ?cl_charmodel= says otherwise
+  realistic: { r_scanned: 1, r_scannedprops: 1, cl_charmodel: 'human', cl_vmstyle: 'new', fx_duststorm: 0,
+    r_detail_close: 1, r_wear: 1, r_streaks: 1, r_wood2: 1, map_clutter: 1, map_roofdetail: 1 },
+};
+// sand streamers + heavier motes are the FX team's (fx_duststorm); the style only switches them
+FOREIGN.duststorm = { ...FOREIGN.realistic, fx_duststorm: 1 };
+const STYLES = ['classic', 'realistic', 'duststorm'];
+const normStyle = (v) => (STYLES.includes(String(v).toLowerCase()) ? String(v).toLowerCase() : 'realistic');
+const cvarDefault = (k) => (k in CV ? CV[k][0] : cvarDefs().get(k)?.value);
+/** The full cvar set a style implies (foreign keys included). */
+export function styleCvars(style) {
+  style = normStyle(style);
+  const out = {};
+  for (const [k, [off, on]] of Object.entries(STYLE_KEYS)) out[k] = style === 'classic' ? off : on;
+  for (const k of LOOK_KEYS) { const d = cvarDefault(k); if (d !== undefined) out[k] = d; }
+  if (style === 'duststorm') Object.assign(out, DUSTSTORM);
+  Object.assign(out, FOREIGN[style]);
+  return out;
+}
+// boot style: URL ?r_style= wins, else the saved menu setting
+let BOOT_STYLE = 'realistic';   // the default look (also when nothing is saved)
+try {
+  const q = World.params?.get?.('r_style') ?? (typeof location !== 'undefined' ? new URLSearchParams(location.search).get('r_style') : null);
+  if (q) BOOT_STYLE = normStyle(q);
+  else if (typeof localStorage !== 'undefined') {
+    const st = JSON.parse(localStorage.getItem('dust2.settings.v1') || 'null')?.style;
+    if (st) BOOT_STYLE = normStyle(st);
+  }
+} catch { /* no URL / storage */ }
+if (BOOT_STYLE) {
+  World.cvar.r_style = BOOT_STYLE;
+  const sc = styleCvars(BOOT_STYLE);
+  const defs = cvarDefs();
+  for (const [k, v] of Object.entries(sc)) {
+    if (defs.has(k)) World.cvar[k] = v;
+    // not defined yet (module loads later): define it now with the styled value; the owner's
+    // later defCvar() then keeps it. Only for the foreign art switches.
+    else if (k in FOREIGN.classic && !(k === 'r_scanned' && World.params?.get?.('scanned') === '0') && !World.params?.get?.(k)) defCvar(k, v, typeof v === 'number' ? 0 : -Infinity, typeof v === 'number' ? 1 : Infinity, `art switch (set by r_style ${BOOT_STYLE})`);
+  }
+}
+
 const QUALITY = {
   low:    { pr: 0.8, ao: 0.5, aniso: 2, bloomLevels: 5, volScale: 0.25, volSteps: 8,
-            cv: { r_taa: 0, r_autoexposure: 0, r_volumetric: 0, r_ssil: 0, r_contactshadows: 0, r_motionblur: 0, r_ssr: 0 } },
+            cv: { r_taa: 0, r_autoexposure: 0, r_volumetric: 0, r_ssil: 0, r_contactshadows: 0, r_motionblur: 0, r_ssr: 0, r_pcss: 0 } },
   medium: { pr: 1.0, ao: 0.5, aniso: 4, bloomLevels: 6, volScale: 0.25, volSteps: 8,
-            cv: { r_taa: 1, r_autoexposure: 1, r_volumetric: 1, r_ssil: 0, r_contactshadows: 1, r_motionblur: 0, r_ssr: 0 } },
+            cv: { r_taa: 1, r_autoexposure: 1, r_volumetric: 1, r_ssil: 0, r_contactshadows: 1, r_motionblur: 0, r_ssr: 0, r_pcss: 0 } },
   high:   { pr: 1.0, ao: 1.0, aniso: 8, bloomLevels: 6, volScale: 0.25, volSteps: 16, ssrSteps: 24,
-            cv: { r_taa: 1, r_autoexposure: 1, r_volumetric: 2, r_ssil: 1, r_contactshadows: 1, r_motionblur: 0.25, r_ssr: 1 } },
+            cv: { r_taa: 1, r_autoexposure: 1, r_volumetric: 2, r_ssil: 1, r_contactshadows: 1, r_motionblur: 0.25, r_ssr: 1, r_pcss: 1 } },
   ultra:  { pr: 2.0, ao: 1.0, aniso: 16, bloomLevels: 6, volScale: 0.5, volSteps: 24, ssrSteps: 32,
-            cv: { r_taa: 1, r_autoexposure: 1, r_volumetric: 2, r_ssil: 1, r_contactshadows: 1, r_motionblur: 0.3, r_ssr: 1 } },
+            cv: { r_taa: 1, r_autoexposure: 1, r_volumetric: 2, r_ssil: 1, r_contactshadows: 1, r_motionblur: 0.3, r_ssr: 1, r_pcss: 1 } },
 };
 
 // Source fov (horizontal at 4:3) -> three vertical fov
@@ -409,6 +492,8 @@ export class RenderPipeline {
     World.quality = q;
     // the preset owns the next-gen stage cvars (still live-tweakable afterwards)
     for (const [k, v] of Object.entries(this.q.cv)) World.cvar[k] = v;
+    // the look preset (r_style) wins over the quality preset for the switches it owns
+    { const sc = styleCvars(World.cvar.r_style); for (const k of Object.keys(this.q.cv)) if (k in sc && k in STYLE_KEYS) World.cvar[k] = sc[k]; }
     if (this.tonemap) this._applyCvars(false);
     const changed = this.shadows.setQuality(q);
     this.gi.setQuality(q);
@@ -497,6 +582,8 @@ export class RenderPipeline {
     const t0 = performance.now();
     if (map.sun?.dir) this.sunDir.copy(map.sun.dir).negate().normalize();
     if (map.sun?.color) this.sunColor.copy(map.sun.color);
+    this.mapSunDir = this.sunDir.clone(); this.mapSunColor = this.sunColor.clone();
+    this._sunLook();
     if (map.sun?.intensity) this.sunBase = map.sun.intensity;
     if (map.fog?.color) {
       // haze tint relative to a neutral cream so the map can push it warmer/cooler
@@ -580,6 +667,32 @@ export class RenderPipeline {
     V.uDens.value.set(c.vol_density, 1 / 500, this.bounds ? this.bounds.min.y : 0, c.vol_enclosed);
   }
 
+  /** r_style / look cvars: sun elevation, azimuth and late-afternoon colour over the map sun. */
+  _sunLook() {
+    if (!this.mapSunDir) return;
+    const c = World.cvar, d = this.mapSunDir;
+    let az = Math.atan2(d.z, d.x) + THREE.MathUtils.degToRad(c.sun_azimuth || 0);
+    let el = Math.asin(THREE.MathUtils.clamp(d.y, -1, 1));
+    if (c.sun_elevation > 0) el = THREE.MathUtils.degToRad(c.sun_elevation);
+    this.sunDir.set(Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az)).normalize();
+    this.sunColor.copy(this.mapSunColor).lerp(_warmSun, THREE.MathUtils.clamp(c.sun_warm || 0, 0, 1));
+  }
+
+  /** The value a look (default: the current r_style) gives one cvar, e.g. 'cl_charmodel'. */
+  styleValue(name, style = World.cvar.r_style) { return styleCvars(style)[name]; }
+
+  /** Switch the whole-game look (r_style): sets the cvars the style implies, nothing else. */
+  applyStyle(style) {
+    const set = (typeof window !== 'undefined' && window.cv) || World.cvar;
+    const sc = styleCvars(style);
+    this._styling = true;
+    // a cvar given explicitly in the URL (?cl_charmodel=human, ?fog_density=2 ...) always wins
+    const url = (k) => { try { return World.params?.get?.(k) != null; } catch { return false; } };
+    try { for (const [k, v] of Object.entries(sc)) if (k in World.cvar && World.cvar[k] !== v && !url(k)) set[k] = v; }
+    finally { this._styling = false; }
+    this._onCvar('sun_elevation');
+  }
+
   _applySun() {
     const E = this._sunE();
     const sky = 1.3 * (World.cvar.sky_intensity ?? 1);
@@ -661,12 +774,18 @@ export class RenderPipeline {
   _onCvar(name) {
     if (!name || !(name in CV)) return;
     this._cvarEpoch = (this._cvarEpoch || 0) + 1;
-    if (name === 'sun_intensity' || name === 'sky_intensity') {
+    if (name === 'r_style') { this.applyStyle(World.cvar.r_style); return; }
+    if (name === 'sun_elevation' || name === 'sun_azimuth' || name === 'sun_warm') {
+      if (this._styling) return;   // applyStyle re-applies the sun once at the end
+      this._sunLook();
+      this._applySun();
+      if (this.map) { this.env.update(); this._giDirty = true; this.shadows.invalidate(); }
+    } else if (name === 'sun_intensity' || name === 'sky_intensity') {
       this._applySun();
       if (this.map) { this.env.update(); this._giDirty = true; }
     } else if (name === 'bounce_intensity') this._giDirty = true;
     else if (name === 'r_gi') lightUniforms.rpGIOn.value = World.cvar.r_gi > 0 && this.gi.ready ? 1 : 0;
-    else if (name === 'saturation' || name === 'contrast' || name === 'highlights' || name === 'white_knee') this._buildLUT();
+    else if (name === 'saturation' || name === 'contrast' || name === 'highlights' || name === 'white_knee' || name === 'grade_shadow_warm' || name === 'grade_lift') this._buildLUT();
     else if (name === 'shadow_bias') this.shadows.setBias(World.cvar.shadow_bias);
     else if (name === 'fov') { this._camera.fov = vfov(World.cvar.fov); this._camera.updateProjectionMatrix(); }
     else if (name === 'r_volumetric') this._sizeVol();
@@ -694,6 +813,10 @@ export class RenderPipeline {
     A.uAOOn.value = this.aoOn ? 1 : 0;
     A.uFog.value.x = 0.8e-4 * c.fog_density;
     A.uFogTint.value.copy(this.fogTint);
+    A.uOchre.value = THREE.MathUtils.clamp(c.fog_ochre || 0, 0, 1);
+    A.uFogStart.value = c.fog_start || 0;
+    A.uSkyDust.value = c.sky_dust || 0;
+    lightUniforms.rpSurfDust.value = c.surface_dust || 0;
     A.uDebug.value = c.r_debugview === 4 ? 1 : (c.r_postdebug | 0);
     // next-gen stages
     const taaOn = c.r_taa > 0;
@@ -715,6 +838,7 @@ export class RenderPipeline {
     this._volOn = c.r_volumetric > 0 && c.vol_intensity > 0;
     this._ssilOn = c.r_ssil > 0 && c.ssil_intensity > 0 && this.aoOn;
     this.ssil.radius = c.ssil_radius;
+    this.ssil.depthReject = c.ssil_depth_reject;
     A.uVolOn.value.set(this._volOn ? 1 : 0, this._ssilOn ? 1 : 0, c.ssil_intensity, c.vol_intensity);
     this._ssrOn = c.r_ssr > 0;
     this._velOn = c.r_velocity > 0;
@@ -724,15 +848,21 @@ export class RenderPipeline {
     this.vol.material.uniforms.uDynCasters.value = c.vol_dynamic > 0 ? 1 : 0;
     this.vol.material.uniforms.uShaft.value = c.vol_shafts;
     this.vol.material.uniforms.uCanyon.value = c.vol_canyon ?? 24;
+    this.vol.material.uniforms.uCanyonGate.value = c.vol_canyon_gate ?? 0.3;
     A.uCS.value.x = c.r_contactshadows > 0 ? 1 : 0;
     A.uCS.value.y = c.cs_length;
     A.uAODirect.value = c.ao_direct;
     A.uSkySat.value = c.sky_saturation;
+    if (this.tonemap) this.tonemap.material.uniforms.uToe.value = c.amb_floor;
     this.ae.params.uDamp.value = c.ae_overshoot;
     this._applyVolSun();
     lightUniforms.rpDebug.value = c.r_debugview !== 4 ? c.r_debugview : 0;
     shadowUniforms.rpShadowOn.value = c.r_shadows ? 1 : 0;
-    shadowUniforms.rpShadowSoft.value.x = taaOn && c.r_shadows ? c.shadow_soft : 0;
+    lightUniforms.rpWallGrad.value = c.r_wallgrad;
+    lightUniforms.rpSkyFill.value = c.r_skyfill;
+    lightUniforms.rpClothT.value = c.cloth_transmission;
+    lightUniforms.rpAlbFloor.value = c.albedo_floor;
+    this.shadows.setPCSS(c.r_pcss > 0 && c.r_shadows && taaOn ? c.sun_penumbra : 0);
     this.passSMAA.enabled = !!c.r_smaa;
     this.final.material.uniforms.uGrain.value = c.grain;
     if (init) {
@@ -746,8 +876,9 @@ export class RenderPipeline {
     const c = World.cvar;
     const lut = buildGradeLUT({
       contrast: c.contrast, saturation: c.saturation,
-      shadowTint: [-0.010, 0.0, 0.012], highlightTint: [0.028, 0.012, -0.028],
-      lift: 0.004, gain: 1.0, highlights: c.highlights, shoulder: c.white_knee,
+      shadowTint: [-0.010, 0.0, 0.012].map((v, i) => v + ([0.034, 0.012, -0.026][i] - v) * (c.grade_shadow_warm || 0)),
+      highlightTint: [0.028, 0.012, -0.028],
+      lift: c.grade_lift ?? 0.004, gain: 1.0, highlights: c.highlights, shoulder: c.white_knee,
     });
     this.tonemap.setLUT(lut, 32);
   }
@@ -798,6 +929,7 @@ export class RenderPipeline {
     const cam = this._camera;
     cam.updateMatrixWorld();
     this.shadows.update(cam);
+    this.shadows.bakeRaw(r);
     // static-frame cache (harness): identical camera + scene -> skip the world pass
     const ce = cam.matrixWorld.elements, pe = cam.projectionMatrix.elements;
     const sig = ce[0] * 1.7 + ce[1] * 2.9 + ce[2] * 3.1 + ce[4] * 4.3 + ce[5] * 5.3 + ce[6] * 6.1 + ce[12] * 0.71 + ce[13] * 0.83 +

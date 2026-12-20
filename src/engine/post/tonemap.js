@@ -9,7 +9,7 @@ precision highp sampler3D;
 uniform sampler2D tColor, tBloom, tAE;
 uniform float uAEOn;
 uniform sampler3D tLUT;
-uniform float uExposure, uBloom, uVignette, uTonemap, uLUTSize;
+uniform float uExposure, uBloom, uVignette, uTonemap, uLUTSize, uToe;
 uniform vec3 uWB;
 uniform vec2 uAspect;
 varying vec2 vUv;
@@ -55,6 +55,14 @@ void main() {
   float ae = uAEOn > 0.5 ? texture(tAE, vec2(0.5)).g : 1.0;
   if (isnan(ae) || isinf(ae)) ae = 1.0;
   c = max(c * uExposure * ae * uWB, 0.0);
+  // black floor (soft toe) before the filmic curve, whose own toe (slope ~0.2 at 0) plus the
+  // grade crush deep shade to pure black: lifts only exposed luminance below ~2*uToe, keeps the
+  // hue, monotonic (slope > 0.25)
+  if (uToe > 0.0) {
+    float lc = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    vec3 hue = clamp(c / max(lc, 1e-5), 0.0, 3.0);
+    c += uToe * (1.0 - smoothstep(0.0, 2.0 * uToe, lc)) * mix(vec3(1.0), hue, 0.6);
+  }
   c = uTonemap > 0.5 ? agx(c) : acesFitted(c);
   c = toSRGB(c);
   float s = (uLUTSize - 1.0) / uLUTSize, o = 0.5 / uLUTSize;
@@ -73,7 +81,7 @@ export class TonemapPass {
       name: 'rp.tonemap', fragmentShader: FS,
       uniforms: {
         tColor: { value: null }, tBloom: { value: null }, tLUT: { value: null }, tAE: { value: null }, uAEOn: { value: 0 },
-        uExposure: { value: 1 }, uBloom: { value: 0.05 }, uVignette: { value: 0.25 }, uTonemap: { value: 0 },
+        uExposure: { value: 1 }, uToe: { value: 0 }, uBloom: { value: 0.05 }, uVignette: { value: 0.25 }, uTonemap: { value: 0 },
         uLUTSize: { value: 32 }, uWB: { value: new THREE.Vector3(1, 1, 1) }, uAspect: { value: new THREE.Vector2(1, 1) },
       },
     });

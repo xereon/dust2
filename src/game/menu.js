@@ -170,6 +170,8 @@ export class Menus {
       case 'video': return `
         <div class="st-group">Graphics</div>
         ${seg('quality', 'Quality preset', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']])}
+        ${seg('style', 'Look', [['classic', 'Classic'], ['realistic', 'Realistic'], ['duststorm', 'Dust storm']])}
+        ${seg('charModel', 'Soldiers', [['style', 'Follow look'], ['classic', 'Classic'], ['human', 'Human'], ['stylised', 'Stylised']])}
         ${slider('fov', 'Field of view (4:3 horizontal)', 70, 110, 1, (v) => v + '°')}
         <div class="st-note">The default is 90° (4:3 horizontal). Quality changes apply instantly.</div>`;
       case 'audio': return `

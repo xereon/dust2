@@ -21,6 +21,8 @@ const DEFAULTS = {
   zoomRatio: 1.0,
   fov: 90,
   quality: 'high',
+  style: 'realistic',
+  charModel: 'style',     // soldier models: 'style' (follow the Look) | classic | human | stylised (cl_charmodel)
   volume: 0.8,
   radarScale: 0.8,
   radarRotate: true,
@@ -77,6 +79,14 @@ export function applySettings(which = null) {
   // a ?quality= URL override wins over the saved preset on boot
   if ((which === 'quality' || (all && !World.params?.get?.('quality'))) && !World.harness) {
     try { World.renderer?.setQuality?.(Settings.quality); World.quality = Settings.quality; } catch (e) { console.warn('[settings] setQuality', e); }
+  }
+  // whole-game look (renderer r_style); a ?r_style= URL override wins on boot
+  if ((which === 'style' || (all && !World.params?.get?.('r_style'))) && !World.harness) setCvar('r_style', Settings.style);
+  // an explicit Soldiers choice (or ?cl_charmodel=) overrides the Look's soldier model
+  // soldier model set (cl_charmodel); a ?cl_charmodel= URL override wins on boot
+  if ((which === 'charModel' || which === 'style' || all) && !World.params?.get?.('cl_charmodel')) {
+    const m = Settings.charModel === 'style' ? World.renderer?.styleValue?.('cl_charmodel') : Settings.charModel;
+    if (m && (Settings.charModel !== 'style' || which === 'charModel')) setCvar('cl_charmodel', m);
   }
   if (all || which === 'volume') {
     const a = World.audio;

@@ -13,7 +13,7 @@ const FS = NOISE_GLSL + /* glsl */`
 #define N 8
 uniform sampler2D tZ, tColor;
 uniform vec2 uTexel, uTanHalf;
-uniform float uRadius, uProjScale, uMaxPx, uFrame;
+uniform float uRadius, uProjScale, uMaxPx, uFrame, uDepthRej;
 varying vec2 vUv;
 vec3 vpos(vec2 uv, float z) { return vec3((uv * 2.0 - 1.0) * uTanHalf * z, -z); }
 float Z(vec2 uv) { return texture(tZ, uv).r; }
@@ -43,12 +43,17 @@ void main() {
     if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) continue;
     float zs = Z(uv);
     if (zs > 1e5) continue;
+    // depth-reject senders more than ~0.3 m in front of / behind the receiver: a banner or a
+    // pillar standing off a wall must not halo onto it
+    if (uDepthRej > 0.0 && abs(zs - z) > uDepthRej) continue;
     vec3 D = vpos(uv, zs) - P;
     float l = length(D);
     if (l < 1e-2) continue;
     vec3 dn = D / l;
     float cr = dot(Nn, dn);
     if (cr <= 0.05) continue;
+    // near-coplanar senders (cloth flat on a wall) carry no bounce onto the wall around them
+    if (uDepthRej > 0.0) cr *= smoothstep(0.08, 0.3, cr);
     float fall = 1.0 - smoothstep(uRadius * 0.4, uRadius, l);
     vec3 c = texture(tColor, uv).rgb;
     if (any(isnan(c)) || any(isinf(c))) continue;
@@ -68,13 +73,14 @@ export class SSIL {
     this.material = fsMaterial({ name: 'rp.ssil', fragmentShader: FS, uniforms: {
       tZ: { value: null }, tColor: { value: null },
       uTexel: { value: new THREE.Vector2() }, uTanHalf: { value: new THREE.Vector2() },
-      uRadius: { value: 40 }, uProjScale: { value: 1 }, uMaxPx: { value: 60 }, uFrame: { value: 0 },
+      uRadius: { value: 40 }, uDepthRej: { value: 12 }, uProjScale: { value: 1 }, uMaxPx: { value: 60 }, uFrame: { value: 0 },
     } });
   }
   get texture() { return this.rt.texture; }
   setSize(w, h) { this.rt.setSize(w, h); this.material.uniforms.uTexel.value.set(1 / w, 1 / h); this.h = h; }
   render(renderer, zTex, color, camera) {
     const U = this.material.uniforms;
+    U.uDepthRej.value = this.depthReject ?? 12;
     U.tZ.value = zTex; U.tColor.value = color;
     const ty = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) / (camera.zoom || 1);
     U.uTanHalf.value.set(ty * camera.aspect, ty);
